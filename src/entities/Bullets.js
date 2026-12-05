@@ -39,7 +39,10 @@ export default class Bullets {
   update() {
     for (let i = this.active.length - 1; i >= 0; i--) {
       const b = this.active[i];
-      if (!b.active || b.y < -BULLET_H) {
+      if (!b.active) {
+        // Already destroyed (e.g. in an overlap callback): just drop it.
+        this.active.splice(i, 1);
+      } else if (b.y < -BULLET_H) {
         b.destroy();
         this.active.splice(i, 1);
       }

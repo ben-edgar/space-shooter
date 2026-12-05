@@ -6,13 +6,18 @@ import Game from './scenes/Game.js';
 import GameOver from './scenes/GameOver.js';
 
 const allScenes = [Title, Game, GameOver];
+const SCENES_BY_KEY = { Title, Game, GameOver };
 
 let sceneList = allScenes;
 // Tolerate stray leading "?"/"#" (e.g. a double-quoted "??scene=Game" URL).
 const search = window.location.search.replace(/^[?#]+/, '');
 const requested = new URLSearchParams(search).get('scene');
 if (requested) {
-  const match = allScenes.find((s) => s.name === requested);
+  const key = requested.toLowerCase();
+  const entry = Object.entries(SCENES_BY_KEY).find(
+    ([name]) => name.toLowerCase() === key,
+  );
+  const match = entry && entry[1];
   if (match) {
     sceneList = [match, ...allScenes.filter((s) => s !== match)];
   }
