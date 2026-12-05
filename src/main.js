@@ -1,13 +1,32 @@
-// Boot scene placeholder: proves Phaser, jsfxr and the screenshot script work.
-// Replace with the real game.
-class Boot extends Phaser.Scene {
-  constructor() { super('Boot'); }
-  create() {
-    const { width, height } = this.scale;
-    this.add.text(width / 2, height / 2, 'BOOT OK', { fontFamily: 'monospace', fontSize: '32px', color: '#33ff99' }).setOrigin(0.5);
-    const sfxOk = typeof window.sfxr?.generate === 'function' || typeof window.jsfxr?.sfxr?.generate === 'function';
-    this.add.text(width / 2, height / 2 + 40, `phaser ${Phaser.VERSION} · sfxr ${sfxOk ? 'ok' : 'MISSING'}`, { fontFamily: 'monospace', fontSize: '16px', color: '#ffffff' }).setOrigin(0.5);
+// HUEBREAKER entry point. Registers the scenes and honours the ?scene=<Key>
+// URL option by putting the requested scene first (Phaser boots the first
+// scene in the list).
+import Title from './scenes/Title.js';
+import Game from './scenes/Game.js';
+import GameOver from './scenes/GameOver.js';
+
+const allScenes = [Title, Game, GameOver];
+
+let sceneList = allScenes;
+// Tolerate stray leading "?"/"#" (e.g. a double-quoted "??scene=Game" URL).
+const search = window.location.search.replace(/^[?#]+/, '');
+const requested = new URLSearchParams(search).get('scene');
+if (requested) {
+  const match = allScenes.find((s) => s.name === requested);
+  if (match) {
+    sceneList = [match, ...allScenes.filter((s) => s !== match)];
   }
+  // Unknown keys are ignored; the game boots at Title.
 }
 
-new Phaser.Game({ type: Phaser.AUTO, width: 480, height: 640, backgroundColor: '#05010f', scene: [Boot] });
+new Phaser.Game({
+  type: Phaser.AUTO,
+  width: 480,
+  height: 640,
+  backgroundColor: '#05010f',
+  physics: {
+    default: 'arcade',
+    arcade: { gravity: { y: 0 }, debug: false },
+  },
+  scene: sceneList,
+});
