@@ -22,16 +22,69 @@ export const SFX = {
 
 // name -> jsfxr audio object (from sfxr.toWave(...).getAudio()), or null.
 const sounds = new Map();
-let initialized = false;
+let initialized = false; // gesture listeners installed
+let generated = false; // sound bank rendered
 let muted = false;
+let unlocked = false; // a user gesture has happened (see initSfx)
+
+// WHY SOUND GENERATION IS DEFERRED UNTIL THE FIRST USER GESTURE:
+// jsfxr's AudioContext is closure-private (vendor/sfxr.js `_actx`, created
+// inside getAudio()) and the vendor never calls resume(). A context created
+// before any user gesture starts 'suspended' in Chrome and the game would be
+// permanently silent. The context is NOT reachable for a "resume it on the
+// gesture" fix: before the first playback the only objects we hold are the
+// vendor's play wrappers, which keep no context reference. (After a play(),
+// the returned BufferSource node's standard `.context` property does point
+// back at it — we exploit that below as insurance.) So instead we gate
+// generation on a real user gesture: playSfx() no-ops until the first
+// 'keydown'/'pointerdown', and the first playSfx() after it generates the
+// bank — a context created after user activation starts 'running', so sound
+// works. Every play()'s returned node context is cached and resume()'d on
+// later gestures for browsers that still suspend/interrupt (e.g. Safari).
+const cachedContexts = new Set();
+
+function resumeCachedContexts() {
+  for (const ctx of cachedContexts) {
+    try {
+      if (ctx.state !== 'suspended') continue;
+      const p = ctx.resume();
+      if (p && typeof p.catch === 'function') p.catch(() => {});
+    } catch {
+      // Best-effort only; never let audio problems reach input handling.
+    }
+  }
+}
 
 /**
- * Generate (once) the cached sounds. Safe to call from a scene's create();
- * any failure (no sfxr, no WebAudio, odd browser) leaves play() a no-op.
+ * Prepare audio from a scene's create(): installs one-time gesture listeners
+ * that flip the `unlocked` flag. Does NOT render sounds — generation waits
+ * for the first gesture so the AudioContext is created post-activation
+ * (see the note above). Any failure (no DOM, odd browser) leaves play() a
+ * safe no-op.
  */
 export function initSfx() {
   if (initialized) return;
   initialized = true;
+  try {
+    if (typeof document === 'undefined'
+      || typeof document.addEventListener !== 'function') return;
+    const onGesture = () => {
+      unlocked = true;
+      resumeCachedContexts();
+      document.removeEventListener('keydown', onGesture);
+      document.removeEventListener('pointerdown', onGesture);
+    };
+    document.addEventListener('keydown', onGesture);
+    document.addEventListener('pointerdown', onGesture);
+  } catch {
+    // Never let audio problems reach the game loop.
+  }
+}
+
+/** Render the cached sounds once. Only reached after a user gesture. */
+function generateSounds() {
+  if (generated) return;
+  generated = true;
   try {
     if (typeof sfxr === 'undefined' || typeof sfxr.generate !== 'function') return;
     for (const [name, spec] of Object.entries(SFX)) {
@@ -51,16 +104,41 @@ export function initSfx() {
 }
 
 /**
- * Play a named sound (see SFX). No-op when muted, not initialized, or when
- * anything in the audio stack fails.
+ * Play a named sound (see SFX). No-op when muted, before the first user
+ * gesture, or when anything in the audio stack fails.
  * @param {string} name one of the SFX keys
  */
 export function playSfx(name) {
-  if (muted) return;
+  if (muted || !unlocked) return;
+  generateSounds();
   const sound = sounds.get(name);
   if (!sound) return;
   try {
-    sound.play();
+    // HTMLAudio fallback (no WebAudio): a reused <audio> element stays parked
+    // at the end after its first play, so rewind before replaying it.
+    if (typeof sound.currentTime === 'number') {
+      try {
+        sound.currentTime = 0;
+      } catch {
+        // Not seekable yet (metadata unloaded): fine, stay silent, stay alive.
+      }
+    }
+    const node = sound.play();
+    if (node && node.context && typeof node.context.resume === 'function') {
+      // WebAudio branch: the vendor's play() returns its BufferSource node,
+      // whose standard .context is the only reachable handle on jsfxr's
+      // private AudioContext. Cache it so later gestures can resume it.
+      cachedContexts.add(node.context);
+    } else if (node && typeof node.catch === 'function') {
+      // HTMLAudio fallback: play() rejects when the browser blocks autoplay;
+      // swallow it — silence beats an unhandled rejection.
+      node.catch(() => {});
+    }
+    // Vendor leak fix: the vendor's play() pushes every BufferSource into
+    // sound.channels and never prunes finished ones, so the array grows
+    // without bound across a session. The node has already started, so drop
+    // the reference (the source keeps playing; GC reclaims it when done).
+    if (Array.isArray(sound.channels)) sound.channels.length = 0;
   } catch {
     // Headless/odd audio environments: stay silent, stay alive.
   }
@@ -83,9 +161,12 @@ export function toggleMuted() {
   return muted;
 }
 
-/** Test seam: forget cached sounds and the init guard. */
+/** Test seam: forget cached sounds, the init guard and the gesture flag. */
 export function resetSfxForTests() {
   sounds.clear();
   initialized = false;
+  generated = false;
   muted = false;
+  unlocked = false;
+  cachedContexts.clear();
 }

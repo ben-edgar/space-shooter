@@ -48,8 +48,9 @@ export default class Game extends Phaser.Scene {
     this.demo = isDemoMode();
     this.score = 0;
 
-    // M5 juice: parallax starfield behind everything (depth < 0) and the
-    // sound bank (generated once; silent no-ops in headless/broken audio).
+    // M5 juice: parallax starfield behind everything (depth < 0) and audio
+    // setup (gesture-gated; sounds render on the first play after a gesture,
+    // silent no-ops before that and in headless/broken audio).
     this.starfield = new Starfield(this);
     initSfx();
 

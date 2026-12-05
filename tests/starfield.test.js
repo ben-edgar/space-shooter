@@ -56,6 +56,18 @@ test('starPositions: dots stay inside the tile with edge margin', () => {
   }
 });
 
+test('starPositions: minR sets the dot radius floor (default 0.4)', () => {
+  // Wiring check: the configured per-layer minR must actually reach the dots.
+  const rng = rngFrom(5);
+  for (const s of starPositions(25, 480, 320, 1.8, rng, 0.9)) {
+    assert.ok(s.r >= 0.9 && s.r <= 1.8, `radius within [minR, maxR]: ${s.r}`);
+    assert.ok(s.x >= s.r && s.x <= 480 - s.r, 'x inside tile with minR margin');
+    assert.ok(s.y >= s.r && s.y <= 320 - s.r, 'y inside tile with minR margin');
+  }
+  const dflt = starPositions(25, 480, 320, 1.8, rngFrom(5));
+  assert.ok(dflt.every((s) => s.r >= 0.4), 'default minR is 0.4');
+});
+
 test('starPositions: deterministic for a seeded rng', () => {
   const a = starPositions(10, 480, 320, 1.5, rngFrom(99));
   const b = starPositions(10, 480, 320, 1.5, rngFrom(99));

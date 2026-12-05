@@ -31,13 +31,14 @@ export const STAR_LAYERS = [
  * @param {number} height tile height in px
  * @param {number} maxR largest dot radius (dots stay strictly inside)
  * @param {() => number} [rng=Math.random] uniform [0,1) source
+ * @param {number} [minR=0.4] smallest dot radius (dots stay strictly inside)
  * @returns {Array<{x: number, y: number, r: number}>}
  */
-export function starPositions(count, width, height, maxR, rng = Math.random) {
+export function starPositions(count, width, height, maxR, rng = Math.random, minR = 0.4) {
   const stars = [];
   for (let i = 0; i < count; i++) {
-    // Keep dots at least maxR inside the edges so the texture wrap is clean.
-    const r = 0.4 + rng() * (maxR - 0.4);
+    // Keep dots at least minR inside the edges so the texture wrap is clean.
+    const r = minR + rng() * (maxR - minR);
     stars.push({
       x: r + rng() * (width - 2 * r),
       y: r + rng() * (height - 2 * r),
@@ -56,7 +57,8 @@ export function starPositions(count, width, height, maxR, rng = Math.random) {
 export function buildStarTexture(scene, layer, rng = Math.random) {
   if (scene.textures.exists(layer.key)) return;
   const g = scene.make.graphics({ x: 0, y: 0, add: false });
-  const stars = starPositions(layer.count, TILE_W, TILE_H, layer.maxR, rng);
+  const stars = starPositions(layer.count, TILE_W, TILE_H, layer.maxR, rng,
+    layer.minR ?? 0.4);
   // Scale the nominal radius into a visible dot: alpha does the dimming for
   // far layers, radius does the size cue between layers.
   for (const s of stars) {
@@ -92,7 +94,9 @@ export default class Starfield {
     const dt = this.lastTime === null ? 0 : Math.min(100, timeMs - this.lastTime);
     this.lastTime = timeMs;
     for (const { ts, speed } of this.layers) {
-      ts.tilePositionY += (speed * dt) / 1000;
+      // Wrap at the tile height so tilePositionY never grows unbounded over
+      // a long session (free insurance; rendering is identical mod TILE_H).
+      ts.tilePositionY = (ts.tilePositionY + (speed * dt) / 1000) % TILE_H;
     }
   }
 }
