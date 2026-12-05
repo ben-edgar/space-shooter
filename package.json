@@ -1,0 +1,11 @@
+{
+  "name": "space-shooter",
+  "private": true,
+  "type": "module",
+  "description": "Browser arcade shooter. No npm dependencies: libraries are vendored in vendor/.",
+  "scripts": {
+    "test": "node --test tests/",
+    "shot": "scripts/shot.sh",
+    "serve": "python3 -m http.server 8080"
+  }
+}

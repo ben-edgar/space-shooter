@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>space-shooter</title>
+  <style>html,body{margin:0;height:100%;background:#000;display:flex;align-items:center;justify-content:center}</style>
+  <script>
+    // Record uncaught errors on <body data-errors> so scripts/shot.sh can report them.
+    const recordError = (msg) => {
+      const b = document.body; if (!b) return;
+      b.dataset.errors = ((b.dataset.errors || '') + ' | ' + msg).slice(0, 2000);
+    };
+    window.addEventListener('error', (e) => recordError(e.message));
+    window.addEventListener('unhandledrejection', (e) => recordError(String(e.reason)));
+  </script>
+  <script src="vendor/phaser-3.90.0.min.js"></script>
+  <script src="vendor/riffwave.js"></script>
+  <script src="vendor/sfxr.js"></script>
+</head>
+<body>
+  <script type="module" src="src/main.js"></script>
+</body>
+</html>

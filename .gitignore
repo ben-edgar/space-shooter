@@ -1,0 +1,18 @@
+# macOS
+.DS_Store
+
+# Screenshots from scripts/shot.sh (regenerated any time)
+shots/
+
+# Dependencies and tool output (the project has no npm deps, but just in case)
+node_modules/
+coverage/
+*.log
+
+# Editors
+.vscode/
+.idea/
+
+# Secrets (never needed here)
+.env
+.env.*
