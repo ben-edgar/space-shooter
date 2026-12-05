@@ -6,9 +6,7 @@ import Player from '../entities/Player.js';
 import Bullets from '../entities/Bullets.js';
 import Enemies from '../entities/Enemies.js';
 import { isDemoMode } from '../urlOptions.js';
-
-const SCORE_PER_KILL = 10;
-const RESPAWN_DELAY_MS = 800;
+import { SCORE_PER_KILL, shouldRespawn } from '../logic/waves.js';
 
 export default class Game extends Phaser.Scene {
   constructor() { super('Game'); }
@@ -27,9 +25,9 @@ export default class Game extends Phaser.Scene {
     this.enemies = new Enemies(this);
     this.player = new Player(this, this.scale.width / 2, this.scale.height - 50);
 
-    this.physics.add.overlap(this.bullets.active, this.enemies.group, this.onBulletHitEnemy, undefined, this);
+    this.physics.add.overlap(this.bullets.group, this.enemies.group, this.onBulletHitEnemy, undefined, this);
 
-    this.respawnPending = false;
+    this.respawnSince = null; // scene time the formation was cleared, or null
     this.enemies.spawnFormation();
   }
 
@@ -51,13 +49,14 @@ export default class Game extends Phaser.Scene {
     this.bullets.update();
     this.enemies.update(time);
 
-    // Endless loop for M2: once the formation is cleared, send in the next.
-    if (!this.respawnPending && this.enemies.isEmpty()) {
-      this.respawnPending = true;
-      this.time.delayedCall(RESPAWN_DELAY_MS, () => {
-        this.respawnPending = false;
-        this.enemies.spawnFormation();
-      });
+    // Endless loop for M2: once the formation is cleared, start the timer;
+    // the delay lives in the pure module src/logic/waves.js.
+    if (this.respawnSince === null && this.enemies.isEmpty()) {
+      this.respawnSince = time;
+    }
+    if (shouldRespawn(time, this.respawnSince)) {
+      this.respawnSince = null;
+      this.enemies.spawnFormation();
     }
   }
 }

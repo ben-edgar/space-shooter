@@ -5,6 +5,7 @@
 /* global Phaser */
 import {
   swayOffset,
+  swayRamp,
   formationSlots,
   flyInDelay,
   flyInStart,
@@ -27,6 +28,7 @@ const TOP_Y = 96; // y of the first row once settled
 const SWAY_AMPLITUDE = 34;
 const SWAY_FREQUENCY = 0.35; // Hz
 const SWAY_PHASE_STEP = 0.35; // radians per column
+const SWAY_RAMP_S = 0.75; // seconds to ease into full sway after settling
 
 // Fly-in tuning (ms).
 const FLY_IN_DURATION = 900;
@@ -98,6 +100,10 @@ export default class Enemies {
    * Spawn a fresh formation that flies in and settles into a swaying grid.
    */
   spawnFormation() {
+    // Guard against stacking: ignore requests while a formation is alive.
+    // Game.js only spawns when isEmpty(), so this is a safety net; M4's
+    // multi-wave logic must clear (or wait for) the old formation first.
+    if (this.group.countActive(true) > 0) return;
     const { width } = this.scene.scale;
     const centerX = width / 2;
     const slots = formationSlots(ROWS, COLS, SPACING_X, SPACING_Y);
@@ -121,7 +127,7 @@ export default class Enemies {
       enemy.state = 'entering';
       enemy.swayPhase = slot.col * SWAY_PHASE_STEP;
 
-      this.scene.tweens.add({
+      enemy.flyInTween = this.scene.tweens.add({
         targets: enemy,
         x: targetX,
         y: targetY,
@@ -129,7 +135,10 @@ export default class Enemies {
         delay: flyInDelay(i, FLY_IN_STAGGER / 1000) * 1000,
         ease: 'Sine.easeOut',
         onComplete: () => {
-          if (enemy.active) enemy.state = 'formation';
+          if (enemy.active) {
+            enemy.state = 'formation';
+            enemy.settleTimeMs = this.scene.time.now;
+          }
         },
       });
     });
@@ -142,7 +151,13 @@ export default class Enemies {
     for (const enemy of this.group.getChildren()) {
       if (!enemy.active) continue;
       if (enemy.state === 'formation') {
-        enemy.x = enemy.baseX + swayOffset(t, SWAY_AMPLITUDE, SWAY_FREQUENCY, enemy.swayPhase);
+        // Ramp the sway in from the settle moment: the fly-in tween ends at
+        // baseX, but the sine offset can be far from zero then, so without
+        // the ramp the enemy would snap sideways by up to ±SWAY_AMPLITUDE.
+        const settleMs = enemy.settleTimeMs ?? timeMs;
+        const ramp = swayRamp((timeMs - settleMs) / 1000, SWAY_RAMP_S);
+        const offset = swayOffset(t, SWAY_AMPLITUDE, SWAY_FREQUENCY, enemy.swayPhase);
+        enemy.x = enemy.baseX + offset * ramp;
       } else {
         anyFlying = true;
       }
@@ -154,6 +169,11 @@ export default class Enemies {
   kill(enemy) {
     if (!enemy.active || enemy.hp <= 0) return;
     enemy.hp = 0;
+    // Stop the fly-in tween so it can't write to the destroyed sprite.
+    this.scene.tweens.killTweensOf(enemy);
+    enemy.flyInTween = null;
+    // Tint per enemy hue so M4's magenta/cyan pops are correct end-to-end.
+    this.fx.setParticleTint(enemy.hue);
     this.fx.explode(10, enemy.x, enemy.y);
     enemy.destroy();
   }

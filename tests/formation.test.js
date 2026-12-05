@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   swayOffset,
+  swayRamp,
   gridSlot,
   formationSlots,
   flyInDelay,
@@ -31,6 +32,27 @@ test('swayOffset is periodic with the given frequency', () => {
 test('swayOffset phase shifts the wave', () => {
   // phase = -pi/2 moves the zero crossing: sin(-pi/2) = -1 at t=0
   assert.ok(Math.abs(swayOffset(0, 10, 1, -Math.PI / 2) + 10) < 1e-9);
+});
+
+test('swayRamp goes 0 -> 1 smoothly over the ramp duration', () => {
+  assert.equal(swayRamp(-1, 0.75), 0); // before settle: clamped to 0
+  assert.equal(swayRamp(0, 0.75), 0); // at settle: no offset at all
+  assert.equal(swayRamp(0.75, 0.75), 1); // at duration: full sway
+  assert.equal(swayRamp(5, 0.75), 1); // clamped above
+  // Monotonically non-decreasing in between.
+  let prev = -1;
+  for (let e = 0; e <= 0.75; e += 0.01) {
+    const v = swayRamp(e, 0.75);
+    assert.ok(v >= prev && v >= 0 && v <= 1, `bad ramp value at ${e}: ${v}`);
+    prev = v;
+  }
+  // Smoothstep midpoint is exactly 0.5.
+  assert.ok(Math.abs(swayRamp(0.375, 0.75) - 0.5) < 1e-12);
+});
+
+test('swayRamp with zero or negative duration is instantly full', () => {
+  assert.equal(swayRamp(0, 0), 1);
+  assert.equal(swayRamp(0, -1), 1);
 });
 
 test('gridSlot computes column/row offsets', () => {

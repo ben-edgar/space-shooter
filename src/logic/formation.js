@@ -14,6 +14,21 @@ export function swayOffset(t, amplitude, frequency, phase = 0) {
 }
 
 /**
+ * 0-to-1 ramp applied to the sway offset after an enemy settles, so it glides
+ * into the sway instead of jumping (the fly-in tween ends at the base slot,
+ * but swayOffset at settle time can be up to +/- amplitude away). Smoothstep,
+ * so both ends of the ramp have zero slope.
+ * @param {number} elapsed seconds since the enemy settled
+ * @param {number} rampDuration seconds for the ramp to reach full sway
+ * @returns {number} 0..1
+ */
+export function swayRamp(elapsed, rampDuration) {
+  if (rampDuration <= 0) return 1;
+  const t = Math.min(Math.max(elapsed / rampDuration, 0), 1);
+  return t * t * (3 - 2 * t); // smoothstep
+}
+
+/**
  * Grid slot position relative to the formation's top-left anchor.
  * @param {number} col 0-based column
  * @param {number} row 0-based row

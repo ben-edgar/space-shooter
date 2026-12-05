@@ -25,12 +25,12 @@ export default class Bullets {
     buildBulletTexture(scene);
     this.scene = scene;
     /** @type {Phaser.Physics.Arcade.Group} */
-    this.active = scene.physics.add.group({ runChildUpdate: false });
+    this.group = scene.physics.add.group({ runChildUpdate: false });
   }
 
   /** Fire one bullet upward from (x, y). */
   fire(x, y) {
-    const bullet = this.active.get(x, y, 'bullet');
+    const bullet = this.group.get(x, y, 'bullet');
     if (!bullet) return null;
     bullet.setActive(true).setVisible(true);
     bullet.body.reset(x, y);
@@ -40,7 +40,9 @@ export default class Bullets {
 
   /** Remove bullets that have flown off the top of the screen. */
   update() {
-    for (const b of this.active.getChildren()) {
+    // Iterate a copy: destroy() can fire overlap/child-removal events, and
+    // mutating the group mid-iteration would otherwise skip siblings.
+    for (const b of [...this.group.getChildren()]) {
       if (!b.active) continue;
       if (b.y < -BULLET_H) b.destroy();
     }
