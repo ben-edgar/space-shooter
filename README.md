@@ -36,8 +36,9 @@ Then open <http://localhost:8080>.
 
 ### URL options
 
-- `?demo=1` — attract mode: the game plays itself (used for screenshots and
-  as the title-screen backdrop).
+- `?demo=1` (or `?demo=true`) — skip the Title and start the Game scene
+  playing itself on autopilot (used for screenshots). The Title screen runs
+  its own attract-mode backdrop internally; it doesn't need this flag.
 - `?scene=<Key>` — start directly in a scene: `Title`, `Game` or `GameOver`
   (case-insensitive).
 - `?pauseat=<ms>` — debug seam: auto-pause the Game once at that scene time.

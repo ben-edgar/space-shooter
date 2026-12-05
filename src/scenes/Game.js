@@ -189,7 +189,7 @@ export default class Game extends Phaser.Scene {
     // deadline fires stale (see src/logic/pause.js).
     this.gamePaused = false;
     this.pausedAt = null; // loop time the pause began, or null
-    this.pauseOverlay = null; // [dim, label, hint] game objects while paused
+    this.pauseOverlay = null; // [dim, ...neon label, hint] game objects while paused
     // Physics is frozen by up to three independent holders; the world only
     // runs again when the LAST holder lets go (see syncPhysicsPause), so
     // e.g. resuming the user pause must not stomp the wave-card freeze.
@@ -331,15 +331,23 @@ export default class Game extends Phaser.Scene {
     this.syncPhysicsPause();
     if (this.attract) return; // Title backdrop: no card, no sound (M6 review)
     playSfx('waveStart');
-    this.waveCardText = this.add.text(
-      this.scale.width / 2, this.scale.height / 2 - 40, `WAVE ${n}`, {
-        fontFamily: 'monospace',
+    // M7: layered-stroke neon glow (same helper as PAUSED), no box artifact.
+    const glow = hueHex(this.player.hue);
+    this.waveCardText = neonText(
+      this, this.scale.width / 2, this.scale.height / 2 - 40, `WAVE ${n}`, {
         fontSize: '40px',
-        color: hueHex(this.player.hue),
-      }).setOrigin(0.5).setDepth(20).setAlpha(0);
+        color: glow,
+        glow,
+        depth: 20,
+      });
+    for (const layer of this.waveCardText) layer.setAlpha(0);
+    // Fade via a proxy value scaled onto each layer's designed alpha (the
+    // halo layers sit at 0.3/0.55 under the core — tweening all of them to
+    // 1 would make the glow fully opaque).
+    const baseAlpha = [0.3, 0.55, 1];
     this.tweens.add({
-      targets: this.waveCardText,
-      alpha: 1,
+      targets: { a: 0 },
+      a: 1,
       duration: 250,
       yoyo: true,
       // Fade in 250 + hold + fade out 250 must total exactly WAVE_CARD_MS,
@@ -347,9 +355,14 @@ export default class Game extends Phaser.Scene {
       // hold from it keeps the two from drifting apart (no frozen blank
       // window, no early unfreeze under a still-visible card).
       hold: WAVE_CARD_MS - 500,
+      onUpdate: (_tween, target) => {
+        this.waveCardText.forEach((layer, i) => {
+          layer.setAlpha(baseAlpha[i] * target.a);
+        });
+      },
       onComplete: () => {
         if (this.waveCardText) {
-          this.waveCardText.destroy();
+          for (const layer of this.waveCardText) layer.destroy();
           this.waveCardText = null;
         }
       },
