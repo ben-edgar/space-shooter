@@ -11,20 +11,25 @@ export const MAX_HIGH_SCORE = Number.MAX_SAFE_INTEGER;
 
 /**
  * Parse a raw stored value into a sane high score.
- * Missing, blank, non-numeric, NaN/Infinity, zero or negative values all
- * become 0; fractions floor; huge finite values clamp to MAX_HIGH_SCORE.
+ * STRICT decimal-digits only (after trim): missing, blank, hex ('0x1f'),
+ * exponent ('1e2'), signed, fractional or otherwise non-/^\d+$/ values all
+ * become 0 — storage we wrote always holds plain digits, so anything else is
+ * corrupt or hostile and is not guessed at. Zero becomes 0; huge values clamp
+ * to MAX_HIGH_SCORE.
  * @param {*} raw whatever storage.getItem returned (or null/undefined)
  * @returns {number} a non-negative integer score
  */
 export function parseHighScore(raw) {
   if (raw === null || raw === undefined) return 0;
   const text = String(raw).trim();
-  if (text === '') return 0;
+  if (!/^\d+$/.test(text)) return 0;
   const n = Number(text);
-  if (!Number.isFinite(n)) return 0; // NaN, ±Infinity, garbage strings
-  const whole = Math.floor(n);
-  if (whole <= 0) return 0;
-  return Math.min(whole, MAX_HIGH_SCORE);
+  // The regex already guaranteed plain digits, so an Infinity result here
+  // means the digit string is larger than any double can hold — a genuinely
+  // huge score, clamp it (not corrupt).
+  if (!Number.isFinite(n)) return MAX_HIGH_SCORE;
+  if (n <= 0) return 0;
+  return Math.min(n, MAX_HIGH_SCORE);
 }
 
 /**

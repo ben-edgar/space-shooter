@@ -30,9 +30,13 @@ export function wireMuteToggle(scene, opts = {}) {
     const muted = toggleMuted();
     if (tag && tag.active) tag.setVisible(muted);
   };
-  scene.input.keyboard.on('keydown-M', handler);
+  // Headless/odd environments can hand back a scene without a keyboard
+  // plugin: stay a silent no-op instead of throwing on .on().
+  const keyboard = scene.input && scene.input.keyboard;
+  if (!keyboard) return tag;
+  keyboard.on('keydown-M', handler);
   scene.events.once('shutdown', () => {
-    scene.input.keyboard.off('keydown-M', handler);
+    keyboard.off('keydown-M', handler);
   });
   return tag;
 }

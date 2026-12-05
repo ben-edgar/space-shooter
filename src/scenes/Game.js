@@ -185,6 +185,12 @@ export default class Game extends Phaser.Scene {
     this.gamePaused = false;
     this.pausedAt = null; // loop time the pause began, or null
     this.pauseOverlay = null; // [dim, label, hint] game objects while paused
+    // Physics is frozen by up to three independent holders; the world only
+    // runs again when the LAST holder lets go (see syncPhysicsPause), so
+    // e.g. resuming the user pause must not stomp the wave-card freeze.
+    this.physicsPausedByUser = false; // P key / ?pauseat auto-pause
+    this.physicsPausedByCard = false; // WAVE N card is showing
+    this.physicsPausedByGameOver = false; // final-death freeze before GameOver
     // Debug seam for pause screenshots: ?pauseat=<ms> auto-pauses the Game
     // once at that scene time, then never again. The attract backdrop leaves
     // pause to the Title.
@@ -220,7 +226,8 @@ export default class Game extends Phaser.Scene {
     // resume instead.
     this.time.paused = true;
     this.tweens.pauseAll();
-    this.physics.pause();
+    this.physicsPausedByUser = true;
+    this.syncPhysicsPause();
     const { width, height } = this.scale;
     const dim = this.add.rectangle(
       width / 2, height / 2, width, height, 0x05010f, 0.6).setDepth(30);
@@ -238,6 +245,18 @@ export default class Game extends Phaser.Scene {
     this.pauseOverlay = [dim, label, hint];
   }
 
+  /**
+   * Physics runs only while NO holder needs it frozen: user pause, the
+   * wave-card display and the game-over freeze each raise a flag and call
+   * this; whichever releases last actually resumes the world.
+   */
+  syncPhysicsPause() {
+    const frozen = this.physicsPausedByUser || this.physicsPausedByCard
+      || this.physicsPausedByGameOver;
+    if (frozen) this.physics.pause();
+    else this.physics.resume();
+  }
+
   /** Unfreeze and shift every saved timestamp past the paused window. */
   resumeFromPause() {
     if (!this.gamePaused) return;
@@ -249,9 +268,15 @@ export default class Game extends Phaser.Scene {
     // Shift BEFORE unfreezing so the first resumed frame already sees the
     // shifted deadlines (dive gaps, respawns, wave card, cooldowns).
     shiftTimestamps(this.timeBookkeeping(), delta);
+    // pauseGame() owns the ONLY tweens.pauseAll() call, so resumeAll() can
+    // only ever undo the user pause (card/game-over freezes never pause
+    // tweens) — resuming mid-card also correctly continues the card fade.
     this.tweens.resumeAll();
     this.time.paused = false;
-    this.physics.resume();
+    // Release only the user holder; the wave card or game-over freeze may
+    // still need the world frozen (syncPhysicsPause decides).
+    this.physicsPausedByUser = false;
+    this.syncPhysicsPause();
   }
 
   /**
@@ -263,7 +288,7 @@ export default class Game extends Phaser.Scene {
     const targets = [
       { obj: this, keys: [
         'waveCardStart', 'respawnAt', 'stoppingAt', 'invulnUntil',
-        'respawnSince', 'diveLastAt',
+        'respawnSince', 'diveLastAt', 'autoPauseAt',
       ] },
       { obj: this.player, keys: ['nextFireAt', 'lastFlipAt'] },
     ];
@@ -294,7 +319,9 @@ export default class Game extends Phaser.Scene {
     this.waveNumber = n;
     this.waveCfg = waveConfig(n);
     this.waveCardStart = now;
-    this.physics.pause(); // the world is frozen while the card is up
+    this.physicsPausedByCard = true; // the world is frozen while the card is up
+    this.syncPhysicsPause();
+    if (this.attract) return; // Title backdrop: no card, no sound (M6 review)
     playSfx('waveStart');
     this.waveCardText = this.add.text(
       this.scale.width / 2, this.scale.height / 2 - 40, `WAVE ${n}`, {
@@ -324,7 +351,8 @@ export default class Game extends Phaser.Scene {
   /** The card is done: unfreeze and fly in this wave's formation. */
   launchWave(now) {
     this.waveCardStart = null;
-    this.physics.resume();
+    this.physicsPausedByCard = false;
+    this.syncPhysicsPause();
     this.spawnFormation(now, this.waveCfg);
   }
 
@@ -423,7 +451,7 @@ export default class Game extends Phaser.Scene {
     this.deathFx.explode(22, this.player.sprite.x, this.player.sprite.y);
     this.cameras.main.shake(SHAKE_HIT_MS, SHAKE_HIT_INTENSITY);
     this.cameras.main.flash(150, 255, 70, 90);
-    playSfx('playerDeath');
+    if (!this.attract) playSfx('playerDeath');
     // Kill any leftover invuln-blink tween so it can't write alpha back onto
     // the wrecked ship later.
     this.tweens.killTweensOf(this.player.sprite);
@@ -432,7 +460,8 @@ export default class Game extends Phaser.Scene {
       // Freeze the action briefly, then GameOver (or an attract-mode loop).
       // Pausing physics guarantees no overlap callbacks can fire during the
       // freeze, so this.score stays equal to the displayed score.
-      this.physics.pause();
+      this.physicsPausedByGameOver = true;
+      this.syncPhysicsPause();
       this.stoppingAt = this.time.now + GAME_OVER_DELAY_MS;
     } else {
       this.respawnAt = this.time.now + SHIP_RESPAWN_DELAY_MS;

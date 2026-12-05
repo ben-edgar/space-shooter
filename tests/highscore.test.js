@@ -43,12 +43,25 @@ test('parseHighScore rejects negatives and infinities', () => {
   assert.equal(parseHighScore('1e999'), 0); // parses to Infinity
 });
 
-test('parseHighScore floors fractions and clamps huge values', () => {
-  assert.equal(parseHighScore('12.7'), 12);
+test('parseHighScore rejects everything but plain decimal digits', () => {
+  // M6 review fix: strict /^\d+$/ after trim — hex, exponent, signed,
+  // fractional and other Number()-friendly forms are corrupt and → 0.
+  assert.equal(parseHighScore('0x1f'), 0);
+  assert.equal(parseHighScore('1e2'), 0);
+  assert.equal(parseHighScore('0X1F'), 0);
+  assert.equal(parseHighScore('.5'), 0);
+  assert.equal(parseHighScore('5.'), 0);
+  assert.equal(parseHighScore('+7'), 0);
+  assert.equal(parseHighScore(' 7 '), 7); // trim is allowed
+  assert.equal(parseHighScore('007'), 7); // leading zeros are still digits
+  assert.equal(parseHighScore('0'), 0);
+});
+
+test('parseHighScore clamps huge values', () => {
   assert.equal(parseHighScore(250), 250);
   assert.equal(parseHighScore(' 250 '), 250);
   assert.equal(parseHighScore('9007199254740993'), MAX_HIGH_SCORE);
-  assert.equal(parseHighScore('1e30'), MAX_HIGH_SCORE);
+  assert.equal(parseHighScore('1'.padEnd(400, '0')), MAX_HIGH_SCORE);
 });
 
 test('loadHighScore reads a valid stored value', () => {

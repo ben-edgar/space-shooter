@@ -34,8 +34,13 @@ export default class Title extends Phaser.Scene {
     this.scene.moveDown('Game');
 
     // Dim the backdrop so the foreground text stays readable, but keep the
-    // attract-mode action clearly visible behind it.
-    this.add.rectangle(width / 2, height / 2, width, height, 0x05010f, 0.45);
+    // attract-mode action clearly visible behind it. The dim sits ABOVE every
+    // backdrop depth the Game scene uses (particles 5, ring pulses 6, WAVE
+    // card 20 — which attract mode also suppresses now) and BELOW the Title
+    // foreground (26), so no effect can ever punch through at full
+    // brightness.
+    this.add.rectangle(width / 2, height / 2, width, height, 0x05010f, 0.45)
+      .setDepth(25);
 
     // Neon logo: a wide magenta glow layer under a bright core with a cyan
     // halo. Text shadow blur — works in both renderers, no postFX needed.
@@ -46,26 +51,26 @@ export default class Title extends Phaser.Scene {
       fontStyle: 'bold',
       color: '#ff2bd6',
       shadow: { offset: 0, blur: 30, color: '#ff2bd6', fill: true },
-    }).setOrigin(0.5).setAlpha(0.85);
+    }).setOrigin(0.5).setAlpha(0.85).setDepth(26);
     this.add.text(width / 2, titleY, 'HUEBREAKER', {
       fontFamily: 'monospace',
       fontSize: '50px',
       fontStyle: 'bold',
       color: '#eafeff',
       shadow: { offset: 0, blur: 12, color: '#22e6ff', fill: true },
-    }).setOrigin(0.5);
+    }).setOrigin(0.5).setDepth(26);
 
     this.add.text(width / 2, titleY + 54, 'HUE-MATCHING ARCADE SHOOTER', {
       fontFamily: 'monospace',
       fontSize: '14px',
       color: '#ff2bd6',
-    }).setOrigin(0.5).setAlpha(0.9);
+    }).setOrigin(0.5).setAlpha(0.9).setDepth(26);
 
     const prompt = this.add.text(width / 2, 380, 'PRESS SPACE', {
       fontFamily: 'monospace',
       fontSize: '22px',
       color: '#22e6ff',
-    }).setOrigin(0.5);
+    }).setOrigin(0.5).setDepth(26);
     this.tweens.add({
       targets: prompt,
       alpha: 0.2,
@@ -76,13 +81,14 @@ export default class Title extends Phaser.Scene {
 
     // Controls hint (the DESIGN.md controls table, two readable lines).
     this.add.text(width / 2, 448, 'ARROWS / A D  MOVE      SPACE  FIRE', HINT_STYLE)
-      .setOrigin(0.5);
+      .setOrigin(0.5).setDepth(26);
     this.add.text(width / 2, 472, 'X  FLIP HUE      P  PAUSE      M  MUTE', HINT_STYLE)
-      .setOrigin(0.5);
+      .setOrigin(0.5).setDepth(26);
 
     // M works here too (the attract backdrop deliberately doesn't wire it,
-    // so a press can't toggle twice).
-    wireMuteToggle(this);
+    // so a press can't toggle twice). Lift the tag above the dim rect.
+    const muteTag = wireMuteToggle(this);
+    if (muteTag) muteTag.setDepth(26);
 
     this.spaceKey = this.input.keyboard.addKey('SPACE');
     this.armedAt = this.time.now + ARM_DELAY_MS;

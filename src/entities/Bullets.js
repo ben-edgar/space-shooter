@@ -5,7 +5,7 @@
 // Kept in a physics group so scenes can run overlap checks against other
 // bodies.
 
-import { playSfx } from '../audio/Sfx.js';
+import { playSfxInScene } from '../audio/Sfx.js';
 
 const BULLET_W = 4;
 const BULLET_H = 12;
@@ -51,7 +51,7 @@ export default class Bullets {
     bullet.setTint(hue);
     bullet.hue = hue;
     bullet.lastSparkAt = -Infinity; // wrong-hue spark retrigger gate
-    playSfx('shoot'); // quiet laser blip; no-op when muted/headless
+    playSfxInScene(this.scene, 'shoot'); // quiet laser blip; silent attract backdrop
     return bullet;
   }
 

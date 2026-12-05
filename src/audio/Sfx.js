@@ -144,6 +144,19 @@ export function playSfx(name) {
   }
 }
 
+/**
+ * playSfx gated on a scene's attract flag: the Title's dimmed attract
+ * backdrop must never make noise once audio unlocks; a real Game scene
+ * (no `attract` on the scene data, or false) plays normally.
+ * @param {Phaser.Scene} scene the scene owning the effect (Game sets
+ *        `attract` in create())
+ * @param {string} name one of the SFX keys
+ */
+export function playSfxInScene(scene, name) {
+  if (scene && scene.attract) return;
+  playSfx(name);
+}
+
 /** @returns {boolean} whether sound effects are muted */
 export function isMuted() {
   return muted;

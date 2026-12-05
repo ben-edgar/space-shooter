@@ -6,7 +6,7 @@
 /* global Phaser */
 import { autopilotDecide } from '../logic/autopilot.js';
 import { HUE_MAGENTA, flipHue } from '../logic/hues.js';
-import { playSfx } from '../audio/Sfx.js';
+import { playSfxInScene } from '../audio/Sfx.js';
 
 const SHIP_W = 32;
 const SHIP_H = 32;
@@ -116,7 +116,7 @@ export default class Player {
   flipHue() {
     this.setHue(flipHue(this.hue));
     if (!this.dead) this.pulseRing();
-    playSfx('hueFlip'); // short distinct blip; no-op when muted/headless
+    playSfxInScene(this.scene, 'hueFlip'); // short blip; silent attract backdrop
     return this.hue;
   }
 

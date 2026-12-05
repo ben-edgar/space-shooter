@@ -16,7 +16,7 @@ import { divePath, diveShotsDue, chooseDiveSide } from '../logic/dive.js';
 import { assignWaveHues, HUE_MAGENTA, HUE_CYAN } from '../logic/hues.js';
 import { waveConfig } from '../logic/waves.js';
 import { buildRingTexture } from './Player.js';
-import { playSfx } from '../audio/Sfx.js';
+import { playSfxInScene } from '../audio/Sfx.js';
 
 // Per-hue texture variants: each hue gets its own generated texture with a
 // matching bright outline, so no tint multiplication muddies the colors.
@@ -334,7 +334,7 @@ export default class Enemies {
       ease: 'Cubic.easeOut',
       onComplete: () => ring.destroy(),
     });
-    playSfx('explosion');
+    playSfxInScene(this.scene, 'explosion');
     enemy.destroy();
   }
 
