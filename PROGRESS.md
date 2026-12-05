@@ -22,3 +22,20 @@ Log of the overnight build. Most recent at the bottom (summary goes on top when 
 - Known issues: firing can't be shown in a static headless shot (no keypresses); M2's
   `?demo=1` screenshot must prove bullets in flight. No bullet pooling yet (fine at M1
   rates; revisit if M4+ shows churn).
+
+### M2 — Formation ✅ (commits d79d95a, 677b309)
+- What: magenta hex drones fly in staggered into a 3×6 grid, sway with per-column phase
+  and a smoothstep settle ramp (`logic/formation.js`, pure + tested); bullets destroy
+  enemies with a hue-tinted particle pop, +10/kill (`logic/waves.js`), SCORE top-left;
+  endless refly 800 ms after clear; `?demo=1` autopilot (pure decisions in
+  `logic/autopilot.js`, tested) makes the ship track targets and fire; `demo=1` alone
+  boots Game. Bullets moved to a physics group (`Bullets.group`).
+- Checked: 22/22 tests pass; demo shots at 6 s/12 s show formation, holes, particles,
+  bullets in flight, score 90→140; reviewer chain done; sway-snap defect found in review
+  and fixed (swayRamp).
+- Key discovery: headless Chrome doesn't pump rAF under `--virtual-time-budget`, so
+  `src/main.js` forces `fps.forceSetTimeOut` only under HeadlessChrome UA — shots now
+  advance the simulation deterministically. All future screenshot verification relies
+  on this.
+- Known issues: no bullet pooling (destroy per shot); keyboard input is wired in the
+  Player constructor — M6 must avoid swallowing Space on the Title screen.
