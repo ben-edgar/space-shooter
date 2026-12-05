@@ -1,5 +1,45 @@
 # PROGRESS
 
+## Morning summary
+
+**HUEBREAKER is complete.** All 7 milestones of `DESIGN.md` are built, reviewed
+(worker → reviewer → worker chains), screenshot-verified and committed on branch
+`overnight-v1` (21 commits, nothing pushed). 107/107 Node tests pass; every scene
+boots clean in headless Chrome with zero page errors.
+
+**What got built:** an original neon arcade space shooter — Phaser 3.90, no build
+step, everything drawn in code, jsfxr-generated sound. The twist is **hue matching**:
+your ship and bullets are magenta or cyan (flip with X/Shift) and only a matching
+hue damages an enemy, so you can never just hold Space. Enemies fly in and sway in
+formations, break off and dive along clamped bezier paths while firing white bullets,
+and waves ramp from a gentle 2×4 all-magenta opener to a 4×8 mixed-hue plateau at
+wave 7. Lives, respawn invulnerability, WAVE cards, score, localStorage high score,
+pause, mute, parallax starfield, particles, screen shake, and a title screen with the
+autopilot attract mode running behind it.
+
+**How to play:** `python3 -m http.server 8080` in the repo root, open
+http://localhost:8080, press Space. Arrows/AD move, Space fires, X/Shift flips hue,
+P pauses, M mutes. `?demo=1` runs the autopilot demo; `?scene=<Key>` jumps to any
+scene. Details in README.md.
+
+**What's still rough:** the demo autopilot occasionally dies mid-run in attract mode
+(it restarts silently — acceptable, but a smarter dodger would look better); headless
+screenshots carry a harmless +10 px viewport offset (margins absorb it; real browsers
+are fine); no bullet pooling (fine at current fire rates); dive jitter uses
+Math.random (visual only — all game *rules* randomness is injected and tested).
+
+**Blocked:** nothing. (Two `npx oxlint` invocations hit the safety baseline during
+the run; logged per the unattended rule and worked around — `.oxlintrc.json` now
+declares the Phaser global instead.)
+
+**Three things I'd do next:**
+1. Play-test wave 1–3 difficulty by hand and tune dive frequency / player fire rate —
+   the autopilot can't judge human fun.
+2. Add a second enemy behavior (e.g. a shooter that hovers and snipes) so late waves
+   aren't just faster divers.
+3. Gamepad or touch support, plus a small settings screen (volume) — the mute key is
+   the only accessibility lever today.
+
 Log of the overnight build. Most recent at the bottom (summary goes on top when the run ends).
 
 ## Decisions
@@ -9,6 +49,22 @@ Log of the overnight build. Most recent at the bottom (summary goes on top when 
 - Canvas fixed at 480×640 to match `scripts/shot.sh` window size.
 
 ## Milestones
+
+### M7 — Polish pass ✅ (commits b7a75a5, 698763b)
+- What: 10-shot sweep across all scenes at multiple moments; fixed LIVES/MUTED
+  right-edge clipping (16 px margins; headless capture has a +10 px viewport offset),
+  replaced boxy shadowBlur glows with a stroke-based `src/ui/neonText.js` helper
+  (title logo, GAME OVER, PAUSED, WAVE card), wrote README.md (what/how-to-play/how
+  to run/URL options/dev commands). Wave 1 difficulty judged fair (8 one-hit magenta
+  enemies, player starts magenta, slow dives) and left alone; wave 7 spacing verified
+  by math (438 px formation + clamped sway fits 480 px).
+- Checked: 107/107 tests; every sweep PNG opened and inspected before/after fixes;
+  reviewer verified neonText cleanup paths and README accuracy against code; final
+  verification sweep (Title/demo/Game/GameOver/pause) all exit 0.
+- Known issues: headless shots still shift 10 px right (capture-window quirk; margins
+  absorb it, real browsers unaffected); demo autopilot occasionally dies mid-respawn
+  in attract mode (loops silently); next-wave fly-ins briefly cross the HUD row
+  (transient, arcade-standard).
 
 ### M1 — Core ✅ (commits db885a9, b62ed36)
 - What: real Phaser config in `src/main.js` (480×640, #05010f, arcade physics); scenes
