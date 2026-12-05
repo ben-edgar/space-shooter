@@ -6,6 +6,7 @@ import {
   moveDirection,
   shouldFire,
   autopilotDecide,
+  dodgeDirection,
 } from '../src/logic/autopilot.js';
 
 test('chooseTargetX picks the nearest target', () => {
@@ -46,7 +47,7 @@ test('autopilotDecide combines target, movement and firing', () => {
   assert.equal(aligned.fire, true);
 
   const empty = autopilotDecide(240, []);
-  assert.deepEqual(empty, { targetX: null, moveDir: 0, fire: false });
+  assert.deepEqual(empty, { targetX: null, moveDir: 0, fire: false, dodge: 0 });
 });
 
 test('autopilotDecide respects custom tolerances', () => {
@@ -55,4 +56,36 @@ test('autopilotDecide respects custom tolerances', () => {
   const tight = autopilotDecide(200, [210], { fireTolerance: 5 });
   assert.equal(tight.fire, false);
   assert.equal(tight.moveDir, 1);
+});
+
+test('dodgeDirection moves away from a close threat above', () => {
+  // Threat slightly right and close above: move left.
+  assert.equal(dodgeDirection(200, 600, [{ x: 210, y: 500 }]), -1);
+  // Threat on the left: move right.
+  assert.equal(dodgeDirection(200, 600, [{ x: 180, y: 400 }]), 1);
+});
+
+test('dodgeDirection ignores far, wide, below and absent threats', () => {
+  const ship = [200, 600];
+  assert.equal(dodgeDirection(...ship, [{ x: 205, y: 100 }]), 0); // too high above
+  assert.equal(dodgeDirection(...ship, [{ x: 300, y: 550 }]), 0); // outside the band
+  assert.equal(dodgeDirection(...ship, [{ x: 205, y: 650 }]), 0); // below the ship
+  assert.equal(dodgeDirection(...ship, [{ x: 205, y: 600 }]), 0); // level with it
+  assert.equal(dodgeDirection(...ship, []), 0); // no threats
+});
+
+test('dodgeDirection respects the custom band', () => {
+  const wide = { bandHalfWidth: 120 };
+  assert.equal(dodgeDirection(200, 600, [{ x: 300, y: 550 }], wide), -1);
+  const narrow = { bandHalfWidth: 10 };
+  assert.equal(dodgeDirection(200, 600, [{ x: 300, y: 550 }], narrow), 0);
+});
+
+test('autopilotDecide dodges instead of chasing the target', () => {
+  const d = autopilotDecide(200, [300], {
+    threats: [{ x: 205, y: 520 }],
+    shipY: 600,
+  });
+  assert.equal(d.dodge, -1);
+  assert.equal(d.moveDir, -1); // dodge wins over tracking right
 });

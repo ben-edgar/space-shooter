@@ -42,20 +42,59 @@ export function shouldFire(targetX, shipX, fireTolerance = 16) {
 }
 
 /**
- * Full autopilot decision for one frame.
+ * Dodge decision for ?demo=1: given enemy bullets (threats) around the ship,
+ * which way should it move? A threat matters when it is above the ship,
+ * within `dangerHeight` px vertically and inside a horizontal band of
+ * `bandHalfWidth` px around the ship. The ship moves away from the nearest
+ * such threat (ties break to the left). Returns 0 when nothing is close.
+ * @param {number} shipX
+ * @param {number} shipY
+ * @param {Array<{x: number, y: number}>} threats enemy bullet positions
+ * @param {object} [opts]
+ * @param {number} [opts.bandHalfWidth=44] horizontal danger band in px
+ * @param {number} [opts.dangerHeight=260] how far above the ship counts
+ * @returns {-1|0|1} movement direction
+ */
+export function dodgeDirection(shipX, shipY, threats, opts = {}) {
+  const { bandHalfWidth = 44, dangerHeight = 260 } = opts;
+  let nearestDy = Infinity;
+  let nearestX = null;
+  for (const t of threats) {
+    if (!t) continue;
+    const dy = shipY - t.y; // > 0 means the threat is above the ship
+    if (dy <= 0 || dy > dangerHeight) continue;
+    if (Math.abs(t.x - shipX) > bandHalfWidth) continue;
+    if (dy < nearestDy) {
+      nearestDy = dy;
+      nearestX = t.x;
+    }
+  }
+  if (nearestX === null) return 0;
+  return nearestX >= shipX ? -1 : 1;
+}
+
+/**
+ * Full autopilot decision for one frame. Dodging wins over target tracking:
+ * when a threat is close, the ship moves out of the way instead of chasing
+ * its target (firing continues if aligned).
  * @param {number} shipX
  * @param {number[]} targetXs
  * @param {object} [opts]
  * @param {number} [opts.deadzone=4] movement deadzone in px
  * @param {number} [opts.fireTolerance=16] firing window in px
- * @returns {{targetX: number|null, moveDir: number, fire: boolean}}
+ * @param {Array<{x: number, y: number}>} [opts.threats=[]] enemy bullets
+ * @param {number} [opts.shipY=0] ship y, needed to judge threats
+ * @returns {{targetX: number|null, moveDir: number, fire: boolean, dodge: number}}
  */
 export function autopilotDecide(shipX, targetXs, opts = {}) {
-  const { deadzone = 4, fireTolerance = 16 } = opts;
+  const { deadzone = 4, fireTolerance = 16, threats = [], shipY = 0 } = opts;
   const targetX = chooseTargetX(targetXs, shipX);
+  const dodge = dodgeDirection(shipX, shipY, threats);
+  const moveDir = dodge !== 0 ? dodge : moveDirection(shipX, targetX, deadzone);
   return {
     targetX,
-    moveDir: moveDirection(shipX, targetX, deadzone),
+    moveDir,
     fire: shouldFire(targetX, shipX, fireTolerance),
+    dodge,
   };
 }

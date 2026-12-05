@@ -45,6 +45,10 @@ export default class Player {
     this.speed = 280;
     this.fireDelayMs = 220;
     this.nextFireAt = 0;
+    this.startX = x;
+    this.startY = y;
+    /** True while wrecked (between death and respawn); hits are ignored. */
+    this.dead = false;
 
     this.keys = scene.input.keyboard.addKeys({
       left: 'LEFT',
@@ -74,14 +78,37 @@ export default class Player {
    * @param {number} time Phaser time in ms
    * @param {import('./Bullets.js').default} bullets
    * @param {number[]} targetXs x positions of alive enemies
+   * @param {Array<{x: number, y: number}>} [threats] enemy bullet positions
    */
-  autopilotUpdate(time, bullets, targetXs) {
-    const decision = autopilotDecide(this.sprite.x, targetXs);
+  autopilotUpdate(time, bullets, targetXs, threats = []) {
+    const decision = autopilotDecide(this.sprite.x, targetXs, {
+      threats,
+      shipY: this.sprite.y,
+    });
     this.sprite.setVelocityX(decision.moveDir * this.speed);
 
     if (decision.fire && time >= this.nextFireAt) {
       this.nextFireAt = time + this.fireDelayMs;
       bullets.fire(this.sprite.x, this.sprite.y - SHIP_H / 2);
     }
+  }
+
+  /** Blow the ship up: hide it and disable its body so nothing can hit it. */
+  die() {
+    this.dead = true;
+    this.sprite.setVelocity(0);
+    this.sprite.body.enable = false;
+    this.sprite.setVisible(false);
+  }
+
+  /** Put the ship back at its start position after a respawn delay. */
+  respawn() {
+    this.dead = false;
+    this.sprite.setPosition(this.startX, this.startY);
+    this.sprite.setVelocity(0);
+    this.sprite.setAlpha(1);
+    this.sprite.setVisible(true);
+    this.sprite.body.reset(this.startX, this.startY);
+    this.sprite.body.enable = true;
   }
 }

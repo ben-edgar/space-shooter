@@ -1,8 +1,9 @@
 // Enemy drones: neon magenta hexagons (single hue for now; the hue field is
 // the hook for the M4 magenta/cyan twist). They fly in staggered from above,
-// settle into a grid formation and sway side to side. Formation and sway math
-// lives in the pure module src/logic/formation.js.
-/* global Phaser */
+// settle into a grid formation and sway side to side. From M3 on, individual
+// drones break off and dive at the player along bezier paths (src/logic/dive.js)
+// before flying back to their slot (rejoin — divers are shootable the whole
+// way and only hurt the player on contact while diving).
 import {
   swayOffset,
   swayRamp,
@@ -10,6 +11,7 @@ import {
   flyInDelay,
   flyInStart,
 } from '../logic/formation.js';
+import { divePath, diveShotsDue } from '../logic/dive.js';
 
 // Single source of truth for the current enemy hue. M4 will vary this.
 export const ENEMY_HUE = 0xff2bd6; // magenta #ff2bd6
@@ -34,6 +36,13 @@ const SWAY_RAMP_S = 0.75; // seconds to ease into full sway after settling
 const FLY_IN_DURATION = 900;
 const FLY_IN_STAGGER = 110;
 
+// Dive tuning (ms / px). Durations get per-dive jitter in beginDive().
+const DIVE_MIN_MS = 1900;
+const DIVE_JITTER_MS = 600;
+const DIVE_SWING_MIN = 80;
+const DIVE_SWING_JITTER = 60;
+const RETURN_SPEED = 380; // px/s back to the formation slot
+
 export function buildEnemyTexture(scene) {
   if (scene.textures.exists('enemy')) return;
   const g = scene.make.graphics({ x: 0, y: 0, add: false });
@@ -44,12 +53,12 @@ export function buildEnemyTexture(scene) {
   g.fillStyle(ENEMY_HUE, 0.16);
   g.fillCircle(cx, cy, ENEMY_W / 2);
 
-  // Hexagon body.
+  // Hexagon body. Points are plain {x, y} objects (fillPoints accepts any[]).
   const r = ENEMY_W / 2 - 2;
   const points = [];
   for (let i = 0; i < 6; i++) {
     const a = (Math.PI / 3) * i - Math.PI / 2; // pointy top
-    points.push(new Phaser.Geom.Point(cx + r * Math.cos(a), cy + r * Math.sin(a)));
+    points.push({ x: cx + r * Math.cos(a), y: cy + r * Math.sin(a) });
   }
   g.fillStyle(ENEMY_HUE, 1);
   g.fillPoints(points, true);
@@ -74,11 +83,15 @@ export function buildSparkTexture(scene) {
 }
 
 export default class Enemies {
-  /** @param {Phaser.Scene} scene */
-  constructor(scene) {
+  /**
+   * @param {Phaser.Scene} scene
+   * @param {import('./EnemyBullets.js').default} enemyBullets
+   */
+  constructor(scene, enemyBullets) {
     buildEnemyTexture(scene);
     buildSparkTexture(scene);
     this.scene = scene;
+    this.enemyBullets = enemyBullets;
     /** @type {Phaser.Physics.Arcade.Group} */
     this.group = scene.physics.add.group();
     this.flying = false; // true while any enemy is still entering
@@ -144,8 +157,55 @@ export default class Enemies {
     });
   }
 
-  /** Advance the sway. Call once per frame. */
-  update(timeMs) {
+  /**
+   * Break one settled enemy off the formation: it dives at playerX along a
+   * bezier that swings out to the side first, fires aimed shots on a fixed
+   * schedule (src/logic/dive.js), then flies back to its slot. The dive ends
+   * just above the player's row, so playerY isn't needed.
+   * @returns {boolean} whether the dive started
+   */
+  beginDive(enemy, playerX) {
+    if (!enemy || !enemy.active || enemy.state !== 'formation') return false;
+    const { width, height } = this.scene.scale;
+    // Swing outward: enemies on the left half bulge left, right half right.
+    const side = enemy.x < width / 2 ? -1 : 1;
+    const swing = DIVE_SWING_MIN + Math.random() * DIVE_SWING_JITTER;
+    const duration = DIVE_MIN_MS + Math.random() * DIVE_JITTER_MS;
+    const endY = height - 70; // just above the player's row
+    const path = divePath(enemy.x, enemy.y, playerX, endY, { swing, side });
+    enemy.state = 'diving';
+    enemy.dive = {
+      path,
+      startedAt: this.scene.time.now,
+      duration,
+      shotsFired: 0,
+    };
+    return true;
+  }
+
+  /** Send a diver home: tween back to its slot, then rejoin the formation. */
+  beginReturn(enemy) {
+    enemy.state = 'returning';
+    enemy.dive = null;
+    const dist = Math.hypot(enemy.baseX - enemy.x, enemy.baseY - enemy.y);
+    this.scene.tweens.add({
+      targets: enemy,
+      x: enemy.baseX,
+      y: enemy.baseY,
+      duration: Math.max(600, (dist / RETURN_SPEED) * 1000),
+      ease: 'Sine.easeInOut',
+      onComplete: () => {
+        if (enemy.active) {
+          enemy.state = 'formation';
+          // Restart the sway ramp from zero so rejoining glides in.
+          enemy.settleTimeMs = this.scene.time.now;
+        }
+      },
+    });
+  }
+
+  /** Advance the sway and any dives. Call once per frame. */
+  update(timeMs, player = null) {
     const t = timeMs / 1000;
     let anyFlying = false;
     for (const enemy of this.group.getChildren()) {
@@ -158,7 +218,23 @@ export default class Enemies {
         const ramp = swayRamp((timeMs - settleMs) / 1000, SWAY_RAMP_S);
         const offset = swayOffset(t, SWAY_AMPLITUDE, SWAY_FREQUENCY, enemy.swayPhase);
         enemy.x = enemy.baseX + offset * ramp;
+      } else if (enemy.state === 'diving') {
+        const d = enemy.dive;
+        const elapsed = timeMs - d.startedAt;
+        const raw = Math.min(1, elapsed / d.duration);
+        const eased = raw * raw; // accelerate into the swoop
+        const p = d.path.pointAt(eased);
+        enemy.x = p.x;
+        enemy.y = p.y;
+        // Drop fire on a deterministic schedule while diving.
+        const due = diveShotsDue(elapsed);
+        if (player && due > d.shotsFired) {
+          d.shotsFired = due;
+          this.enemyBullets.fireAt(enemy.x, enemy.y + 10, player.x, player.y);
+        }
+        if (raw >= 1) this.beginReturn(enemy);
       } else {
+        // 'entering': still flying in from above the screen.
         anyFlying = true;
       }
     }
@@ -189,5 +265,13 @@ export default class Enemies {
       .getChildren()
       .filter((e) => e.active && e.hp > 0)
       .map((e) => e.x);
+  }
+
+  /** Positions of enemies currently diving (autopilot threat input). */
+  diverPositions() {
+    return this.group
+      .getChildren()
+      .filter((e) => e.active && e.state === 'diving')
+      .map((e) => ({ x: e.x, y: e.y }));
   }
 }
