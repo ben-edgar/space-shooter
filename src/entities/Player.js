@@ -6,6 +6,7 @@
 /* global Phaser */
 import { autopilotDecide } from '../logic/autopilot.js';
 import { HUE_MAGENTA, flipHue } from '../logic/hues.js';
+import { playSfx } from '../audio/Sfx.js';
 
 const SHIP_W = 32;
 const SHIP_H = 32;
@@ -101,10 +102,11 @@ export default class Player {
     this.sprite.setTint(hue);
   }
 
-  /** Flip magenta ⇄ cyan, recolor and pulse a tinted ring around the ship. */
+  /** Flip magenta ⇄ cyan, recolor, pulse a tinted ring and blip. */
   flipHue() {
     this.setHue(flipHue(this.hue));
     if (!this.dead) this.pulseRing();
+    playSfx('hueFlip'); // short distinct blip; no-op when muted/headless
     return this.hue;
   }
 

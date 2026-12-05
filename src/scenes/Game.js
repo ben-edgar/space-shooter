@@ -8,7 +8,9 @@ import Player from '../entities/Player.js';
 import Bullets from '../entities/Bullets.js';
 import EnemyBullets from '../entities/EnemyBullets.js';
 import Enemies from '../entities/Enemies.js';
+import Starfield from '../entities/Starfield.js';
 import { isDemoMode } from '../urlOptions.js';
+import { initSfx, playSfx, toggleMuted, isMuted } from '../audio/Sfx.js';
 import {
   SCORE_PER_KILL, shouldRespawn, waveConfig, cardPhase, WAVE_CARD_MS,
 } from '../logic/waves.js';
@@ -29,6 +31,15 @@ const PRE_CARD_DELAY_MS = 300;
 // (ms). Should never happen in normal play; better loud-and-safe than a
 // silently skipped wave.
 const SPAWN_RETRY_MS = 250;
+// Juice tuning (M5).
+const SHAKE_HIT_MS = 200; // player hit: medium shake
+const SHAKE_HIT_INTENSITY = 0.015;
+const SHAKE_DIVER_KILL_RADIUS = 130; // px: divers shot this close shake the screen
+const SHAKE_DIVER_KILL_MS = 120;
+const SHAKE_DIVER_KILL_INTENSITY = 0.008;
+const SHAKE_WAVE_CLEAR_MS = 150; // formation cleared: soft rumble
+const SHAKE_WAVE_CLEAR_INTENSITY = 0.005;
+const WRONG_HUE_FLASH_MS = 70; // white tint flicker on a pass-through hit
 
 export default class Game extends Phaser.Scene {
   constructor() { super('Game'); }
@@ -36,6 +47,11 @@ export default class Game extends Phaser.Scene {
   create() {
     this.demo = isDemoMode();
     this.score = 0;
+
+    // M5 juice: parallax starfield behind everything (depth < 0) and the
+    // sound bank (generated once; silent no-ops in headless/broken audio).
+    this.starfield = new Starfield(this);
+    initSfx();
 
     this.scoreText = this.add.text(8, 8, 'SCORE 0', {
       fontFamily: 'monospace',
@@ -63,6 +79,17 @@ export default class Game extends Phaser.Scene {
       .setStrokeStyle(1, 0xffffff, 0.7)
       .setDepth(10);
 
+    // M toggles mute; show a small MUTED tag in the bottom-right corner.
+    this.mutedText = this.add.text(this.scale.width - 8, this.scale.height - 8,
+      'MUTED', {
+        fontFamily: 'monospace',
+        fontSize: '12px',
+        color: '#8a8fa3',
+      }).setOrigin(1, 1).setDepth(10).setVisible(isMuted());
+    this.input.keyboard.on('keydown-M', () => {
+      this.mutedText.setVisible(toggleMuted());
+    });
+
     this.bullets = new Bullets(this);
     this.enemyBullets = new EnemyBullets(this);
     this.enemies = new Enemies(this, this.enemyBullets);
@@ -88,11 +115,23 @@ export default class Game extends Phaser.Scene {
 
     // Cyan pop for the player (shares the spark texture, own tint).
     this.playerFx = this.add.particles(0, 0, 'spark', {
-      speed: { min: 90, max: 240 },
-      lifespan: 320,
-      scale: { start: 1.3, end: 0 },
+      speed: { min: 90, max: 260 },
+      lifespan: 420,
+      scale: { start: 1.5, end: 0 },
       alpha: { start: 1, end: 0 },
       tint: 0x22e6ff,
+      blendMode: 'ADD',
+      emitting: false,
+    }).setDepth(5);
+
+    // White half of the death burst: bigger and brighter than the cyan pop,
+    // so losing a life reads as a proper explosion.
+    this.deathFx = this.add.particles(0, 0, 'spark', {
+      speed: { min: 120, max: 340 },
+      lifespan: 520,
+      scale: { start: 1.8, end: 0 },
+      alpha: { start: 1, end: 0 },
+      tint: 0xffffff,
       blendMode: 'ADD',
       emitting: false,
     }).setDepth(5);
@@ -141,6 +180,7 @@ export default class Game extends Phaser.Scene {
     this.waveCfg = waveConfig(n);
     this.waveCardStart = now;
     this.physics.pause(); // the world is frozen while the card is up
+    playSfx('waveStart');
     this.waveCardText = this.add.text(
       this.scale.width / 2, this.scale.height / 2 - 40, `WAVE ${n}`, {
         fontFamily: 'monospace',
@@ -203,13 +243,37 @@ export default class Game extends Phaser.Scene {
       if (now - bullet.lastSparkAt >= SPARK_COOLDOWN_MS) {
         bullet.lastSparkAt = now;
         this.missFx.explode(3, bullet.x, bullet.y);
+        // Subtle white flicker on the drone itself: the bullet passed, but
+        // the hull acknowledges the hit. Rate gate keeps it from strobing.
+        this.flashEnemy(enemy);
       }
       return; // pass-through: the bullet is NOT destroyed
     }
     bullet.destroy();
+    // Juice: shooting a diver down right next to the ship is a big moment —
+    // a short shake for that case only (never on formation kills).
+    if (enemy.state === 'diving'
+      && Math.hypot(enemy.x - this.player.sprite.x, enemy.y - this.player.sprite.y)
+        < SHAKE_DIVER_KILL_RADIUS) {
+      this.cameras.main.shake(SHAKE_DIVER_KILL_MS, SHAKE_DIVER_KILL_INTENSITY);
+    }
     this.enemies.kill(enemy);
     this.score += SCORE_PER_KILL;
     this.scoreText.setText(`SCORE ${this.score}`);
+  }
+
+  /**
+   * Very brief solid-white tint on an enemy (wrong-hue pass-through feedback).
+   * Rate-limited by the caller's spark cooldown; the pending clear is stored
+   * on the enemy so re-hits restart instead of stacking.
+   */
+  flashEnemy(enemy) {
+    if (enemy.flashTimer) enemy.flashTimer.remove(false);
+    enemy.setTintFill(0xffffff);
+    enemy.flashTimer = this.time.delayedCall(WRONG_HUE_FLASH_MS, () => {
+      enemy.flashTimer = null;
+      if (enemy.active) enemy.clearTint();
+    });
   }
 
   /** Enemy bullet vs ship: the bullet is eaten, then the ship is hit.
@@ -233,11 +297,18 @@ export default class Game extends Phaser.Scene {
     this.hitPlayer();
   }
 
-  /** Lose a life: explode the ship, then respawn or end the run. */
+  /** Lose a life: explode the ship, shake, flash, then respawn or end. */
   hitPlayer() {
     this.lives = loseLife(this.lives);
     this.livesText.setText(`LIVES ${this.lives.lives}`);
-    this.playerFx.explode(16, this.player.sprite.x, this.player.sprite.y);
+    // M5 juice: bigger white + cyan burst, a medium camera shake and a brief
+    // red flash (the ship itself vanishes under the explosion, so the flash
+    // carries the "you got hit" tint cue).
+    this.playerFx.explode(24, this.player.sprite.x, this.player.sprite.y);
+    this.deathFx.explode(22, this.player.sprite.x, this.player.sprite.y);
+    this.cameras.main.shake(SHAKE_HIT_MS, SHAKE_HIT_INTENSITY);
+    this.cameras.main.flash(150, 255, 70, 90);
+    playSfx('playerDeath');
     // Kill any leftover invuln-blink tween so it can't write alpha back onto
     // the wrecked ship later.
     this.tweens.killTweensOf(this.player.sprite);
@@ -293,6 +364,10 @@ export default class Game extends Phaser.Scene {
   }
 
   update(time) {
+    // The starfield keeps drifting through cards, freezes and respawns —
+    // scroll it before any early return.
+    this.starfield.update(time);
+
     // Game-over freeze: hold the world still, then leave the scene.
     if (this.stoppingAt !== null) {
       if (time >= this.stoppingAt) {
@@ -348,6 +423,8 @@ export default class Game extends Phaser.Scene {
     // module src/logic/waves.js.
     if (this.respawnSince === null && this.enemies.isEmpty()) {
       this.respawnSince = time;
+      // Soft rumble marks the wave-clear moment (not a per-kill shake).
+      this.cameras.main.shake(SHAKE_WAVE_CLEAR_MS, SHAKE_WAVE_CLEAR_INTENSITY);
       // Sweep leftover enemy bullets so the frozen card starts clean.
       for (const b of [...this.enemyBullets.group.getChildren()]) {
         if (b.active) b.destroy();

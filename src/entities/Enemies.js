@@ -15,6 +15,8 @@ import {
 import { divePath, diveShotsDue, chooseDiveSide } from '../logic/dive.js';
 import { assignWaveHues, HUE_MAGENTA, HUE_CYAN } from '../logic/hues.js';
 import { waveConfig } from '../logic/waves.js';
+import { buildRingTexture } from './Player.js';
+import { playSfx } from '../audio/Sfx.js';
 
 // Per-hue texture variants: each hue gets its own generated texture with a
 // matching bright outline, so no tint multiplication muddies the colors.
@@ -112,17 +114,32 @@ export default class Enemies {
     // Difficulty knobs for this formation (src/logic/waves.js waveConfig).
     this.waveCfg = waveConfig(1);
 
-    // Shared one-shot particle emitter for kill pops (full juice is M5).
+    // Shared one-shot particle emitter for kill bursts (M5 juice: bigger and
+    // hue-tinted; the tint is set per kill from the enemy's hue).
     this.fx = scene.add.particles(0, 0, 'spark', {
-      speed: { min: 70, max: 190 },
-      lifespan: 260,
-      scale: { start: 1.1, end: 0 },
+      speed: { min: 90, max: 280 },
+      lifespan: 420,
+      scale: { start: 1.5, end: 0 },
       alpha: { start: 1, end: 0 },
       tint: HUE_MAGENTA,
       blendMode: 'ADD',
       emitting: false,
     });
     this.fx.setDepth(5);
+    // Lingering embers: a few slow, long-lived sparks so a kill leaves a
+    // faint trail instead of vanishing in one frame.
+    this.embers = scene.add.particles(0, 0, 'spark', {
+      speed: { min: 8, max: 40 },
+      lifespan: 750,
+      scale: { start: 0.8, end: 0 },
+      alpha: { start: 0.7, end: 0 },
+      tint: HUE_MAGENTA,
+      blendMode: 'ADD',
+      emitting: false,
+    });
+    this.embers.setDepth(5);
+    // Reuse the hue-flip ring texture for the kill "pop" (idempotent build).
+    buildRingTexture(scene);
   }
 
   /**
@@ -290,16 +307,34 @@ export default class Enemies {
     this.flying = anyFlying;
   }
 
-  /** Kill pop: particle burst, then destroy. Call from the overlap handler. */
+  /** Kill pop: hue-tinted burst + lingering embers + ring pop, then destroy.
+   * Call from the overlap handler. */
   kill(enemy) {
     if (!enemy.active || enemy.hp <= 0) return;
     enemy.hp = 0;
     // Stop the fly-in tween so it can't write to the destroyed sprite.
     this.scene.tweens.killTweensOf(enemy);
     enemy.flyInTween = null;
-    // Tint per enemy hue so M4's magenta/cyan pops are correct end-to-end.
+    // Tint per enemy hue so the magenta/cyan bursts are correct end-to-end.
     this.fx.setParticleTint(enemy.hue);
-    this.fx.explode(10, enemy.x, enemy.y);
+    this.fx.explode(20, enemy.x, enemy.y);
+    this.embers.setParticleTint(enemy.hue);
+    this.embers.explode(5, enemy.x, enemy.y);
+    // Quick expanding ring "pop" in the enemy's hue (scale/alpha juice).
+    const ring = this.scene.add.image(enemy.x, enemy.y, 'ring')
+      .setTint(enemy.hue)
+      .setDepth(6)
+      .setScale(0.5)
+      .setAlpha(0.9);
+    this.scene.tweens.add({
+      targets: ring,
+      scale: 2.4,
+      alpha: 0,
+      duration: 200,
+      ease: 'Cubic.easeOut',
+      onComplete: () => ring.destroy(),
+    });
+    playSfx('explosion');
     enemy.destroy();
   }
 
