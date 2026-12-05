@@ -1,5 +1,8 @@
 // The player's ship: a neon cyan dart drawn in code. Moves along the bottom
 // with ArrowLeft/ArrowRight or A/D and fires upward with Space (cooldown).
+// In demo mode (?demo=1) the decisions come from src/logic/autopilot.js.
+import { autopilotDecide } from '../logic/autopilot.js';
+
 const SHIP_W = 32;
 const SHIP_H = 32;
 const CYAN = 0x22e6ff;
@@ -59,6 +62,24 @@ export default class Player {
     this.sprite.setVelocityX((goingRight ? this.speed : 0) - (goingLeft ? this.speed : 0));
 
     if (this.keys.space.isDown && time >= this.nextFireAt) {
+      this.nextFireAt = time + this.fireDelayMs;
+      bullets.fire(this.sprite.x, this.sprite.y - SHIP_H / 2);
+    }
+  }
+
+  /**
+   * One autopilot frame (?demo=1 attract mode). Decisions come from the pure
+   * functions in src/logic/autopilot.js, so the same logic can later drive
+   * the Title-screen background.
+   * @param {number} time Phaser time in ms
+   * @param {import('./Bullets.js').default} bullets
+   * @param {number[]} targetXs x positions of alive enemies
+   */
+  autopilotUpdate(time, bullets, targetXs) {
+    const decision = autopilotDecide(this.sprite.x, targetXs);
+    this.sprite.setVelocityX(decision.moveDir * this.speed);
+
+    if (decision.fire && time >= this.nextFireAt) {
       this.nextFireAt = time + this.fireDelayMs;
       bullets.fire(this.sprite.x, this.sprite.y - SHIP_H / 2);
     }

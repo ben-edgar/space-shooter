@@ -1,5 +1,6 @@
 // Player bullets: small neon cyan bolts that fly upward and are destroyed
-// once they leave the top of the screen.
+// once they leave the top of the screen. Kept in a physics group so scenes
+// can run overlap checks against other bodies.
 const BULLET_W = 4;
 const BULLET_H = 12;
 const CYAN = 0x22e6ff;
@@ -23,29 +24,25 @@ export default class Bullets {
   constructor(scene) {
     buildBulletTexture(scene);
     this.scene = scene;
-    /** @type {Phaser.Physics.Arcade.Sprite[]} */
-    this.active = [];
+    /** @type {Phaser.Physics.Arcade.Group} */
+    this.active = scene.physics.add.group({ runChildUpdate: false });
   }
 
   /** Fire one bullet upward from (x, y). */
   fire(x, y) {
-    const bullet = this.scene.physics.add.sprite(x, y, 'bullet');
+    const bullet = this.active.get(x, y, 'bullet');
+    if (!bullet) return null;
+    bullet.setActive(true).setVisible(true);
+    bullet.body.reset(x, y);
     bullet.setVelocityY(-SPEED);
-    this.active.push(bullet);
     return bullet;
   }
 
   /** Remove bullets that have flown off the top of the screen. */
   update() {
-    for (let i = this.active.length - 1; i >= 0; i--) {
-      const b = this.active[i];
-      if (!b.active) {
-        // Already destroyed (e.g. in an overlap callback): just drop it.
-        this.active.splice(i, 1);
-      } else if (b.y < -BULLET_H) {
-        b.destroy();
-        this.active.splice(i, 1);
-      }
+    for (const b of this.active.getChildren()) {
+      if (!b.active) continue;
+      if (b.y < -BULLET_H) b.destroy();
     }
   }
 }
