@@ -76,3 +76,22 @@ Log of the overnight build. Most recent at the bottom (summary goes on top when 
 - Known issues: demo autopilot still sometimes dies in attract mode (it loops
   silently — acceptable, keeps it dynamic); wave hue mix not seeded in normal play
   (rng seam exists).
+
+### M5 — Juice ✅ (commits 48d1c5d, 5f2ea86)
+- What: hue-tinted kill bursts (20 particles + embers + expanding ring), bigger player
+  death burst, camera shake on player hit + soft shake when a diver dies near the ship
+  + gentle wave-clear rumble, red camera flash on player hit, white flash on wrong-hue
+  sparks; 3-layer TileSprite parallax starfield (`entities/Starfield.js`, pure config
+  tested, keeps drifting through freezes); jsfxr sounds (shoot/kill/death/wave/flip)
+  via `audio/Sfx.js` wrapper; M toggles mute with MUTED HUD tag.
+- Audio correctness (review-critical): jsfxr's AudioContext is closure-private and
+  never resumed, so sound generation is deferred until the first keydown/pointerdown
+  (browser autoplay policy) and any reachable context is resumed on later gestures;
+  vendor channel-array leak pruned; HTMLAudio fallback made replayable. Attract mode
+  is silent until first input — required by browser policy anyway.
+- Checked: 90/90 tests (incl. sound-name safety scan + mute semantics); demo shots at
+  9 s/16 s show multi-density starfield, no page errors headless; reviewer traced tint
+  cleanup, emitter reuse and freeze interactions as safe; all scenes still boot.
+- Known issues: no explosion reliably caught in static shots (420 ms events; burst
+  code path proven since M2); ship-hit flash is a camera flash because the ship
+  sprite hides instantly on death.
