@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { divePath, pickDiveCandidates, diveShotsDue } from '../src/logic/dive.js';
+import { divePath, pickDiveCandidates, diveShotsDue, chooseDiveSide } from '../src/logic/dive.js';
 
 // Deterministic LCG so scheduling tests never flake.
 function rngFrom(seed) {
@@ -45,6 +45,74 @@ test('divePath pointAt clamps t and stays deterministic', () => {
   assert.deepEqual(p.pointAt(-0.5), p.pointAt(0));
   assert.deepEqual(p.pointAt(1.5), p.pointAt(1));
   assert.deepEqual(p.pointAt(0.4), p.pointAt(0.4));
+});
+
+test('chooseDiveSide flips the swing inward near the screen edges', () => {
+  // Middle of a 480px screen: swing outward (left half left, right half right).
+  assert.equal(chooseDiveSide(240, 480, 110), 1);
+  assert.equal(chooseDiveSide(150, 480, 110), -1); // 150-110=40, inside margin
+  assert.equal(chooseDiveSide(380, 480, 60), 1); // 380+60=440, inside margin
+  // Outward swing would leave the margin: flip inward even in the left half.
+  assert.equal(chooseDiveSide(100, 480, 110), 1); // 100-110 < margin → right
+  // Near the left edge: flip right.
+  assert.equal(chooseDiveSide(10, 480, 110), 1);
+  // Near the right edge: flip to the left.
+  assert.equal(chooseDiveSide(470, 480, 110), -1);
+  // Margin is configurable.
+  assert.equal(chooseDiveSide(40, 480, 20, { margin: 4 }), -1);
+  assert.equal(chooseDiveSide(40, 480, 40, { margin: 4 }), 1); // 40-40=0 < 4
+});
+
+test('dive paths stay within the horizontal margin near the edges', () => {
+  // Enemies at the edges of a realistic formation (on-screen positions are
+  // always inside the margin), worst-case swing, both sides, targets at the
+  // opposite edge: with minX/maxX clamping the whole bezier must stay within
+  // [margin, width - margin] (a bezier lies in the convex hull of its control
+  // points, endpoints included).
+  const width = 480;
+  const margin = 8;
+  const cases = [
+    { start: margin, target: width - margin },
+    { start: 24, target: width - margin },
+    { start: width - margin, target: margin },
+    { start: width - 24, target: margin },
+    { start: 240, target: margin },
+    { start: 240, target: width - margin },
+  ];
+  for (const { start, target } of cases) {
+    for (const side of [-1, 1]) {
+      const p = divePath(start, 96, target, 560,
+        { swing: 140, side, minX: margin, maxX: width - margin });
+      for (let i = 0; i <= 40; i++) {
+        const { x } = p.pointAt(i / 40);
+        assert.ok(x >= margin - 1e-6 && x <= width - margin + 1e-6,
+          `path bulged to x=${x} (start=${start}, side=${side})`);
+      }
+    }
+  }
+});
+
+test('chooseDiveSide + clamped divePath keeps edge divers on-screen', () => {
+  // The real beginDive pipeline: pick the side, clamp the control points;
+  // sweep start/target positions across the whole screen.
+  const width = 480;
+  const margin = 8;
+  // Enemies breaking off a formation are on-screen inside the margin, and so
+  // is the player (the ship collides with the world bounds): sweep both
+  // within [margin, width - margin] and require the path to stay there.
+  for (let startX = margin; startX <= width - margin; startX += 16) {
+    for (let targetX = margin; targetX <= width - margin; targetX += 32) {
+      const swing = 140;
+      const side = chooseDiveSide(startX, width, swing, { margin });
+      const p = divePath(startX, 96, targetX, 560,
+        { swing, side, minX: margin, maxX: width - margin });
+      for (let i = 0; i <= 20; i++) {
+        const { x } = p.pointAt(i / 20);
+        assert.ok(x >= margin - 1e-6 && x <= width - margin + 1e-6,
+          `off-screen bulge x=${x} (start=${startX}, target=${targetX})`);
+      }
+    }
+  }
 });
 
 test('pickDiveCandidates waits out the first delay', () => {

@@ -81,6 +81,37 @@ test('dodgeDirection respects the custom band', () => {
   assert.equal(dodgeDirection(200, 600, [{ x: 300, y: 550 }], narrow), 0);
 });
 
+test('dodgeDirection clamps the dodge against the world bounds', () => {
+  // Near the left wall a threat to the right wants a leftward dodge: it must
+  // flip away from the wall instead of dodging into it.
+  const wall = { worldWidth: 480, bandHalfWidth: 120 };
+  assert.equal(dodgeDirection(4, 600, [{ x: 60, y: 500 }], wall), 1);
+  // Near the right wall, mirrored: flip to the open left side.
+  assert.equal(dodgeDirection(476, 600, [{ x: 420, y: 500 }], wall), -1);
+  // Both sides blocked: stand still rather than dodge into a wall.
+  assert.equal(dodgeDirection(4, 600, [{ x: 60, y: 500 }],
+    { worldWidth: 10, bandHalfWidth: 120 }), 0);
+  // Away from the walls, the clamp never kicks in.
+  assert.equal(dodgeDirection(200, 600, [{ x: 210, y: 500 }], wall), -1);
+  // Without worldWidth the behavior is unclamped (backwards compatible).
+  assert.equal(dodgeDirection(4, 600, [{ x: 60, y: 500 }],
+    { bandHalfWidth: 120 }), -1);
+  // edgeMargin is configurable: default 12 treats x=4 as blocked (4-12 < 0).
+  assert.equal(dodgeDirection(4, 600, [{ x: 60, y: 500 }],
+    { worldWidth: 480, bandHalfWidth: 120, edgeMargin: 2 }), -1);
+});
+
+test('autopilotDecide passes world bounds through to the dodge clamp', () => {
+  const d = autopilotDecide(4, [300], {
+    threats: [{ x: 60, y: 500 }],
+    shipY: 600,
+    worldWidth: 480,
+    bandHalfWidth: 120,
+  });
+  assert.equal(d.dodge, 1); // flipped away from the left wall
+  assert.equal(d.moveDir, 1);
+});
+
 test('autopilotDecide dodges instead of chasing the target', () => {
   const d = autopilotDecide(200, [300], {
     threats: [{ x: 205, y: 520 }],

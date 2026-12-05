@@ -11,7 +11,7 @@ import {
   flyInDelay,
   flyInStart,
 } from '../logic/formation.js';
-import { divePath, diveShotsDue } from '../logic/dive.js';
+import { divePath, diveShotsDue, chooseDiveSide } from '../logic/dive.js';
 
 // Single source of truth for the current enemy hue. M4 will vary this.
 export const ENEMY_HUE = 0xff2bd6; // magenta #ff2bd6
@@ -41,6 +41,7 @@ const DIVE_MIN_MS = 1900;
 const DIVE_JITTER_MS = 600;
 const DIVE_SWING_MIN = 80;
 const DIVE_SWING_JITTER = 60;
+const DIVE_MARGIN = 16; // keep dive paths this far inside the screen edges
 const RETURN_SPEED = 380; // px/s back to the formation slot
 
 export function buildEnemyTexture(scene) {
@@ -94,7 +95,10 @@ export default class Enemies {
     this.enemyBullets = enemyBullets;
     /** @type {Phaser.Physics.Arcade.Group} */
     this.group = scene.physics.add.group();
-    this.flying = false; // true while any enemy is still entering
+    // True while any enemy is still flying IN (state 'entering', i.e. its
+    // fly-in tween is running). 'returning' divers don't count: they're
+    // already on-screen and heading home to the formation.
+    this.flying = false;
 
     // Shared one-shot particle emitter for kill pops (full juice is M5).
     this.fx = scene.add.particles(0, 0, 'spark', {
@@ -167,12 +171,18 @@ export default class Enemies {
   beginDive(enemy, playerX) {
     if (!enemy || !enemy.active || enemy.state !== 'formation') return false;
     const { width, height } = this.scene.scale;
-    // Swing outward: enemies on the left half bulge left, right half right.
-    const side = enemy.x < width / 2 ? -1 : 1;
+    // Swing outward where there's room; near the screen edges the side is
+    // flipped inward so the path can't bulge off-screen (src/logic/dive.js).
     const swing = DIVE_SWING_MIN + Math.random() * DIVE_SWING_JITTER;
+    const side = chooseDiveSide(enemy.x, width, swing);
     const duration = DIVE_MIN_MS + Math.random() * DIVE_JITTER_MS;
     const endY = height - 70; // just above the player's row
-    const path = divePath(enemy.x, enemy.y, playerX, endY, { swing, side });
+    const path = divePath(enemy.x, enemy.y, playerX, endY, {
+      swing,
+      side,
+      minX: DIVE_MARGIN,
+      maxX: width - DIVE_MARGIN,
+    });
     enemy.state = 'diving';
     enemy.dive = {
       path,
@@ -226,15 +236,19 @@ export default class Enemies {
         const p = d.path.pointAt(eased);
         enemy.x = p.x;
         enemy.y = p.y;
-        // Drop fire on a deterministic schedule while diving.
+        // Drop fire on a deterministic schedule while diving. Only count a
+        // shot when a bullet was actually created (fireAt can return null).
         const due = diveShotsDue(elapsed);
         if (player && due > d.shotsFired) {
-          d.shotsFired = due;
-          this.enemyBullets.fireAt(enemy.x, enemy.y + 10, player.x, player.y);
+          const bullet = this.enemyBullets.fireAt(
+            enemy.x, enemy.y + 10, player.x, player.y);
+          if (bullet) d.shotsFired = due;
         }
         if (raw >= 1) this.beginReturn(enemy);
-      } else {
-        // 'entering': still flying in from above the screen.
+      } else if (enemy.state === 'entering') {
+        // 'entering': the fly-in tween is still carrying this drone in from
+        // above the screen. 'returning' divers move on their own tween and
+        // are not counted as flying in.
         anyFlying = true;
       }
     }

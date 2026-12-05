@@ -84,6 +84,7 @@ export default class Player {
     const decision = autopilotDecide(this.sprite.x, targetXs, {
       threats,
       shipY: this.sprite.y,
+      worldWidth: this.scene.scale.width,
     });
     this.sprite.setVelocityX(decision.moveDir * this.speed);
 

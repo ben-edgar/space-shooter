@@ -89,6 +89,9 @@ export default class Game extends Phaser.Scene {
 
   /** Bullet-vs-enemy overlap: pop the enemy, add score, remove the bullet. */
   onBulletHitEnemy(bullet, enemy) {
+    // During the game-over freeze nothing may change: the score handed to
+    // GameOver must equal the score shown on the HUD.
+    if (this.stoppingAt !== null) return;
     if (!bullet.active || !enemy.active || enemy.hp <= 0) return;
     bullet.destroy();
     this.enemies.kill(enemy);
@@ -122,9 +125,15 @@ export default class Game extends Phaser.Scene {
     this.lives = loseLife(this.lives);
     this.livesText.setText(`LIVES ${this.lives.lives}`);
     this.playerFx.explode(16, this.player.sprite.x, this.player.sprite.y);
+    // Kill any leftover invuln-blink tween so it can't write alpha back onto
+    // the wrecked ship later.
+    this.tweens.killTweensOf(this.player.sprite);
     this.player.die();
     if (isGameOver(this.lives)) {
       // Freeze the action briefly, then GameOver (or an attract-mode loop).
+      // Pausing physics guarantees no overlap callbacks can fire during the
+      // freeze, so this.score stays equal to the displayed score.
+      this.physics.pause();
       this.stoppingAt = this.time.now + GAME_OVER_DELAY_MS;
     } else {
       this.respawnAt = this.time.now + RESPAWN_DELAY_MS;

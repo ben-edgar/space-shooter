@@ -47,16 +47,23 @@ export function shouldFire(targetX, shipX, fireTolerance = 16) {
  * within `dangerHeight` px vertically and inside a horizontal band of
  * `bandHalfWidth` px around the ship. The ship moves away from the nearest
  * such threat (ties break to the left). Returns 0 when nothing is close.
+ * When `worldWidth` is given, the chosen direction is clamped against the
+ * world bounds: don't dodge into a wall when the other side is open (in that
+ * case flip away from the wall; if both sides are blocked, stand still).
  * @param {number} shipX
  * @param {number} shipY
  * @param {Array<{x: number, y: number}>} threats enemy bullet positions
  * @param {object} [opts]
  * @param {number} [opts.bandHalfWidth=44] horizontal danger band in px
  * @param {number} [opts.dangerHeight=260] how far above the ship counts
+ * @param {number} [opts.worldWidth=null] playfield width; null disables the
+ *        bounds clamp
+ * @param {number} [opts.edgeMargin=12] how close to an edge counts as "wall"
  * @returns {-1|0|1} movement direction
  */
 export function dodgeDirection(shipX, shipY, threats, opts = {}) {
-  const { bandHalfWidth = 44, dangerHeight = 260 } = opts;
+  const { bandHalfWidth = 44, dangerHeight = 260,
+    worldWidth = null, edgeMargin = 12 } = opts;
   let nearestDy = Infinity;
   let nearestX = null;
   for (const t of threats) {
@@ -70,7 +77,14 @@ export function dodgeDirection(shipX, shipY, threats, opts = {}) {
     }
   }
   if (nearestX === null) return 0;
-  return nearestX >= shipX ? -1 : 1;
+  let dir = nearestX >= shipX ? -1 : 1;
+  if (worldWidth !== null) {
+    const canLeft = shipX - edgeMargin >= 0;
+    const canRight = shipX + edgeMargin <= worldWidth;
+    if (dir === -1 && !canLeft) dir = canRight ? 1 : 0;
+    else if (dir === 1 && !canRight) dir = canLeft ? -1 : 0;
+  }
+  return dir;
 }
 
 /**
@@ -84,12 +98,20 @@ export function dodgeDirection(shipX, shipY, threats, opts = {}) {
  * @param {number} [opts.fireTolerance=16] firing window in px
  * @param {Array<{x: number, y: number}>} [opts.threats=[]] enemy bullets
  * @param {number} [opts.shipY=0] ship y, needed to judge threats
+ * @param {number} [opts.worldWidth=null] playfield width for the dodge clamp
+ * @param {number} [opts.edgeMargin=12] wall margin for the dodge clamp
+ * @param {number} [opts.bandHalfWidth=44] danger band half width (dodge)
+ * @param {number} [opts.dangerHeight=260] danger height above ship (dodge)
  * @returns {{targetX: number|null, moveDir: number, fire: boolean, dodge: number}}
  */
 export function autopilotDecide(shipX, targetXs, opts = {}) {
-  const { deadzone = 4, fireTolerance = 16, threats = [], shipY = 0 } = opts;
+  const { deadzone = 4, fireTolerance = 16, threats = [], shipY = 0,
+    worldWidth = null, edgeMargin = 12, bandHalfWidth = 44,
+    dangerHeight = 260 } = opts;
   const targetX = chooseTargetX(targetXs, shipX);
-  const dodge = dodgeDirection(shipX, shipY, threats);
+  const dodge = dodgeDirection(shipX, shipY, threats, {
+    worldWidth, edgeMargin, bandHalfWidth, dangerHeight,
+  });
   const moveDir = dodge !== 0 ? dodge : moveDirection(shipX, targetX, deadzone);
   return {
     targetX,

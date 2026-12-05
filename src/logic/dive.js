@@ -36,19 +36,27 @@ function cubic(a, b, c, d, t) {
  * @param {number} [opts.hook=0.3] fraction of the swing by which control
  *        point 2 hooks back on the far side of the target, so the final
  *        segment curves into the player instead of arriving straight
+ * @param {number} [opts.minX=-Infinity] optional left horizontal bound: the
+ *        control points are clamped to it, so (with the endpoints inside it)
+ *        the whole bezier stays at or right of minX
+ * @param {number} [opts.maxX=Infinity] optional right horizontal bound
  * @returns {{start: {x:number,y:number}, c1: {x:number,y:number},
  *            c2: {x:number,y:number}, end: {x:number,y:number},
  *            pointAt: (t: number) => {x: number, y: number}}}
  */
 export function divePath(startX, startY, targetX, targetY, opts = {}) {
-  const { swing = 110, side = 1, dropLead = 0.3, hook = 0.3 } = opts;
+  const { swing = 110, side = 1, dropLead = 0.3, hook = 0.3,
+    minX = -Infinity, maxX = Infinity } = opts;
   const dy = targetY - startY;
   const dir = side >= 0 ? 1 : -1;
+  const clampX = (x) => Math.min(Math.max(x, minX), maxX);
 
   const start = { x: startX, y: startY };
   const end = { x: targetX, y: targetY };
-  const c1 = { x: startX + dir * swing, y: startY + dy * dropLead };
-  const c2 = { x: targetX - dir * swing * hook, y: targetY - dy * 0.15 };
+  // A bezier stays inside the convex hull of its control points, so clamping
+  // the (outward bulge) control points keeps the path within [minX, maxX].
+  const c1 = { x: clampX(startX + dir * swing), y: startY + dy * dropLead };
+  const c2 = { x: clampX(targetX - dir * swing * hook), y: targetY - dy * 0.15 };
 
   return {
     start,
@@ -63,6 +71,26 @@ export function divePath(startX, startY, targetX, targetY, opts = {}) {
       };
     },
   };
+}
+
+/**
+ * Choose which way a dive should swing out: outward by default (left half
+ * of the screen bulges left, right half right), but flipped inward when the
+ * outward bulge would push the control point past a horizontal margin near
+ * the screen edges. Callers should still clamp the path with minX/maxX for
+ * full safety.
+ * @param {number} startX enemy x when it breaks off
+ * @param {number} width screen width in px
+ * @param {number} swing how far the path would bulge sideways, in px
+ * @param {object} [opts]
+ * @param {number} [opts.margin=16] keep the bulge this far inside the edges
+ * @returns {-1|1} -1 to swing left, +1 to swing right
+ */
+export function chooseDiveSide(startX, width, swing, opts = {}) {
+  const { margin = 16 } = opts;
+  const outward = startX < width / 2 ? -1 : 1;
+  const bulge = startX + outward * swing;
+  return bulge >= margin && bulge <= width - margin ? outward : -outward;
 }
 
 /**
