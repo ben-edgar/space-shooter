@@ -1,21 +1,54 @@
 // Pure autopilot decision functions used by ?demo=1 attract mode (and later
 // the Title background). No Phaser: given ship and target positions, decide
-// where to move and whether to fire.
+// where to move, when to fire, when to flip hue and whether to dodge.
+import { canDamage, flipHue } from './hues.js';
 
 /**
- * Pick the x of the nearest target to fromX.
- * @param {number[]} targetXs x positions of alive targets (may be empty)
+ * Normalize a target list: entries may be plain x numbers (pre-M4 callers)
+ * or {x, hue} objects. Plain numbers become {x, hue: null}.
+ * @param {Array<number|{x: number, hue?: number|null}>} targets
+ * @returns {Array<{x: number, hue: number|null}>}
+ */
+function normalizeTargets(targets) {
+  return (targets ?? []).map((t) => (
+    typeof t === 'number' ? { x: t, hue: null } : { x: t.x, hue: t.hue ?? null }
+  ));
+}
+
+/**
+ * Pick the nearest target to fromX.
+ * @param {Array<number|{x: number, hue?: number|null}>} targetXs x positions of alive targets (may be empty)
  * @param {number} fromX ship x
  * @returns {number|null} nearest target x, or null when there are no targets
  */
 export function chooseTargetX(targetXs, fromX) {
+  const targets = normalizeTargets(targetXs);
   let best = null;
   let bestDist = Infinity;
-  for (const tx of targetXs) {
-    const d = Math.abs(tx - fromX);
+  for (const t of targets) {
+    const d = Math.abs(t.x - fromX);
     if (d < bestDist) {
       bestDist = d;
-      best = tx;
+      best = t.x;
+    }
+  }
+  return best;
+}
+
+/**
+ * Pick the nearest target entry (x and hue) to fromX.
+ * @param {Array<number|{x: number, hue?: number|null}>} targets
+ * @param {number} fromX ship x
+ * @returns {{x: number, hue: number|null}|null}
+ */
+export function chooseTarget(targets, fromX) {
+  let best = null;
+  let bestDist = Infinity;
+  for (const t of normalizeTargets(targets)) {
+    const d = Math.abs(t.x - fromX);
+    if (d < bestDist) {
+      bestDist = d;
+      best = t;
     }
   }
   return best;
@@ -34,11 +67,41 @@ export function moveDirection(currentX, targetX, deadzone = 4) {
 
 /**
  * Should the autopilot fire right now? True when a target exists and the
- * ship is within the firing tolerance of its x.
+ * ship is within the firing tolerance of its x. When hue info is available,
+ * firing also needs the (possibly post-flip) hue to match the target, so the
+ * demo never wastes volleys on pass-through shots.
+ * @param {number|null} targetX
+ * @param {number} shipX
+ * @param {number} [fireTolerance=16]
+ * @param {number|null} [targetHue=null] hue of the target, or null when the
+ *        caller has no hue information (hue-blind: always allowed)
+ * @param {number|null} [effectiveHue=null] hue the ship will have this frame
  */
-export function shouldFire(targetX, shipX, fireTolerance = 16) {
+export function shouldFire(targetX, shipX, fireTolerance = 16,
+  targetHue = null, effectiveHue = null) {
   if (targetX == null) return false;
+  if (targetHue != null && effectiveHue != null
+    && !canDamage(effectiveHue, targetHue)) return false;
   return Math.abs(targetX - shipX) <= fireTolerance;
+}
+
+/**
+ * Hue-flip decision: flip when the highest-priority (nearest) target's hue
+ * differs from the ship's current hue and the flip cooldown has elapsed (so
+ * the demo cannot flicker between hues frame to frame).
+ * @param {number|null} currentHue ship's hue, or null when hue-blind
+ * @param {number|null} targetHue nearest target's hue, or null
+ * @param {number} now scene time in ms
+ * @param {number|null} lastFlipAt scene time of the last flip, or null
+ * @param {number} [cooldownMs=600] minimum gap between flips
+ * @returns {boolean}
+ */
+export function flipDecision(currentHue, targetHue, now, lastFlipAt,
+  cooldownMs = 600) {
+  if (currentHue == null || targetHue == null) return false;
+  if (targetHue === currentHue) return false;
+  if (lastFlipAt != null && now - lastFlipAt < cooldownMs) return false;
+  return true;
 }
 
 /**
@@ -90,33 +153,50 @@ export function dodgeDirection(shipX, shipY, threats, opts = {}) {
 /**
  * Full autopilot decision for one frame. Dodging wins over target tracking:
  * when a threat is close, the ship moves out of the way instead of chasing
- * its target (firing continues if aligned).
+ * its target. When targets carry hues, the ship flips to the target's hue
+ * (subject to the cooldown) and only fires once its hue matches.
  * @param {number} shipX
- * @param {number[]} targetXs
+ * @param {Array<number|{x: number, hue?: number|null}>} targetXs targets
+ *        (plain x numbers, or {x, hue} entries)
  * @param {object} [opts]
  * @param {number} [opts.deadzone=4] movement deadzone in px
  * @param {number} [opts.fireTolerance=16] firing window in px
  * @param {Array<{x: number, y: number}>} [opts.threats=[]] enemy bullets
  * @param {number} [opts.shipY=0] ship y, needed to judge threats
- * @param {number} [opts.worldWidth=null] playfield width for the dodge clamp
+ * @param {number|null} [opts.worldWidth=null] playfield width for the dodge clamp
  * @param {number} [opts.edgeMargin=12] wall margin for the dodge clamp
  * @param {number} [opts.bandHalfWidth=44] danger band half width (dodge)
  * @param {number} [opts.dangerHeight=260] danger height above ship (dodge)
- * @returns {{targetX: number|null, moveDir: number, fire: boolean, dodge: number}}
+ * @param {number|null} [opts.currentHue=null] ship's hue; null disables hue play
+ * @param {number} [opts.now=0] scene time in ms (flip cooldown)
+ * @param {number|null} [opts.lastFlipAt=null] last flip time (flip cooldown)
+ * @param {number} [opts.flipCooldownMs=600] min gap between flips
+ * @returns {{targetX: number|null, targetHue: number|null, moveDir: number,
+ *            fire: boolean, dodge: number, flip: boolean}}
  */
 export function autopilotDecide(shipX, targetXs, opts = {}) {
   const { deadzone = 4, fireTolerance = 16, threats = [], shipY = 0,
     worldWidth = null, edgeMargin = 12, bandHalfWidth = 44,
-    dangerHeight = 260 } = opts;
-  const targetX = chooseTargetX(targetXs, shipX);
+    dangerHeight = 260, currentHue = null, now = 0, lastFlipAt = null,
+    flipCooldownMs = 600 } = opts;
+  const target = chooseTarget(targetXs, shipX);
+  const targetX = target ? target.x : null;
+  const targetHue = target ? target.hue : null;
   const dodge = dodgeDirection(shipX, shipY, threats, {
     worldWidth, edgeMargin, bandHalfWidth, dangerHeight,
   });
   const moveDir = dodge !== 0 ? dodge : moveDirection(shipX, targetX, deadzone);
+  const flip = flipDecision(currentHue, targetHue, now, lastFlipAt,
+    flipCooldownMs);
+  // The hue the ship will have once this frame's (optional) flip is applied.
+  const effectiveHue = currentHue == null ? null
+    : (flip ? flipHue(currentHue) : currentHue);
   return {
     targetX,
+    targetHue,
     moveDir,
-    fire: shouldFire(targetX, shipX, fireTolerance),
+    fire: shouldFire(targetX, shipX, fireTolerance, targetHue, effectiveHue),
     dodge,
+    flip,
   };
 }

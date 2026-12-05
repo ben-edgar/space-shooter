@@ -3,11 +3,16 @@ import assert from 'node:assert/strict';
 
 import {
   chooseTargetX,
+  chooseTarget,
   moveDirection,
   shouldFire,
+  flipDecision,
   autopilotDecide,
   dodgeDirection,
 } from '../src/logic/autopilot.js';
+
+const MAGENTA = 0xff2bd6;
+const CYAN = 0x22e6ff;
 
 test('chooseTargetX picks the nearest target', () => {
   assert.equal(chooseTargetX([100, 300, 250], 240), 250);
@@ -17,6 +22,14 @@ test('chooseTargetX picks the nearest target', () => {
 
 test('chooseTargetX returns null with no targets', () => {
   assert.equal(chooseTargetX([], 240), null);
+});
+
+test('chooseTarget returns the nearest {x, hue} entry', () => {
+  const t = chooseTarget([{ x: 100, hue: MAGENTA }, { x: 250, hue: CYAN }], 240);
+  assert.deepEqual(t, { x: 250, hue: CYAN });
+  assert.equal(chooseTarget([], 0), null);
+  // Plain numbers still work (hue-blind targets).
+  assert.deepEqual(chooseTarget([300], 290), { x: 300, hue: null });
 });
 
 test('moveDirection moves toward the target and stops in the deadzone', () => {
@@ -35,9 +48,32 @@ test('shouldFire only within tolerance of the target', () => {
   assert.equal(shouldFire(null, 0, 16), false);
 });
 
+test('shouldFire respects hue matching when hues are known', () => {
+  // Matching hue within tolerance: fire.
+  assert.equal(shouldFire(200, 205, 16, MAGENTA, MAGENTA), true);
+  // Mismatched hue: hold fire even when aligned (no pass-through volleys).
+  assert.equal(shouldFire(200, 205, 16, MAGENTA, CYAN), false);
+  // Hue-blind callers keep the old behaviour.
+  assert.equal(shouldFire(200, 205, 16, null, null), true);
+});
+
+test('flipDecision flips only on a mismatch after the cooldown', () => {
+  // Mismatch, no previous flip: flip.
+  assert.equal(flipDecision(MAGENTA, CYAN, 1000, null), true);
+  // Matching hue: never flip.
+  assert.equal(flipDecision(MAGENTA, MAGENTA, 1000, null), false);
+  // Cooldown: too soon after the last flip, hold.
+  assert.equal(flipDecision(MAGENTA, CYAN, 1000, 700, 600), false);
+  assert.equal(flipDecision(MAGENTA, CYAN, 1300, 700, 600), true);
+  // Hue-blind inputs never flip.
+  assert.equal(flipDecision(null, CYAN, 1000, null), false);
+  assert.equal(flipDecision(MAGENTA, null, 1000, null), false);
+});
+
 test('autopilotDecide combines target, movement and firing', () => {
   const d = autopilotDecide(200, [120, 260]);
   assert.equal(d.targetX, 260);
+  assert.equal(d.targetHue, null);
   assert.equal(d.moveDir, 1);
   assert.equal(d.fire, false); // 60px away, outside tolerance
 
@@ -45,9 +81,12 @@ test('autopilotDecide combines target, movement and firing', () => {
   assert.equal(aligned.targetX, 260);
   assert.equal(aligned.moveDir, 0);
   assert.equal(aligned.fire, true);
+  assert.equal(aligned.flip, false);
 
   const empty = autopilotDecide(240, []);
-  assert.deepEqual(empty, { targetX: null, moveDir: 0, fire: false, dodge: 0 });
+  assert.deepEqual(empty, {
+    targetX: null, targetHue: null, moveDir: 0, fire: false, dodge: 0, flip: false,
+  });
 });
 
 test('autopilotDecide respects custom tolerances', () => {
@@ -119,4 +158,44 @@ test('autopilotDecide dodges instead of chasing the target', () => {
   });
   assert.equal(d.dodge, -1);
   assert.equal(d.moveDir, -1); // dodge wins over tracking right
+});
+
+test('autopilotDecide flips hue toward a mismatched target', () => {
+  const d = autopilotDecide(200, [{ x: 210, hue: CYAN }], {
+    currentHue: MAGENTA,
+    now: 5000,
+    lastFlipAt: null,
+  });
+  assert.equal(d.flip, true);
+  assert.equal(d.targetHue, CYAN);
+  // After the flip the hue matches, so firing is allowed once aligned.
+  assert.equal(d.fire, true);
+});
+
+test('autopilotDecide does not flip when the hue already matches', () => {
+  const d = autopilotDecide(200, [{ x: 210, hue: MAGENTA }], {
+    currentHue: MAGENTA,
+    now: 5000,
+  });
+  assert.equal(d.flip, false);
+  assert.equal(d.fire, true);
+});
+
+test('autopilotDecide respects the flip cooldown (no flicker)', () => {
+  const opts = {
+    currentHue: MAGENTA,
+    now: 5000,
+    lastFlipAt: 4800,
+    flipCooldownMs: 600,
+  };
+  const d = autopilotDecide(200, [{ x: 210, hue: CYAN }], opts);
+  assert.equal(d.flip, false); // flipped 200ms ago
+  // Mismatched and cooling down: no fire either (bullets would pass through).
+  assert.equal(d.fire, false);
+});
+
+test('autopilotDecide stays hue-blind without currentHue', () => {
+  const d = autopilotDecide(200, [{ x: 210, hue: CYAN }], { now: 1000 });
+  assert.equal(d.flip, false);
+  assert.equal(d.fire, true); // hue-blind: old behaviour
 });

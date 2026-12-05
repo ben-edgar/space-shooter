@@ -9,7 +9,10 @@ import Bullets from '../entities/Bullets.js';
 import EnemyBullets from '../entities/EnemyBullets.js';
 import Enemies from '../entities/Enemies.js';
 import { isDemoMode } from '../urlOptions.js';
-import { SCORE_PER_KILL, shouldRespawn } from '../logic/waves.js';
+import {
+  SCORE_PER_KILL, shouldRespawn, waveConfig, cardPhase, WAVE_CARD_MS,
+} from '../logic/waves.js';
+import { canDamage, hueHex } from '../logic/hues.js';
 import { createLivesState, loseLife, isGameOver } from '../logic/lives.js';
 import { pickDiveCandidates } from '../logic/dive.js';
 
@@ -17,6 +20,11 @@ import { pickDiveCandidates } from '../logic/dive.js';
 const RESPAWN_DELAY_MS = 1200; // wreck pause before the ship is back
 const INVULN_MS = 2000; // blinking invulnerability after respawn
 const GAME_OVER_DELAY_MS = 1000; // freeze before the GameOver screen
+// Wrong-hue spark retrigger gate: one flicker per this many ms per bullet,
+// so a bullet lingering inside a pass-through enemy doesn't strobe.
+const SPARK_COOLDOWN_MS = 200;
+// Beat between a cleared formation and the next wave's card (ms).
+const PRE_CARD_DELAY_MS = 300;
 
 export default class Game extends Phaser.Scene {
   constructor() { super('Game'); }
@@ -38,10 +46,24 @@ export default class Game extends Phaser.Scene {
       color: '#ffffff',
     }).setOrigin(1, 0).setDepth(10);
 
+    // HUD hue indicator: a "HUE" swatch top-center, filled with the
+    // player's current hue (readable at a glance during the twist).
+    const hudY = 16;
+    this.add.text(this.scale.width / 2 - 22, hudY, 'HUE', {
+      fontFamily: 'monospace',
+      fontSize: '14px',
+      color: '#ffffff',
+    }).setOrigin(1, 0.5).setDepth(10);
+    this.hueSwatch = this.add.rectangle(
+      this.scale.width / 2 - 10, hudY, 18, 18, 0xffffff)
+      .setStrokeStyle(1, 0xffffff, 0.7)
+      .setDepth(10);
+
     this.bullets = new Bullets(this);
     this.enemyBullets = new EnemyBullets(this);
     this.enemies = new Enemies(this, this.enemyBullets);
     this.player = new Player(this, this.scale.width / 2, this.scale.height - 50);
+    this.updateHueHud();
 
     // NOTE on callback arg order: for overlap(group, sprite) Phaser runs
     // collideSpriteVsGroup, whose callback receives (sprite, groupChild) —
@@ -71,28 +93,104 @@ export default class Game extends Phaser.Scene {
       emitting: false,
     }).setDepth(5);
 
+    // Wrong-hue pass-through feedback: a tiny gray flicker at the impact
+    // point. Deliberately weak — the bullet is NOT consumed.
+    this.missFx = this.add.particles(0, 0, 'spark', {
+      speed: { min: 20, max: 70 },
+      lifespan: 140,
+      scale: { start: 0.7, end: 0 },
+      alpha: { start: 0.8, end: 0 },
+      tint: 0xbfc3cc,
+      blendMode: 'ADD',
+      emitting: false,
+    }).setDepth(5);
+
     this.respawnSince = null; // scene time the formation was cleared, or null
     this.invulnUntil = 0; // hits ignored until this scene time
     this.respawnAt = null; // scene time to bring the wrecked ship back
     this.stoppingAt = null; // scene time for the game-over freeze, or null
     this.diveLastAt = null; // dive scheduler base time (see pickDiveCandidates)
     this.diveFirst = false; // next dive uses the short first delay
-    this.spawnFormation(this.time.now);
+    // Wave flow: 'active' while a formation fights, 'card' while the WAVE N
+    // intro card is up (world frozen), 'gap' briefly after a clear.
+    this.waveNumber = 0;
+    this.waveCfg = waveConfig(1);
+    this.waveCardStart = null; // scene time the current card appeared
+    this.waveCardText = null;
+    this.startWave(1, this.time.now);
+  }
+
+  /** Repaint the HUD hue swatch from the player's current hue. */
+  updateHueHud() {
+    this.hueSwatch.setFillStyle(this.player.hue);
+  }
+
+  /**
+   * Show the "WAVE N" intro card for wave n and freeze the world; when the
+   * card finishes (driven by the pure cardPhase in src/logic/waves.js) the
+   * formation flies in.
+   * @param {number} n 1-based wave number
+   * @param {number} now scene time in ms
+   */
+  startWave(n, now) {
+    this.waveNumber = n;
+    this.waveCfg = waveConfig(n);
+    this.waveCardStart = now;
+    this.physics.pause(); // the world is frozen while the card is up
+    this.waveCardText = this.add.text(
+      this.scale.width / 2, this.scale.height / 2 - 40, `WAVE ${n}`, {
+        fontFamily: 'monospace',
+        fontSize: '40px',
+        color: hueHex(this.player.hue),
+      }).setOrigin(0.5).setDepth(20).setAlpha(0);
+    this.tweens.add({
+      targets: this.waveCardText,
+      alpha: 1,
+      duration: 250,
+      yoyo: true,
+      hold: WAVE_CARD_MS - 600,
+      onComplete: () => {
+        if (this.waveCardText) {
+          this.waveCardText.destroy();
+          this.waveCardText = null;
+        }
+      },
+    });
+  }
+
+  /** The card is done: unfreeze and fly in this wave's formation. */
+  launchWave(now) {
+    this.waveCardStart = null;
+    this.physics.resume();
+    this.spawnFormation(now, this.waveCfg);
   }
 
   /** Spawn a formation and (re)arm the dive scheduler for it. */
-  spawnFormation(time) {
-    this.enemies.spawnFormation();
+  spawnFormation(time, cfg = this.waveCfg) {
+    this.enemies.spawnFormation(cfg);
     this.diveLastAt = time;
     this.diveFirst = true;
   }
 
-  /** Bullet-vs-enemy overlap: pop the enemy, add score, remove the bullet. */
+  /**
+   * Bullet-vs-enemy overlap. Matching hue: pop, score, bullet consumed.
+   * Wrong hue: the bullet passes through untouched — just a small gray
+   * flicker at the impact point (rate-limited so it doesn't retrigger every
+   * frame while the two overlap).
+   */
   onBulletHitEnemy(bullet, enemy) {
     // During the game-over freeze nothing may change: the score handed to
     // GameOver must equal the score shown on the HUD.
     if (this.stoppingAt !== null) return;
     if (!bullet.active || !enemy.active || enemy.hp <= 0) return;
+    if (!canDamage(bullet.hue, enemy.hue)) {
+      const now = this.time.now;
+      if (now - bullet.lastSparkAt >= SPARK_COOLDOWN_MS) {
+        bullet.lastSparkAt = now;
+        this.missFx.explode(3, bullet.x, bullet.y);
+      }
+      return; // pass-through: the bullet is NOT destroyed
+    }
     bullet.destroy();
     this.enemies.kill(enemy);
     this.score += SCORE_PER_KILL;
@@ -155,14 +253,20 @@ export default class Game extends Phaser.Scene {
     });
   }
 
-  /** Ask the pure scheduler whether some formation enemy dives this frame. */
+  /** Ask the pure scheduler whether some formation enemy dives this frame.
+   * Gap/delay knobs flow from the current wave config. */
   maybeStartDive(time) {
     const alive = this.enemies.group.getChildren().filter((e) => e.active);
     const result = pickDiveCandidates(
       alive.map((e, i) => ({ index: i, state: e.state })),
       time,
       this.diveLastAt,
-      { first: this.diveFirst },
+      {
+        first: this.diveFirst,
+        firstDelayMs: this.waveCfg.dive.firstDelayMs,
+        minGapMs: this.waveCfg.dive.minGapMs,
+        maxGapMs: this.waveCfg.dive.maxGapMs,
+      },
     );
     if (result.diveIndex !== null) {
       const started = this.enemies.beginDive(alive[result.diveIndex], this.player.sprite.x);
@@ -186,6 +290,15 @@ export default class Game extends Phaser.Scene {
       return;
     }
 
+    // WAVE card: the world is frozen until the card's duration elapses,
+    // then the formation launches. Driven by the pure cardPhase function.
+    if (this.waveCardStart !== null) {
+      const phase = cardPhase(time, this.waveCardStart, WAVE_CARD_MS);
+      if (phase === 'done') this.launchWave(time);
+      // 'showing': keep the frame frozen (no updates, no overlaps).
+      if (phase !== 'idle') return;
+    }
+
     // Scheduled respawn of the wrecked ship.
     if (this.respawnAt !== null && time >= this.respawnAt && this.player.dead) {
       this.respawnAt = null;
@@ -199,10 +312,14 @@ export default class Game extends Phaser.Scene {
           ...this.enemyBullets.positions(),
           ...this.enemies.diverPositions(),
         ];
+        const before = this.player.hue;
         this.player.autopilotUpdate(
-          time, this.bullets, this.enemies.aliveXs(), threats);
+          time, this.bullets, this.enemies.aliveTargets(), threats);
+        if (this.player.hue !== before) this.updateHueHud();
       } else {
+        const before = this.player.hue;
         this.player.update(time, this.bullets);
+        if (this.player.hue !== before) this.updateHueHud();
       }
     }
 
@@ -211,14 +328,19 @@ export default class Game extends Phaser.Scene {
     this.enemies.update(time, this.player.dead ? null : this.player.sprite);
     this.maybeStartDive(time);
 
-    // Endless loop: once the formation is cleared, start the timer; the delay
-    // lives in the pure module src/logic/waves.js.
+    // Wave loop: once the formation is cleared, start the timer; after the
+    // delay the next wave's card comes up. The delay lives in the pure
+    // module src/logic/waves.js.
     if (this.respawnSince === null && this.enemies.isEmpty()) {
       this.respawnSince = time;
+      // Sweep leftover enemy bullets so the frozen card starts clean.
+      for (const b of [...this.enemyBullets.group.getChildren()]) {
+        if (b.active) b.destroy();
+      }
     }
-    if (shouldRespawn(time, this.respawnSince)) {
+    if (shouldRespawn(time, this.respawnSince, PRE_CARD_DELAY_MS)) {
       this.respawnSince = null;
-      this.spawnFormation(time);
+      this.startWave(this.waveNumber + 1, time);
     }
   }
 }

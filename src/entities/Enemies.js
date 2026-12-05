@@ -1,9 +1,10 @@
-// Enemy drones: neon magenta hexagons (single hue for now; the hue field is
-// the hook for the M4 magenta/cyan twist). They fly in staggered from above,
-// settle into a grid formation and sway side to side. From M3 on, individual
-// drones break off and dive at the player along bezier paths (src/logic/dive.js)
-// before flying back to their slot (rejoin — divers are shootable the whole
-// way and only hurt the player on contact while diving).
+// Enemy drones: neon hexagons in one of the two game hues (magenta or cyan,
+// the M4 twist — each wave assigns hues via src/logic/hues.js). They fly in
+// staggered from above, settle into a grid formation and sway side to side.
+// Individual drones break off and dive at the player along bezier paths
+// (src/logic/dive.js) before flying back to their slot (rejoin — divers are
+// shootable the whole way and only hurt the player on contact while diving).
+// Dive timing and fire schedules come from the wave config (src/logic/waves.js).
 import {
   swayOffset,
   swayRamp,
@@ -12,17 +13,21 @@ import {
   flyInStart,
 } from '../logic/formation.js';
 import { divePath, diveShotsDue, chooseDiveSide } from '../logic/dive.js';
+import { assignWaveHues, HUE_MAGENTA, HUE_CYAN } from '../logic/hues.js';
+import { waveConfig } from '../logic/waves.js';
 
-// Single source of truth for the current enemy hue. M4 will vary this.
-export const ENEMY_HUE = 0xff2bd6; // magenta #ff2bd6
+// Per-hue texture variants: each hue gets its own generated texture with a
+// matching bright outline, so no tint multiplication muddies the colors.
+const HUE_STYLES = {
+  [HUE_MAGENTA]: { texture: 'enemyMagenta', stroke: 0xff9dee },
+  [HUE_CYAN]: { texture: 'enemyCyan', stroke: 0x9df3ff },
+};
 
 const ENEMY_W = 22;
 const ENEMY_H = 22;
 
-// Formation defaults.
-const ROWS = 3;
-const COLS = 6;
-const SPACING_X = 64;
+// Formation tuning. Rows/cols come from the wave config; these are the caps.
+const MAX_SPACING_X = 64;
 const SPACING_Y = 46;
 const TOP_Y = 96; // y of the first row once settled
 
@@ -36,22 +41,22 @@ const SWAY_RAMP_S = 0.75; // seconds to ease into full sway after settling
 const FLY_IN_DURATION = 900;
 const FLY_IN_STAGGER = 110;
 
-// Dive tuning (ms / px). Durations get per-dive jitter in beginDive().
-const DIVE_MIN_MS = 1900;
-const DIVE_JITTER_MS = 600;
+// Dive tuning (ms / px). The duration/gap numbers come from the wave config;
+// these are the non-scaling bits. Durations get per-dive jitter in beginDive().
 const DIVE_SWING_MIN = 80;
 const DIVE_SWING_JITTER = 60;
 const DIVE_MARGIN = 16; // keep dive paths this far inside the screen edges
 const RETURN_SPEED = 380; // px/s back to the formation slot
 
-export function buildEnemyTexture(scene) {
-  if (scene.textures.exists('enemy')) return;
+function buildEnemyHueTexture(scene, hue) {
+  const key = HUE_STYLES[hue].texture;
+  if (scene.textures.exists(key)) return;
   const g = scene.make.graphics({ x: 0, y: 0, add: false });
   const cx = ENEMY_W / 2;
   const cy = ENEMY_H / 2;
 
   // Soft glow halo.
-  g.fillStyle(ENEMY_HUE, 0.16);
+  g.fillStyle(hue, 0.16);
   g.fillCircle(cx, cy, ENEMY_W / 2);
 
   // Hexagon body. Points are plain {x, y} objects (fillPoints accepts any[]).
@@ -61,17 +66,22 @@ export function buildEnemyTexture(scene) {
     const a = (Math.PI / 3) * i - Math.PI / 2; // pointy top
     points.push({ x: cx + r * Math.cos(a), y: cy + r * Math.sin(a) });
   }
-  g.fillStyle(ENEMY_HUE, 1);
+  g.fillStyle(hue, 1);
   g.fillPoints(points, true);
-  g.lineStyle(2, 0xff9dee, 1);
+  g.lineStyle(2, HUE_STYLES[hue].stroke, 1);
   g.strokePoints(points, true);
 
   // Dark core "eye".
   g.fillStyle(0x05010f, 1);
   g.fillCircle(cx, cy, 3.5);
 
-  g.generateTexture('enemy', ENEMY_W, ENEMY_H);
+  g.generateTexture(key, ENEMY_W, ENEMY_H);
   g.destroy();
+}
+
+export function buildEnemyTexture(scene) {
+  buildEnemyHueTexture(scene, HUE_MAGENTA);
+  buildEnemyHueTexture(scene, HUE_CYAN);
 }
 
 export function buildSparkTexture(scene) {
@@ -99,6 +109,8 @@ export default class Enemies {
     // fly-in tween is running). 'returning' divers don't count: they're
     // already on-screen and heading home to the formation.
     this.flying = false;
+    // Difficulty knobs for this formation (src/logic/waves.js waveConfig).
+    this.waveCfg = waveConfig(1);
 
     // Shared one-shot particle emitter for kill pops (full juice is M5).
     this.fx = scene.add.particles(0, 0, 'spark', {
@@ -106,7 +118,7 @@ export default class Enemies {
       lifespan: 260,
       scale: { start: 1.1, end: 0 },
       alpha: { start: 1, end: 0 },
-      tint: ENEMY_HUE,
+      tint: HUE_MAGENTA,
       blendMode: 'ADD',
       emitting: false,
     });
@@ -114,35 +126,49 @@ export default class Enemies {
   }
 
   /**
-   * Spawn a fresh formation that flies in and settles into a swaying grid.
+   * Spawn a fresh formation for a wave: flies in and settles into a swaying
+   * grid whose size and hue mix come from the wave config.
+   * @param {object} [cfg] waveConfig result; defaults to wave 1
    */
-  spawnFormation() {
+  spawnFormation(cfg = waveConfig(1)) {
     // Guard against stacking: ignore requests while a formation is alive.
-    // Game.js only spawns when isEmpty(), so this is a safety net; M4's
-    // multi-wave logic must clear (or wait for) the old formation first.
     if (this.group.countActive(true) > 0) return;
+    this.waveCfg = cfg;
     const { width } = this.scene.scale;
     const centerX = width / 2;
-    const slots = formationSlots(ROWS, COLS, SPACING_X, SPACING_Y);
+    const { rows, cols } = cfg;
+    // Widen the grid up to MAX_SPACING_X, but squeeze it on screen when many
+    // columns are asked for (4x8 on a 480px canvas still leaves margins).
+    const spacingX = cols > 1
+      ? Math.min(MAX_SPACING_X, (width - 64) / (cols - 1))
+      : MAX_SPACING_X;
+    const slots = formationSlots(rows, cols, spacingX, SPACING_Y);
+    const hues = assignWaveHues(rows * cols, cfg.cyanRatio);
     this.flying = true;
 
     slots.forEach((slot, i) => {
-      const targetX = centerX + slot.x - ((COLS - 1) * SPACING_X) / 2;
+      const targetX = centerX + slot.x - ((cols - 1) * spacingX) / 2;
       const targetY = TOP_Y + slot.y;
       const start = flyInStart(i, { x: targetX, y: targetY }, {
         above: TOP_Y + 40, // start above the top of the screen
         scatter: 26,
       });
 
-      const enemy = this.group.create(start.x, start.y, 'enemy');
+      const hue = hues[i];
+      const enemy = this.group.create(start.x, start.y, HUE_STYLES[hue].texture);
       enemy.setCollideWorldBounds(false);
-      /** Hue hook for M4: one field, currently always magenta. */
-      enemy.hue = ENEMY_HUE;
+      /** The enemy's hue — the M4 damage rule reads this. */
+      enemy.hue = hue;
       enemy.hp = 1;
       enemy.baseX = targetX;
       enemy.baseY = targetY;
       enemy.state = 'entering';
       enemy.swayPhase = slot.col * SWAY_PHASE_STEP;
+      // Sway room shrinks as the formation widens so edge drones (and their
+      // sway) stay on screen.
+      const formW = (cols - 1) * spacingX + ENEMY_W;
+      enemy.swayAmplitude = Math.max(0, Math.min(
+        SWAY_AMPLITUDE, (width - 24 - formW) / 2));
 
       enemy.flyInTween = this.scene.tweens.add({
         targets: enemy,
@@ -175,7 +201,9 @@ export default class Enemies {
     // flipped inward so the path can't bulge off-screen (src/logic/dive.js).
     const swing = DIVE_SWING_MIN + Math.random() * DIVE_SWING_JITTER;
     const side = chooseDiveSide(enemy.x, width, swing);
-    const duration = DIVE_MIN_MS + Math.random() * DIVE_JITTER_MS;
+    // Dive length scales with the wave (src/logic/waves.js waveConfig).
+    const { durationMinMs, durationJitterMs } = this.waveCfg.dive;
+    const duration = durationMinMs + Math.random() * durationJitterMs;
     const endY = height - 70; // just above the player's row
     const path = divePath(enemy.x, enemy.y, playerX, endY, {
       swing,
@@ -223,10 +251,11 @@ export default class Enemies {
       if (enemy.state === 'formation') {
         // Ramp the sway in from the settle moment: the fly-in tween ends at
         // baseX, but the sine offset can be far from zero then, so without
-        // the ramp the enemy would snap sideways by up to ±SWAY_AMPLITUDE.
+        // the ramp the enemy would snap sideways by up to ±swayAmplitude.
         const settleMs = enemy.settleTimeMs ?? timeMs;
         const ramp = swayRamp((timeMs - settleMs) / 1000, SWAY_RAMP_S);
-        const offset = swayOffset(t, SWAY_AMPLITUDE, SWAY_FREQUENCY, enemy.swayPhase);
+        const amplitude = enemy.swayAmplitude ?? SWAY_AMPLITUDE;
+        const offset = swayOffset(t, amplitude, SWAY_FREQUENCY, enemy.swayPhase);
         enemy.x = enemy.baseX + offset * ramp;
       } else if (enemy.state === 'diving') {
         const d = enemy.dive;
@@ -236,9 +265,10 @@ export default class Enemies {
         const p = d.path.pointAt(eased);
         enemy.x = p.x;
         enemy.y = p.y;
-        // Drop fire on a deterministic schedule while diving. Only count a
-        // shot when a bullet was actually created (fireAt can return null).
-        const due = diveShotsDue(elapsed);
+        // Drop fire on a deterministic schedule while diving; the schedule
+        // (first shot, interval, cap) comes from the wave config. Only count
+        // a shot when a bullet was actually created (fireAt can return null).
+        const due = diveShotsDue(elapsed, this.waveCfg.fire);
         if (player && due > d.shotsFired) {
           const bullet = this.enemyBullets.fireAt(
             enemy.x, enemy.y + 10, player.x, player.y);
@@ -273,12 +303,17 @@ export default class Enemies {
     return this.group.countActive(true) === 0 && !this.flying;
   }
 
-  /** X positions of all alive enemies (autopilot targets). */
-  aliveXs() {
+  /** X positions and hues of all alive enemies (autopilot targets). */
+  aliveTargets() {
     return this.group
       .getChildren()
       .filter((e) => e.active && e.hp > 0)
-      .map((e) => e.x);
+      .map((e) => ({ x: e.x, hue: e.hue }));
+  }
+
+  /** X positions of all alive enemies (kept for debugging/tools). */
+  aliveXs() {
+    return this.aliveTargets().map((t) => t.x);
   }
 
   /** Positions of enemies currently diving (autopilot threat input). */

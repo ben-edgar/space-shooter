@@ -1,22 +1,36 @@
-// The player's ship: a neon cyan dart drawn in code. Moves along the bottom
-// with ArrowLeft/ArrowRight or A/D and fires upward with Space (cooldown).
+// The player's ship: a neon dart drawn in code, tinted with the player's
+// current hue (magenta or cyan — the M4 twist). Moves along the bottom with
+// ArrowLeft/ArrowRight or A/D and fires upward with Space (cooldown).
+// X or Shift flips the hue (instant recolor + a small ring pulse).
 // In demo mode (?demo=1) the decisions come from src/logic/autopilot.js.
+/* global Phaser */
 import { autopilotDecide } from '../logic/autopilot.js';
+import { HUE_MAGENTA, flipHue } from '../logic/hues.js';
 
 const SHIP_W = 32;
 const SHIP_H = 32;
-const CYAN = 0x22e6ff;
+
+// Minimum gap between hue flips for the autopilot (ms): enough to settle on
+// a hue so the demo never flickers between colors frame to frame.
+const AUTO_FLIP_COOLDOWN_MS = 600;
+// The demo ship moves a little faster and keeps a wider dodge band than a
+// human player: attract mode should look confident and survive long runs.
+const AUTO_SPEED_MULT = 1.3;
+const AUTO_DODGE_BAND = 60;
 
 export function buildShipTexture(scene) {
   if (scene.textures.exists('ship')) return;
   const g = scene.make.graphics({ x: 0, y: 0, add: false });
 
+  // White base: the sprite is tinted with the ship's current hue, so the
+  // hull recolors instantly on a flip.
+
   // Soft glow: a larger translucent triangle behind the hull.
-  g.fillStyle(CYAN, 0.18);
+  g.fillStyle(0xffffff, 0.18);
   g.fillTriangle(SHIP_W / 2, 0, SHIP_W / 2 - 14, SHIP_H, SHIP_W / 2 + 14, SHIP_H);
 
   // Hull: dart shape.
-  g.fillStyle(CYAN, 1);
+  g.fillStyle(0xffffff, 1);
   g.fillTriangle(SHIP_W / 2, 2, SHIP_W / 2 - 10, SHIP_H - 4, SHIP_W / 2 + 10, SHIP_H - 4);
 
   // Engine notch.
@@ -24,10 +38,20 @@ export function buildShipTexture(scene) {
   g.fillRect(SHIP_W / 2 - 3, SHIP_H - 9, 6, 5);
 
   // Bright core line.
-  g.lineStyle(2, 0xd9fbff, 1);
+  g.lineStyle(2, 0xffffff, 1);
   g.lineBetween(SHIP_W / 2, 6, SHIP_W / 2, SHIP_H - 10);
 
   g.generateTexture('ship', SHIP_W, SHIP_H);
+  g.destroy();
+}
+
+/** Ring texture for the hue-flip pulse (white; tinted per flip). */
+export function buildRingTexture(scene) {
+  if (scene.textures.exists('ring')) return;
+  const g = scene.make.graphics({ x: 0, y: 0, add: false });
+  g.lineStyle(2, 0xffffff, 1);
+  g.strokeCircle(14, 14, 12);
+  g.generateTexture('ring', 28, 28);
   g.destroy();
 }
 
@@ -36,9 +60,12 @@ export default class Player {
    * @param {Phaser.Scene} scene
    * @param {number} x start x
    * @param {number} y start y
+   * @param {object} [opts]
+   * @param {number} [opts.hue=HUE_MAGENTA] starting hue
    */
-  constructor(scene, x, y) {
+  constructor(scene, x, y, opts = {}) {
     buildShipTexture(scene);
+    buildRingTexture(scene);
     this.scene = scene;
     this.sprite = scene.physics.add.sprite(x, y, 'ship');
     this.sprite.setCollideWorldBounds(true);
@@ -49,6 +76,11 @@ export default class Player {
     this.startY = y;
     /** True while wrecked (between death and respawn); hits are ignored. */
     this.dead = false;
+    /** The ship's current hue (the M4 twist state). */
+    this.hue = opts.hue ?? HUE_MAGENTA;
+    this.sprite.setTint(this.hue);
+    /** Scene time of the autopilot's last hue flip (cooldown gate). */
+    this.lastFlipAt = null;
 
     this.keys = scene.input.keyboard.addKeys({
       left: 'LEFT',
@@ -56,6 +88,38 @@ export default class Player {
       a: 'A',
       d: 'D',
       space: 'SPACE',
+      x: 'X',
+      shift: 'SHIFT',
+    });
+  }
+
+  /** Recolor the ship (and remember the hue for bullets/damage checks). */
+  setHue(hue) {
+    this.hue = hue;
+    this.sprite.setTint(hue);
+  }
+
+  /** Flip magenta ⇄ cyan, recolor and pulse a tinted ring around the ship. */
+  flipHue() {
+    this.setHue(flipHue(this.hue));
+    if (!this.dead) this.pulseRing();
+    return this.hue;
+  }
+
+  /** Small expanding ring pulse in the new hue (flip feedback). */
+  pulseRing() {
+    const ring = this.scene.add.image(this.sprite.x, this.sprite.y, 'ring')
+      .setTint(this.hue)
+      .setDepth(6)
+      .setScale(0.4)
+      .setAlpha(0.9);
+    this.scene.tweens.add({
+      targets: ring,
+      scale: 2.2,
+      alpha: 0,
+      duration: 260,
+      ease: 'Cubic.easeOut',
+      onComplete: () => ring.destroy(),
     });
   }
 
@@ -65,32 +129,48 @@ export default class Player {
     const goingRight = this.keys.right.isDown || this.keys.d.isDown;
     this.sprite.setVelocityX((goingRight ? this.speed : 0) - (goingLeft ? this.speed : 0));
 
+    // Hue flip on a fresh press of X or Shift (JustDown = one flip per press).
+    if (Phaser.Input.Keyboard.JustDown(this.keys.x)
+      || Phaser.Input.Keyboard.JustDown(this.keys.shift)) {
+      this.flipHue();
+    }
+
     if (this.keys.space.isDown && time >= this.nextFireAt) {
       this.nextFireAt = time + this.fireDelayMs;
-      bullets.fire(this.sprite.x, this.sprite.y - SHIP_H / 2);
+      bullets.fire(this.sprite.x, this.sprite.y - SHIP_H / 2, this.hue);
     }
   }
 
   /**
    * One autopilot frame (?demo=1 attract mode). Decisions come from the pure
-   * functions in src/logic/autopilot.js, so the same logic can later drive
-   * the Title-screen background.
+   * functions in src/logic/autopilot.js — including the hue flip — so the
+   * same logic can later drive the Title-screen background.
    * @param {number} time Phaser time in ms
    * @param {import('./Bullets.js').default} bullets
-   * @param {number[]} targetXs x positions of alive enemies
+   * @param {Array<number|{x: number, hue: number}>} targets alive enemies
    * @param {Array<{x: number, y: number}>} [threats] enemy bullet positions
    */
-  autopilotUpdate(time, bullets, targetXs, threats = []) {
-    const decision = autopilotDecide(this.sprite.x, targetXs, {
+  autopilotUpdate(time, bullets, targets, threats = []) {
+    const decision = autopilotDecide(this.sprite.x, targets, {
       threats,
       shipY: this.sprite.y,
       worldWidth: this.scene.scale.width,
+      bandHalfWidth: AUTO_DODGE_BAND,
+      currentHue: this.hue,
+      now: time,
+      lastFlipAt: this.lastFlipAt,
+      flipCooldownMs: AUTO_FLIP_COOLDOWN_MS,
     });
-    this.sprite.setVelocityX(decision.moveDir * this.speed);
+    this.sprite.setVelocityX(decision.moveDir * this.speed * AUTO_SPEED_MULT);
+
+    if (decision.flip) {
+      this.flipHue();
+      this.lastFlipAt = time;
+    }
 
     if (decision.fire && time >= this.nextFireAt) {
       this.nextFireAt = time + this.fireDelayMs;
-      bullets.fire(this.sprite.x, this.sprite.y - SHIP_H / 2);
+      bullets.fire(this.sprite.x, this.sprite.y - SHIP_H / 2, this.hue);
     }
   }
 
