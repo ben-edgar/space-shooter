@@ -95,3 +95,23 @@ Log of the overnight build. Most recent at the bottom (summary goes on top when 
 - Known issues: no explosion reliably caught in static shots (420 ms events; burst
   code path proven since M2); ship-hit flash is a camera flash because the ship
   sprite hides instantly on death.
+
+### M6 — Screens ✅ (commits 7d9eb4c, bc7fe8d)
+- What: Title scene — layered-glow HUEBREAKER, tagline, blinking PRESS SPACE, controls
+  hints, and the real Game running behind as a dimmed attract backdrop
+  (`launch('Game',{attract:true})` + `moveDown`; attract Player registers no keys, HUD
+  hidden, WAVE card and SFX suppressed). SPACE starts a real game with no input leaks
+  (verified against vendored Phaser: scene paint order, Systems.start data semantics,
+  Clock.now-while-paused). GameOver: FINAL SCORE + HIGH SCORE in localStorage via pure
+  `logic/highscore.js` (injectable storage, strict `/^\d+$/` parse, clamping,
+  throwing-storage safe) + NEW HIGH SCORE! flourish + SPACE retry. P pauses (physics
+  holder flags so user-pause can't stomp card/game-over freezes; pure
+  `logic/pause.js` shiftTimestamps resume shifts every time-based bookkeeping). M mute
+  shared via `audio/muteKey.js` on all three scenes; `?pauseat=<ms>` debug seam keeps
+  pause screenshot-able.
+- Checked: 107/107 tests; Title/GameOver/pause screenshots inspected (title readable,
+  backdrop dimmed, PAUSED overlay correct); reviewer traced all Phaser semantics claims
+  against vendored source; review fixes applied (physics-pause holders, dim depth,
+  attract silence, strict highscore parse).
+- Known issues: camera shake/flash isn't frozen by pause (cosmetic, ~200 ms window);
+  held Space into a fresh game fires one shot on frame one (harmless, arguably juicy).
