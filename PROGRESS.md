@@ -57,3 +57,22 @@ Log of the overnight build. Most recent at the bottom (summary goes on top when 
   position rather than being "knocked back" — simpler and reads clearly; noted here.
 - Known issues: dive jitter still uses Math.random inside Enemies.beginDive (visual
   only; all *rules* randomness is injected/tested).
+
+### M4 — Waves and the twist ✅ (commits 2426c8a, 23419a0)
+- What: hue matching is in — player ship/bullets carry the current hue (magenta start),
+  `X`/`Shift` flips instantly with a ring pulse; only matching-hue bullets damage
+  (`logic/hues.js`, tested); wrong-hue bullets pass through with a 200 ms-gated gray
+  spark and are never consumed; in-flight bullets keep their fired hue. Enemy bullets
+  stay white. `waveConfig(n)` in `logic/waves.js`: 2×4 wave 1 up to a 4×8/32-enemy
+  plateau at wave 7 with rising cyan ratio (0%→55%), faster dives and fire. "WAVE N"
+  card (pure `cardPhase`, physics paused) between waves and at boot. HUD hue swatch
+  top-center. Autopilot is hue-aware and commit-based (no flip strobe); fires at any
+  matching target in range. Added `.oxlintrc.json` declaring the Phaser global.
+- Checked: 76/76 tests; demo shots at 9.5 s/14 s/22 s show the WAVE card, both hues on
+  screen, hue swatch, mixed-hue formation, demo firing matching bullets; reviewer
+  verified spark gating, double-kill guards, 4×8 fit on 480 px, card-freeze/dive
+  interaction against vendored Phaser source; review fixes applied (commit-based hue
+  policy + tests, card timing drift, spawn retry, required hue arg).
+- Known issues: demo autopilot still sometimes dies in attract mode (it loops
+  silently — acceptable, keeps it dynamic); wave hue mix not seeded in normal play
+  (rng seam exists).
