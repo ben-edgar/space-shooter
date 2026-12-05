@@ -3,20 +3,27 @@
 // enemy formations that fly in, sway, dive and pop when shot; player lives,
 // hit/respawn with invulnerability blink, and the run-ending game over.
 // ?demo=1 hands control to the autopilot (src/logic/autopilot.js) and loops
-// the attract mode silently instead of showing GameOver.
+// the attract mode silently instead of showing GameOver. Launched with
+// { attract: true } (by the Title) it doubles as the Title's dimmed backdrop:
+// no HUD, no keyboard, no mute/pause keys (those scenes own them).
+// P toggles pause: physics, timer events and tweens freeze, and every
+// timestamp this scene keeps on the loop clock is shifted forward on resume
+// (src/logic/pause.js) so nothing fires stale after unpause.
 import Player from '../entities/Player.js';
 import Bullets from '../entities/Bullets.js';
 import EnemyBullets from '../entities/EnemyBullets.js';
 import Enemies from '../entities/Enemies.js';
 import Starfield from '../entities/Starfield.js';
-import { isDemoMode } from '../urlOptions.js';
-import { initSfx, playSfx, toggleMuted, isMuted } from '../audio/Sfx.js';
+import { isDemoMode, pauseAtMs } from '../urlOptions.js';
+import { initSfx, playSfx } from '../audio/Sfx.js';
+import { wireMuteToggle } from '../audio/muteKey.js';
 import {
   SCORE_PER_KILL, shouldRespawn, waveConfig, cardPhase, WAVE_CARD_MS,
 } from '../logic/waves.js';
 import { canDamage, hueHex } from '../logic/hues.js';
 import { createLivesState, loseLife, isGameOver } from '../logic/lives.js';
 import { pickDiveCandidates } from '../logic/dive.js';
+import { shiftTimestamps } from '../logic/pause.js';
 
 // Hit/respawn tuning (ms).
 const SHIP_RESPAWN_DELAY_MS = 1200; // wreck pause before the ship is back
@@ -44,8 +51,12 @@ const WRONG_HUE_FLASH_MS = 70; // white tint flicker on a pass-through hit
 export default class Game extends Phaser.Scene {
   constructor() { super('Game'); }
 
-  create() {
-    this.demo = isDemoMode();
+  create(data) {
+    // Attract mode: launched by the Title as its dimmed backdrop (no HUD,
+    // no keyboard, no P/M keys). ?demo=1 also runs the autopilot, but keeps
+    // the HUD — it's a full game the viewer watches.
+    this.attract = Boolean(data && data.attract);
+    this.demo = this.attract || isDemoMode();
     this.score = 0;
 
     // M5 juice: parallax starfield behind everything (depth < 0) and audio
@@ -70,7 +81,7 @@ export default class Game extends Phaser.Scene {
     // HUD hue indicator: a "HUE" swatch top-center, filled with the
     // player's current hue (readable at a glance during the twist).
     const hudY = 16;
-    this.add.text(this.scale.width / 2 - 22, hudY, 'HUE', {
+    const hueLabel = this.add.text(this.scale.width / 2 - 22, hudY, 'HUE', {
       fontFamily: 'monospace',
       fontSize: '14px',
       color: '#ffffff',
@@ -79,22 +90,28 @@ export default class Game extends Phaser.Scene {
       this.scale.width / 2 - 10, hudY, 18, 18, 0xffffff)
       .setStrokeStyle(1, 0xffffff, 0.7)
       .setDepth(10);
+    if (this.attract) {
+      // Backdrop for the Title: the dimmed attract game shows action, not
+      // chrome. The Title layered on top owns the visible state.
+      this.scoreText.setVisible(false);
+      this.livesText.setVisible(false);
+      hueLabel.setVisible(false);
+      this.hueSwatch.setVisible(false);
+    }
 
-    // M toggles mute; show a small MUTED tag in the bottom-right corner.
-    this.mutedText = this.add.text(this.scale.width - 8, this.scale.height - 8,
-      'MUTED', {
-        fontFamily: 'monospace',
-        fontSize: '12px',
-        color: '#8a8fa3',
-      }).setOrigin(1, 1).setDepth(10).setVisible(isMuted());
-    this.input.keyboard.on('keydown-M', () => {
-      this.mutedText.setVisible(toggleMuted());
-    });
+    // M toggles mute (shared helper, M6). The attract backdrop deliberately
+    // does NOT wire it: the Title on top owns the M key, so a single press
+    // can never toggle twice.
+    if (!this.attract) wireMuteToggle(this);
 
     this.bullets = new Bullets(this);
     this.enemyBullets = new EnemyBullets(this);
     this.enemies = new Enemies(this, this.enemyBullets);
-    this.player = new Player(this, this.scale.width / 2, this.scale.height - 50);
+    // The attract backdrop registers no player keys: the autopilot drives
+    // the ship and the Title's SPACE handling stays uncontested.
+    this.player = new Player(this, this.scale.width / 2, this.scale.height - 50, {
+      attract: this.attract,
+    });
     this.updateHueHud();
 
     // NOTE on callback arg order: for overlap(group, sprite) Phaser runs
@@ -161,7 +178,104 @@ export default class Game extends Phaser.Scene {
     this.waveCfg = waveConfig(1);
     this.waveCardStart = null; // scene time the current card appeared
     this.waveCardText = null;
+
+    // Pause state (M6). The loop clock keeps running while paused; every
+    // timestamp this scene records is shifted forward on resume so no
+    // deadline fires stale (see src/logic/pause.js).
+    this.gamePaused = false;
+    this.pausedAt = null; // loop time the pause began, or null
+    this.pauseOverlay = null; // [dim, label, hint] game objects while paused
+    // Debug seam for pause screenshots: ?pauseat=<ms> auto-pauses the Game
+    // once at that scene time, then never again. The attract backdrop leaves
+    // pause to the Title.
+    this.autoPauseAt = this.attract ? null : pauseAtMs();
+    if (!this.attract) {
+      this.onPauseKey = () => this.togglePause();
+      this.input.keyboard.on('keydown-P', this.onPauseKey);
+      // The per-scene KeyboardPlugin drops listeners on shutdown anyway;
+      // this explicit off is cheap insurance against a stale toggle.
+      this.events.once('shutdown', () => {
+        this.input.keyboard.off('keydown-P', this.onPauseKey);
+      });
+    }
+
     this.startWave(1, this.time.now);
+  }
+
+  /** P: toggle pause (keydown events fire even while the world is frozen). */
+  togglePause() {
+    if (this.gamePaused) this.resumeFromPause();
+    else this.pauseGame();
+  }
+
+  /** Freeze physics, timer events and tweens; raise the PAUSED overlay. */
+  pauseGame() {
+    if (this.gamePaused) return;
+    this.gamePaused = true;
+    this.pausedAt = this.time.now;
+    // Phaser's own bookkeeping is frozen (no drift): Clock.paused stops
+    // timer events (spawn retry, flash clears) while now keeps tracking the
+    // loop clock, pauseAll skips tween steps entirely, and the physics world
+    // simply stops stepping. Our own loop-clock timestamps are shifted on
+    // resume instead.
+    this.time.paused = true;
+    this.tweens.pauseAll();
+    this.physics.pause();
+    const { width, height } = this.scale;
+    const dim = this.add.rectangle(
+      width / 2, height / 2, width, height, 0x05010f, 0.6).setDepth(30);
+    const label = this.add.text(width / 2, height / 2 - 16, 'PAUSED', {
+      fontFamily: 'monospace',
+      fontSize: '40px',
+      color: '#22e6ff',
+      shadow: { offset: 0, blur: 18, color: '#22e6ff', fill: true },
+    }).setOrigin(0.5).setDepth(31);
+    const hint = this.add.text(width / 2, height / 2 + 32, 'PRESS P TO RESUME', {
+      fontFamily: 'monospace',
+      fontSize: '14px',
+      color: '#9aa0b4',
+    }).setOrigin(0.5).setDepth(31);
+    this.pauseOverlay = [dim, label, hint];
+  }
+
+  /** Unfreeze and shift every saved timestamp past the paused window. */
+  resumeFromPause() {
+    if (!this.gamePaused) return;
+    const delta = this.time.now - this.pausedAt;
+    this.gamePaused = false;
+    this.pausedAt = null;
+    for (const obj of this.pauseOverlay) obj.destroy();
+    this.pauseOverlay = null;
+    // Shift BEFORE unfreezing so the first resumed frame already sees the
+    // shifted deadlines (dive gaps, respawns, wave card, cooldowns).
+    shiftTimestamps(this.timeBookkeeping(), delta);
+    this.tweens.resumeAll();
+    this.time.paused = false;
+    this.physics.resume();
+  }
+
+  /**
+   * Every loop-clock timestamp this scene (and its live entities) keeps —
+   * the targets shiftTimestamps shifts over a pause. null/undefined fields
+   * are skipped by the helper.
+   */
+  timeBookkeeping() {
+    const targets = [
+      { obj: this, keys: [
+        'waveCardStart', 'respawnAt', 'stoppingAt', 'invulnUntil',
+        'respawnSince', 'diveLastAt',
+      ] },
+      { obj: this.player, keys: ['nextFireAt', 'lastFlipAt'] },
+    ];
+    for (const b of this.bullets.group.getChildren()) {
+      if (b.active) targets.push({ obj: b, keys: ['lastSparkAt'] });
+    }
+    for (const e of this.enemies.group.getChildren()) {
+      if (!e.active) continue;
+      targets.push({ obj: e, keys: ['settleTimeMs'] });
+      if (e.dive) targets.push({ obj: e.dive, keys: ['startedAt'] });
+    }
+    return targets;
   }
 
   /** Repaint the HUD hue swatch from the player's current hue. */
@@ -365,6 +479,17 @@ export default class Game extends Phaser.Scene {
   }
 
   update(time) {
+    // Paused: everything below is frozen. P resumes (keydown event) and M
+    // still toggles mute (shared helper listens independently).
+    if (this.gamePaused) return;
+
+    // Debug seam (?pauseat=<ms>): auto-pause once, for pause screenshots.
+    if (this.autoPauseAt !== null && time >= this.autoPauseAt) {
+      this.autoPauseAt = null;
+      this.togglePause();
+      return;
+    }
+
     // The starfield keeps drifting through cards, freezes and respawns —
     // scroll it before any early return.
     this.starfield.update(time);

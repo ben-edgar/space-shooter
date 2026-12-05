@@ -63,6 +63,9 @@ export default class Player {
    * @param {number} y start y
    * @param {object} [opts]
    * @param {number} [opts.hue=HUE_MAGENTA] starting hue
+   * @param {boolean} [opts.attract=false] attract-mode backdrop (Title):
+   *        the autopilot drives the ship and no keyboard keys are
+   *        registered, so the Title's own SPACE handling can't conflict
    */
   constructor(scene, x, y, opts = {}) {
     buildShipTexture(scene);
@@ -85,15 +88,22 @@ export default class Player {
     /** Hue the autopilot is committed to (anti-strobe), or null. */
     this.commitHue = null;
 
-    this.keys = scene.input.keyboard.addKeys({
-      left: 'LEFT',
-      right: 'RIGHT',
-      a: 'A',
-      d: 'D',
-      space: 'SPACE',
-      x: 'X',
-      shift: 'SHIFT',
-    });
+    if (opts.attract) {
+      // No keyboard registration at all: the autopilot never reads keys, and
+      // keeping the ship's keys off the Title's keyboard plugin guarantees
+      // "PRESS SPACE" can't be swallowed or double-consumed.
+      this.keys = null;
+    } else {
+      this.keys = scene.input.keyboard.addKeys({
+        left: 'LEFT',
+        right: 'RIGHT',
+        a: 'A',
+        d: 'D',
+        space: 'SPACE',
+        x: 'X',
+        shift: 'SHIFT',
+      });
+    }
   }
 
   /** Recolor the ship (and remember the hue for bullets/damage checks). */
@@ -129,6 +139,7 @@ export default class Player {
 
   /** @param {number} time Phaser time in ms. @param {import('./Bullets.js').default} bullets */
   update(time, bullets) {
+    if (!this.keys) return; // attract-mode ship is autopilot-driven only
     const goingLeft = this.keys.left.isDown || this.keys.a.isDown;
     const goingRight = this.keys.right.isDown || this.keys.d.isDown;
     this.sprite.setVelocityX((goingRight ? this.speed : 0) - (goingLeft ? this.speed : 0));
