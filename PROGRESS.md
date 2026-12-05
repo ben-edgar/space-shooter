@@ -39,3 +39,21 @@ Log of the overnight build. Most recent at the bottom (summary goes on top when 
   on this.
 - Known issues: no bullet pooling (destroy per shot); keyboard input is wired in the
   Player constructor — M6 must avoid swallowing Space on the Title screen.
+
+### M3 — Diving ✅ (commits ea2bc80, d38ebdb)
+- What: enemies break off and dive along cubic-bezier paths (`logic/dive.js`: control
+  points swing outward, clamped to screen edges via `chooseDiveSide`; sampled with
+  ease-in, ~2 s), fire aimed white bullets on a deterministic schedule; divers rejoin
+  the formation after diving (`beginReturn`). Lives in `logic/lives.js` (3 lives,
+  immutable updates); player hit → particle pop, 1.2 s respawn, 2 s alpha-blink
+  invulnerability; LIVES HUD top-right; 0 lives → 1 s freeze (physics paused) →
+  GameOver with score + SPACE retry; demo mode restarts silently. Autopilot gained
+  `dodgeDirection` (bounds-clamped) — demo survives well past 15 s in shots.
+- Checked: 49/49 tests (deterministic LCG injection, no flake); demo shots at 8 s/15 s
+  show divers below the formation, enemy bullets, LIVES HUD; reviewer verified the
+  Phaser overlap arg-order handling against vendored source; review fixes applied
+  (freeze score guard, dive edge clamps, dodge wall clamp, tween cleanup).
+- Deviation from DESIGN.md (deliberate): on hit the player respawns at the start
+  position rather than being "knocked back" — simpler and reads clearly; noted here.
+- Known issues: dive jitter still uses Math.random inside Enemies.beginDive (visual
+  only; all *rules* randomness is injected/tested).
