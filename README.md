@@ -1,0 +1,51 @@
+# HUEBREAKER
+
+A small original arcade space shooter that runs in the browser. Your ship rides
+the bottom edge while waves of hue-locked drones sweep in, settle into a
+swaying formation and dive at you. Everything is drawn in code — neon shapes on
+a parallax starfield, no image or audio files — and sound effects are generated
+at runtime with jsfxr.
+
+## How to play
+
+Your cannon fires one of two polarities — **magenta** or **cyan** — and only a
+bullet whose hue **matches** the drone damages it. Wrong-hue shots pass
+straight through with a flicker, so you can't just hold Space: move, aim and
+flip your hue at the same time. Enemy bullets are white and hurt either way.
+You have 3 lives; clearing a formation starts the next (bigger, faster, more
+mixed-hue) wave. The score is 10 points per kill; the high score is kept
+locally.
+
+| Key | Action |
+| --- | --- |
+| `←` `→` or `A` `D` | Move |
+| `Space` | Fire (hold for auto-fire) |
+| `X` or `Shift` | Flip hue (magenta ⇄ cyan) |
+| `P` | Pause |
+| `M` | Mute |
+
+## Run it
+
+No build step, no dependencies — it's plain ES modules. From the repo root:
+
+```sh
+python3 -m http.server 8080
+```
+
+Then open <http://localhost:8080>.
+
+### URL options
+
+- `?demo=1` — attract mode: the game plays itself (used for screenshots and
+  as the title-screen backdrop).
+- `?scene=<Key>` — start directly in a scene: `Title`, `Game` or `GameOver`
+  (case-insensitive).
+- `?pauseat=<ms>` — debug seam: auto-pause the Game once at that scene time.
+  Options combine, e.g. `?demo=1&scene=Title`.
+
+## Development
+
+- Tests (Node's built-in runner, no packages): `node --test tests/`
+- Headless screenshots: `scripts/shot.sh "?demo=1" shots/demo.png 9000`
+  (prints `OK <path>`; exit code 2 means the page threw JavaScript errors).
+- When unsure of a Phaser 3 API, `docs/phaser-3.90.0.d.ts` has it all.

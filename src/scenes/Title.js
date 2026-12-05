@@ -7,6 +7,7 @@
 /* global Phaser */
 import { initSfx } from '../audio/Sfx.js';
 import { wireMuteToggle } from '../audio/muteKey.js';
+import { neonText } from '../ui/neonText.js';
 
 // Space-hold arming: a SPACE held into the Title (e.g. right after a retry)
 // must not skip the screen instantly.
@@ -42,23 +43,18 @@ export default class Title extends Phaser.Scene {
     this.add.rectangle(width / 2, height / 2, width, height, 0x05010f, 0.45)
       .setDepth(25);
 
-    // Neon logo: a wide magenta glow layer under a bright core with a cyan
-    // halo. Text shadow blur — works in both renderers, no postFX needed.
+    // Neon logo: layered-stroke magenta halo under a bright core with a
+    // thin cyan edge (M7: replaces shadow-blur layers, which Chromium's
+    // software rasterizer boxed — see src/ui/neonText.js).
     const titleY = 150;
-    this.add.text(width / 2, titleY, 'HUEBREAKER', {
-      fontFamily: 'monospace',
+    neonText(this, width / 2, titleY, 'HUEBREAKER', {
       fontSize: '50px',
-      fontStyle: 'bold',
-      color: '#ff2bd6',
-      shadow: { offset: 0, blur: 30, color: '#ff2bd6', fill: true },
-    }).setOrigin(0.5).setAlpha(0.85).setDepth(26);
-    this.add.text(width / 2, titleY, 'HUEBREAKER', {
-      fontFamily: 'monospace',
-      fontSize: '50px',
-      fontStyle: 'bold',
       color: '#eafeff',
-      shadow: { offset: 0, blur: 12, color: '#22e6ff', fill: true },
-    }).setOrigin(0.5).setDepth(26);
+      glow: '#ff2bd6',
+      edge: '#22e6ff',
+      outer: 10,
+      depth: 26,
+    });
 
     this.add.text(width / 2, titleY + 54, 'HUE-MATCHING ARCADE SHOOTER', {
       fontFamily: 'monospace',

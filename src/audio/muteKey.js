@@ -20,7 +20,9 @@ export function wireMuteToggle(scene, opts = {}) {
   const { showTag = true } = opts;
   let tag = null;
   if (showTag) {
-    tag = scene.add.text(scene.scale.width - 8, scene.scale.height - 8, 'MUTED', {
+    // 16px margins: keeps the tag clear of the edge in scripts/shot.sh
+    // captures, where the centred canvas lands 10px right (see Game.js HUD).
+    tag = scene.add.text(scene.scale.width - 16, scene.scale.height - 16, 'MUTED', {
       fontFamily: 'monospace',
       fontSize: '12px',
       color: '#8a8fa3',

@@ -7,6 +7,7 @@ import Starfield from '../entities/Starfield.js';
 import { initSfx } from '../audio/Sfx.js';
 import { wireMuteToggle } from '../audio/muteKey.js';
 import { commitRun } from '../logic/highscore.js';
+import { neonText } from '../ui/neonText.js';
 
 // Space-hold arming: a SPACE held during the final explosion must not skip
 // straight past this screen.
@@ -37,12 +38,13 @@ export default class GameOver extends Phaser.Scene {
     // Persist (and maybe beat) the high score before rendering anything.
     const result = commitRun(score, persistentStorage());
 
-    this.add.text(width / 2, 200, 'GAME OVER', {
-      fontFamily: 'monospace',
+    // M7: layered-stroke glow instead of a shadow blur (no box artifact).
+    neonText(this, width / 2, 200, 'GAME OVER', {
       fontSize: '38px',
-      color: '#ff2bd6',
-      shadow: { offset: 0, blur: 18, color: '#ff2bd6', fill: true },
-    }).setOrigin(0.5);
+      color: '#ffd9f4',
+      glow: '#ff2bd6',
+      outer: 8,
+    });
 
     this.add.text(width / 2, 290, `FINAL SCORE ${result.score}`, {
       fontFamily: 'monospace',
@@ -58,12 +60,15 @@ export default class GameOver extends Phaser.Scene {
 
     if (result.isNewHighScore && result.score > 0) {
       // New record: a gold pulse flourish.
+      // Same-hue stroke glow on a single object: the pulse tween scales
+      // this text, so it can't use the multi-layer helper.
       const flourish = this.add.text(width / 2, 376, 'NEW HIGH SCORE!', {
         fontFamily: 'monospace',
         fontSize: '18px',
         fontStyle: 'bold',
         color: '#ffd23f',
-        shadow: { offset: 0, blur: 14, color: '#ffd23f', fill: true },
+        stroke: '#ffd23f',
+        strokeThickness: 3,
       }).setOrigin(0.5);
       this.tweens.add({
         targets: flourish,

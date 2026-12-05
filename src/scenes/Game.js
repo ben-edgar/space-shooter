@@ -21,6 +21,7 @@ import {
   SCORE_PER_KILL, shouldRespawn, waveConfig, cardPhase, WAVE_CARD_MS,
 } from '../logic/waves.js';
 import { canDamage, hueHex } from '../logic/hues.js';
+import { neonText } from '../ui/neonText.js';
 import { createLivesState, loseLife, isGameOver } from '../logic/lives.js';
 import { pickDiveCandidates } from '../logic/dive.js';
 import { shiftTimestamps } from '../logic/pause.js';
@@ -72,7 +73,11 @@ export default class Game extends Phaser.Scene {
     }).setOrigin(0, 0).setDepth(10);
 
     this.lives = createLivesState();
-    this.livesText = this.add.text(this.scale.width - 8, 8, `LIVES ${this.lives.lives}`, {
+    // 16px right margin (not 8): scripts/shot.sh captures a 480px window of
+    // a 500px layout viewport, so the flex-centred canvas lands 10px right
+    // and the outer 10px of the canvas is clipped in shots. This keeps the
+    // LIVES readout whole there (and just looks airier in real browsers).
+    this.livesText = this.add.text(this.scale.width - 16, 8, `LIVES ${this.lives.lives}`, {
       fontFamily: 'monospace',
       fontSize: '16px',
       color: '#ffffff',
@@ -231,18 +236,21 @@ export default class Game extends Phaser.Scene {
     const { width, height } = this.scale;
     const dim = this.add.rectangle(
       width / 2, height / 2, width, height, 0x05010f, 0.6).setDepth(30);
-    const label = this.add.text(width / 2, height / 2 - 16, 'PAUSED', {
-      fontFamily: 'monospace',
+    // M7: layered-stroke glow instead of a shadow blur (no box artifact).
+    // All three layers are destroyed together on resume.
+    const label = neonText(this, width / 2, height / 2 - 16, 'PAUSED', {
       fontSize: '40px',
-      color: '#22e6ff',
-      shadow: { offset: 0, blur: 18, color: '#22e6ff', fill: true },
-    }).setOrigin(0.5).setDepth(31);
+      color: '#d9fbff',
+      glow: '#22e6ff',
+      outer: 8,
+      depth: 31,
+    });
     const hint = this.add.text(width / 2, height / 2 + 32, 'PRESS P TO RESUME', {
       fontFamily: 'monospace',
       fontSize: '14px',
       color: '#9aa0b4',
     }).setOrigin(0.5).setDepth(31);
-    this.pauseOverlay = [dim, label, hint];
+    this.pauseOverlay = [dim, ...label, hint];
   }
 
   /**
