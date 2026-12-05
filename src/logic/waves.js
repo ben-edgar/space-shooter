@@ -5,19 +5,19 @@
 /** Points awarded per enemy destroyed. */
 export const SCORE_PER_KILL = 10;
 
-/** How long after a formation is cleared before the next one flies in (ms). */
-export const RESPAWN_DELAY_MS = 800;
-
 /**
  * Respawn gate for the endless-formation loop: true once the delay has
  * elapsed since the formation was cleared. `respawnSince` is null while a
- * formation is still alive (nothing to wait for).
+ * formation is still alive (nothing to wait for). `delayMs` is the gap the
+ * scene wants before the next wave's card (Game.js passes its own
+ * PRE_CARD_DELAY_MS; there is deliberately no default here so the scene's
+ * timing constant is the single source of truth).
  * @param {number} now scene time in ms (same clock as `respawnSince`)
  * @param {number|null} respawnSince scene time the formation was cleared, or null
- * @param {number} [delayMs] respawn delay; defaults to RESPAWN_DELAY_MS
+ * @param {number} delayMs gap to wait before the next wave's card
  * @returns {boolean}
  */
-export function shouldRespawn(now, respawnSince, delayMs = RESPAWN_DELAY_MS) {
+export function shouldRespawn(now, respawnSince, delayMs) {
   if (respawnSince === null) return false;
   return now - respawnSince >= delayMs;
 }

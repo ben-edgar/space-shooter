@@ -85,7 +85,8 @@ test('autopilotDecide combines target, movement and firing', () => {
 
   const empty = autopilotDecide(240, []);
   assert.deepEqual(empty, {
-    targetX: null, targetHue: null, moveDir: 0, fire: false, dodge: 0, flip: false,
+    targetX: null, targetHue: null, moveDir: 0, fire: false, dodge: 0,
+    flip: false, commitHue: null,
   });
 });
 
@@ -198,4 +199,66 @@ test('autopilotDecide stays hue-blind without currentHue', () => {
   const d = autopilotDecide(200, [{ x: 210, hue: CYAN }], { now: 1000 });
   assert.equal(d.flip, false);
   assert.equal(d.fire, true); // hue-blind: old behaviour
+});
+
+test('autopilotDecide commits to one hue when opposite hues flank the ship', () => {
+  // Two opposite-hue targets flank the ship. Picking purely by nearest would
+  // strobe: every cooldown expiry re-flips toward whichever side is nearer.
+  const targets = [{ x: 160, hue: CYAN }, { x: 320, hue: MAGENTA }];
+  // Frame 1: nearest is cyan, nothing matching is shootable → flip and
+  // commit to cyan.
+  const a = autopilotDecide(240, targets, {
+    currentHue: MAGENTA, now: 1000, committedHue: null,
+  });
+  assert.equal(a.flip, true);
+  assert.equal(a.commitHue, CYAN);
+  // Frame 2 (ship drifts right, nearer the magenta one): the commitment
+  // holds — still engaging cyan, no flip strobe.
+  const b = autopilotDecide(260, targets, {
+    currentHue: CYAN, now: 1200, lastFlipAt: 1000, committedHue: CYAN,
+  });
+  assert.equal(b.flip, false);
+  assert.equal(b.targetHue, CYAN); // committed target, not the nearer one
+  assert.equal(b.commitHue, CYAN);
+  // Even well past the cooldown, with both targets alive the commitment
+  // persists (this is exactly where nearest-only logic strobed).
+  const c = autopilotDecide(280, targets, {
+    currentHue: CYAN, now: 5000, lastFlipAt: 1000, committedHue: CYAN,
+  });
+  assert.equal(c.flip, false);
+  // Once every committed-hue target is gone, the commitment releases and
+  // the autopilot flips onto the remaining hue.
+  const d = autopilotDecide(300, [{ x: 320, hue: MAGENTA }], {
+    currentHue: CYAN, now: 6000, lastFlipAt: 1000, committedHue: CYAN,
+  });
+  assert.equal(d.targetHue, MAGENTA);
+  assert.equal(d.flip, true);
+  assert.equal(d.commitHue, MAGENTA);
+});
+
+test('autopilotDecide fires at a matching target even when a nearer opposite-hue one exists', () => {
+  // Ship magenta. The nearest target is cyan (mismatch) but the flip is on
+  // cooldown, and a magenta target sits in the firing window: the ship must
+  // shoot the matching one, not sit in a dead zone.
+  const targets = [{ x: 250, hue: CYAN }, { x: 255, hue: MAGENTA }];
+  const d = autopilotDecide(240, targets, {
+    currentHue: MAGENTA,
+    now: 1000,
+    lastFlipAt: 800, // flip cooldown active
+    flipCooldownMs: 600,
+  });
+  assert.equal(d.targetHue, CYAN); // nearest is still the engagement target
+  assert.equal(d.flip, false); // ...but no strobe-flip: a match is shootable
+  assert.equal(d.fire, true); // and it fires at the matching target
+  // Commitment points at the hue it will keep shooting (magenta here).
+  assert.equal(d.commitHue, MAGENTA);
+});
+
+test('autopilotDecide honours the commitment over a nearer opposite-hue target', () => {
+  // Committed to cyan; the cyan target is far and a magenta one is near.
+  const d = autopilotDecide(240, [{ x: 340, hue: CYAN }, { x: 200, hue: MAGENTA }], {
+    currentHue: MAGENTA, now: 2000, committedHue: CYAN,
+  });
+  assert.equal(d.targetHue, CYAN); // commitment wins over proximity
+  assert.equal(d.moveDir, 1); // ...and the ship heads for it
 });

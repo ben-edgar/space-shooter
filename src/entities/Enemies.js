@@ -129,10 +129,14 @@ export default class Enemies {
    * Spawn a fresh formation for a wave: flies in and settles into a swaying
    * grid whose size and hue mix come from the wave config.
    * @param {object} [cfg] waveConfig result; defaults to wave 1
+   * @param {() => number} [rng=Math.random] randomness for hue assignment
+   *        (injected seam for deterministic tests; no behavior change)
+   * @returns {boolean} whether the formation spawned (false when a formation
+   *          is already alive and the request was refused)
    */
-  spawnFormation(cfg = waveConfig(1)) {
-    // Guard against stacking: ignore requests while a formation is alive.
-    if (this.group.countActive(true) > 0) return;
+  spawnFormation(cfg = waveConfig(1), rng = Math.random) {
+    // Guard against stacking: refuse requests while a formation is alive.
+    if (this.group.countActive(true) > 0) return false;
     this.waveCfg = cfg;
     const { width } = this.scene.scale;
     const centerX = width / 2;
@@ -143,7 +147,7 @@ export default class Enemies {
       ? Math.min(MAX_SPACING_X, (width - 64) / (cols - 1))
       : MAX_SPACING_X;
     const slots = formationSlots(rows, cols, spacingX, SPACING_Y);
-    const hues = assignWaveHues(rows * cols, cfg.cyanRatio);
+    const hues = assignWaveHues(rows * cols, cfg.cyanRatio, rng);
     this.flying = true;
 
     slots.forEach((slot, i) => {
@@ -185,6 +189,7 @@ export default class Enemies {
         },
       });
     });
+    return true;
   }
 
   /**

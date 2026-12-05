@@ -86,11 +86,12 @@ export function shouldFire(targetX, shipX, fireTolerance = 16,
 }
 
 /**
- * Hue-flip decision: flip when the highest-priority (nearest) target's hue
- * differs from the ship's current hue and the flip cooldown has elapsed (so
- * the demo cannot flicker between hues frame to frame).
+ * Hue-flip decision: flip when the engagement target's hue differs from the
+ * ship's current hue and the flip cooldown has elapsed (so the demo cannot
+ * flicker between hues frame to frame). Callers must add their own "nothing
+ * matching to fire at" gate (see autopilotDecide) before acting on this.
  * @param {number|null} currentHue ship's hue, or null when hue-blind
- * @param {number|null} targetHue nearest target's hue, or null
+ * @param {number|null} targetHue engagement target's hue, or null
  * @param {number} now scene time in ms
  * @param {number|null} lastFlipAt scene time of the last flip, or null
  * @param {number} [cooldownMs=600] minimum gap between flips
@@ -151,10 +152,71 @@ export function dodgeDirection(shipX, shipY, threats, opts = {}) {
 }
 
 /**
+ * Pick the engagement target by a small priority rule:
+ * - When the caller has committed to a hue (`committedHue`), engage the
+ *   nearest target of that hue and stay committed until none are left.
+ *   This is what stops the flip strobe when opposite-hue targets flank the
+ *   ship: pick one hue and see it through.
+ * - Otherwise engage the nearest target (hue-blind fallback).
+ * @param {Array<{x: number, hue: number|null}>} normalized targets
+ * @param {number} fromX ship x
+ * @param {number|null} committedHue hue the autopilot is committed to, or null
+ * @returns {{x: number, hue: number|null}|null}
+ */
+function chooseEngagement(targets, fromX, committedHue) {
+  if (committedHue != null) {
+    let best = null;
+    let bestDist = Infinity;
+    for (const t of targets) {
+      if (t.hue !== committedHue) continue;
+      const d = Math.abs(t.x - fromX);
+      if (d < bestDist) {
+        bestDist = d;
+        best = t;
+      }
+    }
+    if (best) return best;
+  }
+  return chooseTarget(targets, fromX);
+}
+
+/**
+ * Should the ship fire right now? True when ANY alive target is within the
+ * firing tolerance and can be damaged by the effective hue (targets without
+ * hue information are always fair game). Judging the whole target list —
+ * not just the engagement target — means the ship never refuses to fire at a
+ * matching-hue target just because a nearer opposite-hue one exists.
+ * @param {Array<{x: number, hue: number|null}>} normalized targets
+ * @param {number} shipX
+ * @param {number} fireTolerance
+ * @param {number|null} effectiveHue hue the ship will have this frame
+ *        (null = hue-blind: any aligned target may be fired at)
+ * @returns {boolean}
+ */
+function shouldFireAtAny(targets, shipX, fireTolerance, effectiveHue) {
+  for (const t of targets) {
+    if (Math.abs(t.x - shipX) > fireTolerance) continue;
+    if (effectiveHue == null || t.hue == null) return true;
+    if (canDamage(effectiveHue, t.hue)) return true;
+  }
+  return false;
+}
+
+/**
  * Full autopilot decision for one frame. Dodging wins over target tracking:
  * when a threat is close, the ship moves out of the way instead of chasing
- * its target. When targets carry hues, the ship flips to the target's hue
- * (subject to the cooldown) and only fires once its hue matches.
+ * its target.
+ *
+ * Hue policy (targets carrying hues): the engagement target is the nearest
+ * committed-hue target when a commitment exists, else the nearest target.
+ * The ship flips only when that target's hue differs, the flip cooldown has
+ * elapsed, AND no target matching the current hue is in the firing window
+ * ("nothing else matching to fire at"). Firing is judged against every alive
+ * target, so a matching target in the window is always shot even when a
+ * nearer opposite-hue target is the engagement target. `commitHue` in the
+ * result is the hue the caller should commit to and pass back as
+ * `committedHue` next frame (null when there is nothing to commit to); the
+ * commitment holds until all targets of that hue are gone.
  * @param {number} shipX
  * @param {Array<number|{x: number, hue?: number|null}>} targetXs targets
  *        (plain x numbers, or {x, hue} entries)
@@ -171,23 +233,31 @@ export function dodgeDirection(shipX, shipY, threats, opts = {}) {
  * @param {number} [opts.now=0] scene time in ms (flip cooldown)
  * @param {number|null} [opts.lastFlipAt=null] last flip time (flip cooldown)
  * @param {number} [opts.flipCooldownMs=600] min gap between flips
+ * @param {number|null} [opts.committedHue=null] hue committed to on an
+ *        earlier frame (engagement + anti-strobe), or null
  * @returns {{targetX: number|null, targetHue: number|null, moveDir: number,
- *            fire: boolean, dodge: number, flip: boolean}}
+ *            fire: boolean, dodge: number, flip: boolean,
+ *            commitHue: number|null}}
  */
 export function autopilotDecide(shipX, targetXs, opts = {}) {
   const { deadzone = 4, fireTolerance = 16, threats = [], shipY = 0,
     worldWidth = null, edgeMargin = 12, bandHalfWidth = 44,
     dangerHeight = 260, currentHue = null, now = 0, lastFlipAt = null,
-    flipCooldownMs = 600 } = opts;
-  const target = chooseTarget(targetXs, shipX);
+    flipCooldownMs = 600, committedHue = null } = opts;
+  const targets = normalizeTargets(targetXs);
+  const target = chooseEngagement(targets, shipX, committedHue);
   const targetX = target ? target.x : null;
   const targetHue = target ? target.hue : null;
   const dodge = dodgeDirection(shipX, shipY, threats, {
     worldWidth, edgeMargin, bandHalfWidth, dangerHeight,
   });
   const moveDir = dodge !== 0 ? dodge : moveDirection(shipX, targetX, deadzone);
+  // "Nothing else matching to fire at": hold off the flip while a target of
+  // the current hue is in the firing window — shoot what matches first.
+  const canShootMatchingNow = currentHue != null && targets.some((t) =>
+    t.hue === currentHue && Math.abs(t.x - shipX) <= fireTolerance);
   const flip = flipDecision(currentHue, targetHue, now, lastFlipAt,
-    flipCooldownMs);
+    flipCooldownMs) && !canShootMatchingNow;
   // The hue the ship will have once this frame's (optional) flip is applied.
   const effectiveHue = currentHue == null ? null
     : (flip ? flipHue(currentHue) : currentHue);
@@ -195,8 +265,12 @@ export function autopilotDecide(shipX, targetXs, opts = {}) {
     targetX,
     targetHue,
     moveDir,
-    fire: shouldFire(targetX, shipX, fireTolerance, targetHue, effectiveHue),
+    fire: shouldFireAtAny(targets, shipX, fireTolerance, effectiveHue),
     dodge,
     flip,
+    // Commit to the hue we'll engage with (only when there is a real target
+    // of some known hue and the ship itself is playing hues).
+    commitHue: target && target.hue != null && currentHue != null
+      ? effectiveHue : null,
   };
 }

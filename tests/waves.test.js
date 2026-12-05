@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 
 import {
   SCORE_PER_KILL,
-  RESPAWN_DELAY_MS,
   WAVE_CARD_MS,
   shouldRespawn,
   waveConfig,
@@ -11,20 +10,19 @@ import {
   cardPhase,
 } from '../src/logic/waves.js';
 
-test('score and respawn constants have expected values', () => {
+test('score constant has the expected value', () => {
   assert.equal(SCORE_PER_KILL, 10);
-  assert.equal(RESPAWN_DELAY_MS, 800);
 });
 
 test('shouldRespawn is false while nothing has been cleared (null)', () => {
-  assert.equal(shouldRespawn(5000, null), false);
+  assert.equal(shouldRespawn(5000, null, 800), false);
 });
 
 test('shouldRespawn waits out the delay', () => {
-  assert.equal(shouldRespawn(1000, 600), false); // only 400ms elapsed
-  assert.equal(shouldRespawn(1399, 600), false); // just shy of 800ms
-  assert.equal(shouldRespawn(1400, 600), true); // exactly 800ms elapsed
-  assert.equal(shouldRespawn(9000, 600), true); // long past
+  assert.equal(shouldRespawn(1000, 600, 800), false); // only 400ms elapsed
+  assert.equal(shouldRespawn(1399, 600, 800), false); // just shy of 800ms
+  assert.equal(shouldRespawn(1400, 600, 800), true); // exactly 800ms elapsed
+  assert.equal(shouldRespawn(9000, 600, 800), true); // long past
 });
 
 test('shouldRespawn honours a custom delay', () => {
@@ -36,7 +34,7 @@ test('shouldRespawn is monotonic: once true, stays true', () => {
   const since = 1234;
   let seenTrue = false;
   for (let now = since; now < since + 2000; now += 50) {
-    const result = shouldRespawn(now, since);
+    const result = shouldRespawn(now, since, 800);
     if (seenTrue) assert.equal(result, true, `went false at now=${now}`);
     seenTrue = seenTrue || result;
   }

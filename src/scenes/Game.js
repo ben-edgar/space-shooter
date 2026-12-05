@@ -17,7 +17,7 @@ import { createLivesState, loseLife, isGameOver } from '../logic/lives.js';
 import { pickDiveCandidates } from '../logic/dive.js';
 
 // Hit/respawn tuning (ms).
-const RESPAWN_DELAY_MS = 1200; // wreck pause before the ship is back
+const SHIP_RESPAWN_DELAY_MS = 1200; // wreck pause before the ship is back
 const INVULN_MS = 2000; // blinking invulnerability after respawn
 const GAME_OVER_DELAY_MS = 1000; // freeze before the GameOver screen
 // Wrong-hue spark retrigger gate: one flicker per this many ms per bullet,
@@ -25,6 +25,10 @@ const GAME_OVER_DELAY_MS = 1000; // freeze before the GameOver screen
 const SPARK_COOLDOWN_MS = 200;
 // Beat between a cleared formation and the next wave's card (ms).
 const PRE_CARD_DELAY_MS = 300;
+// Retry delay when a formation spawn is refused because one is still alive
+// (ms). Should never happen in normal play; better loud-and-safe than a
+// silently skipped wave.
+const SPAWN_RETRY_MS = 250;
 
 export default class Game extends Phaser.Scene {
   constructor() { super('Game'); }
@@ -148,7 +152,11 @@ export default class Game extends Phaser.Scene {
       alpha: 1,
       duration: 250,
       yoyo: true,
-      hold: WAVE_CARD_MS - 600,
+      // Fade in 250 + hold + fade out 250 must total exactly WAVE_CARD_MS,
+      // the duration cardPhase uses to unfreeze the world — deriving the
+      // hold from it keeps the two from drifting apart (no frozen blank
+      // window, no early unfreeze under a still-visible card).
+      hold: WAVE_CARD_MS - 500,
       onComplete: () => {
         if (this.waveCardText) {
           this.waveCardText.destroy();
@@ -167,7 +175,14 @@ export default class Game extends Phaser.Scene {
 
   /** Spawn a formation and (re)arm the dive scheduler for it. */
   spawnFormation(time, cfg = this.waveCfg) {
-    this.enemies.spawnFormation(cfg);
+    // Enemies.spawnFormation refuses (returns false) while a formation is
+    // still alive. Rather than dropping the wave silently, retry shortly.
+    if (!this.enemies.spawnFormation(cfg)) {
+      this.time.delayedCall(SPAWN_RETRY_MS, () => {
+        this.spawnFormation(this.time.now, cfg);
+      });
+      return;
+    }
     this.diveLastAt = time;
     this.diveFirst = true;
   }
@@ -234,7 +249,7 @@ export default class Game extends Phaser.Scene {
       this.physics.pause();
       this.stoppingAt = this.time.now + GAME_OVER_DELAY_MS;
     } else {
-      this.respawnAt = this.time.now + RESPAWN_DELAY_MS;
+      this.respawnAt = this.time.now + SHIP_RESPAWN_DELAY_MS;
     }
   }
 

@@ -81,6 +81,8 @@ export default class Player {
     this.sprite.setTint(this.hue);
     /** Scene time of the autopilot's last hue flip (cooldown gate). */
     this.lastFlipAt = null;
+    /** Hue the autopilot is committed to (anti-strobe), or null. */
+    this.commitHue = null;
 
     this.keys = scene.input.keyboard.addKeys({
       left: 'LEFT',
@@ -160,7 +162,9 @@ export default class Player {
       now: time,
       lastFlipAt: this.lastFlipAt,
       flipCooldownMs: AUTO_FLIP_COOLDOWN_MS,
+      committedHue: this.commitHue,
     });
+    this.commitHue = decision.commitHue;
     this.sprite.setVelocityX(decision.moveDir * this.speed * AUTO_SPEED_MULT);
 
     if (decision.flip) {

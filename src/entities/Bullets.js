@@ -4,7 +4,6 @@
 // were fired with), so in-flight bullets keep their hue after a flip.
 // Kept in a physics group so scenes can run overlap checks against other
 // bodies.
-import { HUE_MAGENTA } from '../logic/hues.js';
 
 const BULLET_W = 4;
 const BULLET_H = 12;
@@ -35,9 +34,13 @@ export default class Bullets {
 
   /**
    * Fire one bullet upward from (x, y), tinted with `hue` (the player's
-   * current hue). The bullet remembers its hue for overlap damage checks.
+   * current hue — required, so no caller can silently fall back to a default
+   * hue). The bullet remembers its hue for overlap damage checks.
+   * @param {number} x
+   * @param {number} y
+   * @param {number} hue the shooter's current hue (required)
    */
-  fire(x, y, hue = HUE_MAGENTA) {
+  fire(x, y, hue) {
     const bullet = this.group.get(x, y, 'bullet');
     if (!bullet) return null;
     bullet.setActive(true).setVisible(true);
