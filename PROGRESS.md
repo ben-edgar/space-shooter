@@ -53,8 +53,18 @@ Log of the overnight build. Most recent at the bottom (summary goes on top when 
   `upgrades.js` (incl. seeded `draftUpgrades`), `ships.js`, `shop.js`, and
   `save.js` (format + `defaultSave()` only; load/save hardening comes with
   milestone 3). `tests/v2data.test.js` covers them; 125/125 tests pass.
-- Next: milestone 1 (any screen size, Scale.EXPAND 540×960, fullscreen, HUD,
-  `?wave=`/`?seed=`).
+- **M1 (any screen size): DONE.** Scale.EXPAND, base 540×960 centred in the
+  canvas (src/logic/layout.js + src/ui/viewport.js), starfield fills the whole
+  window, HUD in base with margins, fullscreen F key + corner/margin button
+  (src/ui/fullscreen.js, `window.__fullscreen` test seam), `?wave=N` (1..999)
+  and `?seed=N` (mulberry32, src/logic/rng.js with per-domain rng channels so
+  hues/dive-scheduler/dive-visuals streams never interfere — dive determinism
+  is frame-rate invariant and e2e-verified via `Game.diveLog`). Review found
+  per-frame rng draws breaking seed determinism and a fake dive spec; both
+  fixed (34f59d6). 139 unit tests, 25 e2e specs pass; screenshots checked at
+  desktop/phone/landscape/extremes. Note: mid-dive enemies keep their bezier
+  across a mid-wave resize and finish there (accepted, noted in Enemies.js).
+- Next: milestone 2 (touch controls).
 
 ## Decisions
 
