@@ -400,7 +400,14 @@ export default class Hangar extends Phaser.Scene {
   /** Persist a new save from a purchase/equip and rebuild the tab. */
   applySave(next) {
     this.save = next;
-    saveGame(this.storage, next);
+    const ok = saveGame(this.storage, next);
+    if (!ok) {
+      // Storage refused the write (quota, private mode, newer-version save):
+      // the UI would otherwise advertise a purchase that won't survive a
+      // reload — say so loudly.
+      this.flash('WARNING: SAVE FAILED — NOT PERSISTED');
+      playSfx('denied');
+    }
     this.refreshBalance();
     this.buildContent();
   }
@@ -536,10 +543,13 @@ export default class Hangar extends Phaser.Scene {
   /** Repaint statuses/pips/tags and ride the cursor ring onto the entry. */
   refresh() {
     this.refreshBalance();
-    // Tab headers: active one bright cyan.
+    // Tab headers: active one bright cyan, underline follows it.
     this.tabLabels.forEach((label, i) => {
       label.setColor(i === this.tab ? '#22e6ff' : '#9aa0b4');
     });
+    const base = baseOf(this);
+    this.tabUnderline.setPosition(
+      base.x + (base.width / 3) * (this.tab + 0.5), base.y + 152);
     for (const row of this.rows) {
       if (this.tab === 0) {
         const unlocked = this.save.unlockedShips.includes(row.ship.id);

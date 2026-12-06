@@ -186,13 +186,14 @@ export default class Game extends Phaser.Scene {
     // (M8). A fresh pick re-derives through applyRunEffects, which passes
     // both this.ship and this.permStats.
     this.runEffects = deriveEffects(this.runStacks, this.ship, runSave.perm);
-    // Equipped cosmetics (M8): looks only. The attract backdrop keeps the
-    // default look so demos and screenshots stay deterministic.
+    // Equipped cosmetics (M8): looks only. The attract backdrop AND ?demo=1
+    // keep the default look so demos and screenshots stay deterministic.
     const equippedCosmetics = runSave.equippedCosmetics;
-    this.accentHex = this.attract
+    const defaultLook = this.attract || this.demo;
+    this.accentHex = defaultLook
       ? null
       : (cosmeticById(equippedCosmetics.color)?.hex ?? null);
-    this.boomStyle = this.attract ? 'boom.burst' : equippedCosmetics.boom;
+    this.boomStyle = defaultLook ? 'boom.burst' : equippedCosmetics.boom;
     /** Shards collected this run (the HUD counter; handed to GameOver). */
     this.shardsEarned = 0;
     this.shardPickups = new ShardPickups(this, {

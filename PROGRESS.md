@@ -137,7 +137,19 @@ Log of the overnight build. Most recent at the bottom (summary goes on top when 
   counter for non-tintable hulls. Known quirks (accepted): pinned `?ship=`
   overrides retry ship choice (debug seam only); ShipSelect arm gate 300ms vs
   Title's 400ms. 221 unit tests, 61 e2e specs pass.
-- Next: milestone 8 (Hangar).
+- **M8 (Hangar): DONE (reviewer verdict FIX-FIRST → fixed).** Hangar scene with
+  Ships/Upgrades/Cosmetics tabs from Title (H/tap) and Game Over (H/tap);
+  pure transitions in src/logic/hangar.js (new save or null, no mutation, 12
+  tests); purchases deduct via trySpend and persist immediately; hull →
+  startLives, precision → deriveEffects; cosmetics apply (accent stripe that
+  never tints the hue body, BulletTrails renderer, boom style switch — kills
+  untouched). BACK goes to Title (never GameOver — shard double-count hazard).
+  Keyboard 1/2/3+arrows+Space+Enter+H/Esc, full touch. Post-review fixes:
+  tab underline now follows the active tab; applySave surfaces a loud flash +
+  denied sound when saveGame fails; ?demo=1 keeps the default cosmetic look.
+  Known gap: `settings.screenShake` still has no consumer (M10 settings will
+  wire it). 232 unit tests, 69 e2e specs pass.
+- Next: milestone 9 (juice and feel).
 
 ## Decisions
 
