@@ -2,12 +2,21 @@
 // ?scene=<Key> boots that scene first (Phaser boots the first scene in the
 // list); ?demo=1 alone starts the Game scene in attract mode.
 import Title from './scenes/Title.js';
+import ShipSelect from './scenes/ShipSelect.js';
+import Hangar from './scenes/Hangar.js';
 import Game from './scenes/Game.js';
 import GameOver from './scenes/GameOver.js';
+import Settings from './scenes/Settings.js';
+import HowTo from './scenes/HowTo.js';
 import { isDemoMode, requestedScene } from './urlOptions.js';
 
-const allScenes = [Title, Game, GameOver];
-const SCENES_BY_KEY = { Title, Game, GameOver };
+// Settings and HowTo are OVERLAY scenes (M10): they launch above whatever
+// opened them (Title, or a paused Game), so they register LAST — the scene
+// list order is the paint order.
+const allScenes = [Title, ShipSelect, Hangar, Game, GameOver, Settings, HowTo];
+const SCENES_BY_KEY = {
+  Title, ShipSelect, Hangar, Game, GameOver, Settings, HowTo,
+};
 
 let sceneList = allScenes;
 const requested = requestedScene();
@@ -29,8 +38,16 @@ if (requested) {
 // Exposed for debugging from the browser console (window.game.scene, etc.).
 window.game = new Phaser.Game({
   type: Phaser.AUTO,
-  width: 480,
-  height: 640,
+  width: 540,
+  height: 960,
+  scale: {
+    // EXPAND: the canvas fills the whole parent (letterbox-free); the
+    // 540x960 base area is the guaranteed-visible play region, centred in
+    // the canvas. Extra space shows starfield only (src/logic/layout.js).
+    mode: Phaser.Scale.EXPAND,
+    width: 540,
+    height: 960,
+  },
   backgroundColor: '#05010f',
   // Headless Chrome (scripts/shot.sh with --virtual-time-budget) does not
   // pump requestAnimationFrame under virtual time, so screenshots would

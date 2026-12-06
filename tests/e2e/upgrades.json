@@ -1,0 +1,423 @@
+[
+ {
+  "name": "upgrades: card screen after a cleared wave; arrows don't move the frozen ship; key 2 picks card 2; arrows+Space picks too",
+  "viewport": "small",
+  "query": "scene=Game&seed=1&god=1",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "expectScene": "Game"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 8",
+    "timeout": 8000
+   },
+   {
+    "name": "nuke the formation from the debug seam until the card screen appears",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); if (!g) return false; if (!g.upgradeScreen && g.waveCardStart === null) { const ts = [...new Set(g.enemies.group.getChildren().filter((e) => e.active).map((e) => e.type))]; for (const t of ts) g.debugHitType(t, 9); } return !!g.upgradeScreen; })()",
+    "timeout": 30000
+   },
+   {
+    "name": "the world is frozen behind the cards and the draft is seeded (?seed=1 pins it)",
+    "eval": "[window.game.scene.getScene('Game').upgradeScreen.cards.map((c) => c.id).join(','), window.game.scene.getScene('Game').physics.world.isPaused]",
+    "expect": {
+     "equals": [
+      "phaseRounds,thrust,wealth",
+      true
+     ]
+    }
+   },
+   {
+    "name": "highlight starts on card 1",
+    "eval": "window.game.scene.getScene('Game').upgradeScreen.highlight",
+    "expect": {
+     "equals": 0
+    }
+   },
+   {
+    "name": "arrow input during the card screen does NOT move the ship",
+    "eval": "window.__ux = window.game.scene.getScene('Game').player.sprite.x; true",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "hold": "ArrowLeft",
+    "ms": 400
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').player.sprite.x === window.__ux",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "key 2 picks the SECOND card (thrust) and increments its stack",
+    "press": "2"
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.runStacks.thrust, g.upgradeScreen === null, Object.values(g.runStacks).filter((v) => v > 0).length, g.waveNumber]; })()",
+    "expect": {
+     "equals": [
+      1,
+      true,
+      1,
+      2
+     ]
+    }
+   },
+   {
+    "name": "clear wave 2 the same way; the draft continues on the seeded channel",
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 12",
+    "timeout": 8000
+   },
+   {
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); if (!g.upgradeScreen && g.waveCardStart === null) { const ts = [...new Set(g.enemies.group.getChildren().filter((e) => e.active).map((e) => e.type))]; for (const t of ts) g.debugHitType(t, 9); } return !!g.upgradeScreen; })()",
+    "timeout": 30000
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').upgradeScreen.cards.map((c) => c.id).join(',')",
+    "expect": {
+     "equals": "thrust,homing,spread"
+    }
+   },
+   {
+    "name": "arrows move the highlight (down, down wraps-free at end, up back)",
+    "press": "ArrowDown"
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').upgradeScreen.highlight",
+    "expect": {
+     "equals": 1
+    }
+   },
+   {
+    "press": "ArrowDown"
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').upgradeScreen.highlight",
+    "expect": {
+     "equals": 2
+    }
+   },
+   {
+    "press": "ArrowDown"
+   },
+   {
+    "name": "highlight wraps around",
+    "eval": "window.game.scene.getScene('Game').upgradeScreen.highlight",
+    "expect": {
+     "equals": 0
+    }
+   },
+   {
+    "press": "ArrowUp"
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').upgradeScreen.highlight",
+    "expect": {
+     "equals": 2
+    }
+   },
+   {
+    "name": "Space confirms the highlighted card (spread, index 2)",
+    "press": "Space"
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.runStacks.spread, g.runStacks.thrust, g.upgradeScreen === null, g.waveNumber]; })()",
+    "expect": {
+     "equals": [
+      1,
+      1,
+      true,
+      3
+     ]
+    }
+   },
+   {
+    "name": "the WAVE 3 card still runs afterwards (wave flow intact)",
+    "waitFor": "window.game.scene.getScene('Game').waveCardStart !== null",
+    "timeout": 5000
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 15",
+    "timeout": 10000
+   },
+   {
+    "expectScene": "Game"
+   }
+  ]
+ },
+ {
+  "name": "upgrades: ?upgrade= forces the first card \u2014 rapidFire shortens the fire cooldown",
+  "viewport": "small",
+  "query": "scene=Game&seed=1&god=1&upgrade=rapidFire",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').player.fireDelayMs",
+    "expect": {
+     "equals": 200
+    }
+   },
+   {
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); if (!g.upgradeScreen && g.waveCardStart === null) { const ts = [...new Set(g.enemies.group.getChildren().filter((e) => e.active).map((e) => e.type))]; for (const t of ts) g.debugHitType(t, 9); } return !!g.upgradeScreen; })()",
+    "timeout": 30000
+   },
+   {
+    "eval": "[window.game.scene.getScene('Game').upgradeScreen.cards[0].id, new Set(window.game.scene.getScene('Game').upgradeScreen.cards.map((c) => c.id)).size]",
+    "expect": {
+     "equals": [
+      "rapidFire",
+      3
+     ]
+    }
+   },
+   {
+    "press": "1"
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.runStacks.rapidFire, Math.abs(g.player.fireDelayMs - 200 / 1.18) < 0.5, g.player.fireDelayMs < 200]; })()",
+    "expect": {
+     "equals": [
+      1,
+      true,
+      true
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "upgrades: extraLife pick grants +1 life immediately (state and HUD)",
+  "viewport": "small",
+  "query": "scene=Game&seed=1&god=1&upgrade=extraLife",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "eval": "[window.game.scene.getScene('Game').lives.lives, window.game.scene.getScene('Game').livesText.text]",
+    "expect": {
+     "equals": [
+      3,
+      "LIVES 3"
+     ]
+    }
+   },
+   {
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); if (!g.upgradeScreen && g.waveCardStart === null) { const ts = [...new Set(g.enemies.group.getChildren().filter((e) => e.active).map((e) => e.type))]; for (const t of ts) g.debugHitType(t, 9); } return !!g.upgradeScreen; })()",
+    "timeout": 30000
+   },
+   {
+    "press": "1"
+   },
+   {
+    "eval": "[window.game.scene.getScene('Game').lives.lives, window.game.scene.getScene('Game').livesText.text, window.game.scene.getScene('Game').runStacks.extraLife]",
+    "expect": {
+     "equals": [
+      4,
+      "LIVES 4",
+      1
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "upgrades: spread pick fires a 2-bullet fan; wingDrone follows and fires \u2014 desktop card screenshot",
+  "viewport": "desktop",
+  "query": "scene=Game&seed=1&god=1&upgrade=spread",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); if (!g.upgradeScreen && g.waveCardStart === null) { const ts = [...new Set(g.enemies.group.getChildren().filter((e) => e.active).map((e) => e.type))]; for (const t of ts) g.debugHitType(t, 9); } return !!g.upgradeScreen; })()",
+    "timeout": 30000
+   },
+   {
+    "name": "desktop screenshot: 3 cards, rarity labels visible",
+    "shot": "shots/e2e-upgrades-desktop.png"
+   },
+   {
+    "press": "1"
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').runStacks.spread",
+    "expect": {
+     "equals": 1
+    }
+   },
+   {
+    "name": "wave 2 launches after the pick",
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 12",
+    "timeout": 15000
+   },
+   {
+    "name": "one Space volley now puts 2 bullets in flight, fanned",
+    "press": "Space",
+    "ms": 120
+   },
+   {
+    "eval": "(() => { const bs = window.game.scene.getScene('Game').bullets.group.getChildren().filter((b) => b.active); const vx = bs.map((b) => b.body.velocity.x).sort((a, b) => a - b); return [bs.length >= 2, vx.length >= 2 && vx[0] < 0 && vx[vx.length - 1] > 0]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "shot": "shots/e2e-upgrades-spread.png"
+   }
+  ]
+ },
+ {
+  "name": "upgrades: wingDrone follows the ship and fires matching-hue bullets (screenshot)",
+  "viewport": "desktop",
+  "query": "scene=Game&seed=1&god=1&upgrade=wingDrone",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); if (!g.upgradeScreen && g.waveCardStart === null) { const ts = [...new Set(g.enemies.group.getChildren().filter((e) => e.active).map((e) => e.type))]; for (const t of ts) g.debugHitType(t, 9); } return !!g.upgradeScreen; })()",
+    "timeout": 30000
+   },
+   {
+    "press": "1"
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').drone !== null",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "wave 2 launches and the drone settles beside the ship",
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 12",
+    "timeout": 15000
+   },
+   {
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const d = g.drone; const p = g.player.sprite; return d && Math.hypot(d.x - (p.x - 38), d.y - (p.y + 10)) < 30; })()",
+    "timeout": 5000
+   },
+   {
+    "name": "the drone fires on its own clock (a bullet above it, matching the ship hue)",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.bullets.group.getChildren().some((b) => b.active && b.hue === g.player.hue && Math.abs(b.x - g.drone.x) < 14); })()",
+    "timeout": 5000
+   },
+   {
+    "shot": "shots/e2e-upgrades-drone.png"
+   }
+  ]
+ },
+ {
+  "name": "upgrades: on a phone (touch), tapping a card picks it \u2014 phone screenshot of the card screen",
+  "viewport": "phone",
+  "query": "scene=Game&seed=1&god=1&upgrade=extraLife&touch=1",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "expectScene": "Game"
+   },
+   {
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); if (!g.upgradeScreen && g.waveCardStart === null) { const ts = [...new Set(g.enemies.group.getChildren().filter((e) => e.active).map((e) => e.type))]; for (const t of ts) g.debugHitType(t, 9); } return !!g.upgradeScreen; })()",
+    "timeout": 30000
+   },
+   {
+    "name": "phone screenshot: 3 cards inside the base, rarity colors",
+    "shot": "shots/e2e-upgrades-phone.png"
+   },
+   {
+    "name": "tap the first card: it picks Extra Life",
+    "tapObject": "window.game.scene.getScene('Game').upgradeScreen.hitAreas[0]",
+    "ms": 80
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.lives.lives, g.runStacks.extraLife, g.upgradeScreen === null]; })()",
+    "expect": {
+     "equals": [
+      4,
+      1,
+      true
+     ]
+    }
+   },
+   {
+    "name": "and the next wave still comes",
+    "waitFor": "window.game.scene.getScene('Game').waveNumber >= 2",
+    "timeout": 8000
+   }
+  ]
+ },
+ {
+  "name": "upgrades: P is ignored during the card screen; the demo autopilot picks a card itself (no stall)",
+  "viewport": "small",
+  "query": "scene=Game&seed=1&god=1",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); if (!g.upgradeScreen && g.waveCardStart === null) { const ts = [...new Set(g.enemies.group.getChildren().filter((e) => e.active).map((e) => e.type))]; for (const t of ts) g.debugHitType(t, 9); } return !!g.upgradeScreen; })()",
+    "timeout": 30000
+   },
+   {
+    "name": "pressing P during the card screen does not raise PAUSED",
+    "press": "P"
+   },
+   {
+    "eval": "[window.game.scene.getScene('Game').gamePaused, window.game.scene.getScene('Game').upgradeScreen !== null]",
+    "expect": {
+     "equals": [
+      false,
+      true
+     ]
+    }
+   },
+   {
+    "press": "1"
+   }
+  ]
+ },
+ {
+  "name": "upgrades: ?demo=1 attract autopilot survives the card screen and reaches wave 2 by itself",
+  "viewport": "small",
+  "query": "scene=Game&demo=1&seed=1&god=1",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "expectScene": "Game"
+   },
+   {
+    "name": "speed things along: nuke the first formation",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); if (!g.upgradeScreen && g.waveCardStart === null) { const ts = [...new Set(g.enemies.group.getChildren().filter((e) => e.active).map((e) => e.type))]; for (const t of ts) g.debugHitType(t, 9); } return !!g.upgradeScreen || g.waveNumber >= 2; })()",
+    "timeout": 30000
+   },
+   {
+    "name": "the card screen appeared and the autopilot picked by itself",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); if (!g.upgradeScreen && g.waveCardStart === null) { const ts = [...new Set(g.enemies.group.getChildren().filter((e) => e.active).map((e) => e.type))]; for (const t of ts) g.debugHitType(t, 9); } return g.waveNumber >= 2; })()",
+    "timeout": 60000
+   },
+   {
+    "eval": "Object.values(window.game.scene.getScene('Game').runStacks).filter((v) => v > 0).length >= 1",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "expectScene": "Game"
+   }
+  ]
+ }
+]

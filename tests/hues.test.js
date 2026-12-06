@@ -8,6 +8,7 @@ import {
   canDamage,
   flipHue,
   hueHex,
+  altHueForShot,
   assignWaveHues,
 } from '../src/logic/hues.js';
 
@@ -90,4 +91,16 @@ test('assignWaveHues clamps the ratio and handles tiny counts', () => {
   assert.ok(over.every((h) => h === HUE_CYAN));
   const under = assignWaveHues(5, -0.5, rngFrom(3)); // clamped to 0
   assert.ok(under.every((h) => h === HUE_MAGENTA));
+});
+
+test('altHueForShot alternates magenta/cyan by shot index (Prism, M7)', () => {
+  assert.equal(altHueForShot(0), HUE_MAGENTA);
+  assert.equal(altHueForShot(1), HUE_CYAN);
+  assert.equal(altHueForShot(2), HUE_MAGENTA);
+  assert.equal(altHueForShot(3), HUE_CYAN);
+  // Defensive: hostile indices fall back to the first shot's hue.
+  assert.equal(altHueForShot(-1), HUE_MAGENTA);
+  assert.equal(altHueForShot(NaN), HUE_MAGENTA);
+  assert.equal(altHueForShot(1.9), HUE_CYAN); // floor(1.9) = 1 -> cyan
+  assert.equal(altHueForShot(4), altHueForShot(0)); // cycles every 2 shots
 });

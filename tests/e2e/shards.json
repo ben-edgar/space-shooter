@@ -1,0 +1,154 @@
+[
+ {
+  "name": "shards: seeded wave-1 kills drop, the wave-end sweep collects, HUD counts, run persists, GameOver shows earned+total",
+  "viewport": "small",
+  "query": "scene=Game&wave=1&seed=1&god=1",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "expectScene": "Game"
+   },
+   {
+    "name": "wave 1 formation is up",
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 8",
+    "timeout": 8000
+   },
+   {
+    "name": "run starts at zero shards",
+    "eval": "window.game.scene.getScene('Game').shardsEarned === 0 && window.game.scene.getScene('Game').shardText.text === '0'",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "kill all 8 divers (seed=1 drops on kills 6 and 8 \u2014 tests/shards.test.js pins the rollDrop math)",
+    "eval": "window.game.scene.getScene('Game').debugHitType('diver', 9)",
+    "expect": {
+     "equals": 8
+    }
+   },
+   {
+    "name": "the wave-end sweep collects both drops (no flying needed)",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.shardsEarned === 2 && g.shardPickups.count() === 0; })()",
+    "timeout": 10000
+   },
+   {
+    "name": "HUD shows the run counter next to the shard icon",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); window.__earned = g.shardsEarned; return [g.shardText.text, g.shardIcon.visible, g.shardText.visible]; })()",
+    "expect": {
+     "equals": [
+      "2",
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "pick the upgrade card so the run is mid-wave 2",
+    "waitFor": "window.game.scene.getScene('Game').upgradeScreen !== null",
+    "timeout": 5000
+   },
+   {
+    "press": "1"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "name": "debugEndRun ends the run even under ?god=1",
+    "eval": "window.game.scene.getScene('Game').debugEndRun()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "waitForScene": "GameOver",
+    "timeout": 6000
+   },
+   {
+    "name": "the save on disk carries the run's shards",
+    "eval": "JSON.parse(localStorage.getItem('huebreaker.save.v2')).shards === window.__earned",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "GameOver shows earned + total (fresh profile: total equals this run)",
+    "eval": "(() => { const go = window.game.scene.getScene('GameOver'); return [go.shardText.text, go.shardTotalText.text]; })()",
+    "expect": {
+     "equals": [
+      "SHARDS EARNED +2",
+      "TOTAL: 2"
+     ]
+    }
+   },
+   {
+    "shot": "shots/e2e-m6-gameover.png"
+   }
+  ]
+ },
+ {
+  "name": "shards: demo mode never writes the save",
+  "viewport": "small",
+  "query": "scene=Game&demo=1&wave=6&seed=1&god=1",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "expectScene": "Game"
+   },
+   {
+    "name": "the autopilot is playing",
+    "waitFor": "window.game.scene.getScene('Game').score > 0",
+    "timeout": 30000
+   },
+   {
+    "name": "no save key exists \u2014 demo runs never persist",
+    "eval": "localStorage.getItem('huebreaker.save.v2')",
+    "expect": {
+     "equals": null
+    }
+   }
+  ]
+ },
+ {
+  "name": "shards: ?shards=6 debug spawn renders pickups at desktop and phone sizes",
+  "viewport": "phone",
+  "query": "scene=Game&wave=1&seed=1&god=1&shards=6",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "expectScene": "Game"
+   },
+   {
+    "name": "six shard pickups are on the field",
+    "waitFor": "window.game.scene.getScene('Game').shardPickups.count() === 6",
+    "timeout": 5000
+   },
+   {
+    "shot": "shots/e2e-m6-shards-phone.png"
+   },
+   {
+    "resize": "desktop"
+   },
+   {
+    "name": "pickups survive a mid-wave resize (count preserved; positions are NOT relaid out yet)",
+    "eval": "window.game.scene.getScene('Game').shardPickups.count() === 6",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "wait": 1200
+   },
+   {
+    "shot": "shots/e2e-m6-shards-desktop.png"
+   }
+  ]
+ }
+]

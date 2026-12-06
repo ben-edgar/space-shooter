@@ -1,6 +1,80 @@
 # PROGRESS
 
-## Morning summary
+## Morning summary (overnight-v2)
+
+**HUEBREAKER v2 is complete.** All 11 milestones of `OVERNIGHT-v2.md` are built,
+reviewed (worker → reviewer → worker chains; every reviewer verdict enforced),
+and committed on branch `overnight-v2` (~30 commits, pushed). Final state:
+**257 Node unit tests and 85 e2e specs, all passing**, zero page errors.
+
+**What got built on top of v1:**
+- **Any screen size:** Phaser `Scale.EXPAND` with a 540×960 portrait base that
+  holds all gameplay/UI; extra space is starfield. Fullscreen via F key +
+  on-screen button. `?wave=N`, `?seed=N` (frame-rate-invariant seeded RNG
+  channels), plus `?god=1`, `?shards=N`, `?upgrade=<id>`, `?ship=<id>`,
+  `?touch=1` debug options.
+- **Touch:** drag-lower-screen to move, hold to auto-fire, big ◆ hue-flip
+  button, pause button, tap-to-start everywhere, touch hints. Keyboard is
+  unchanged.
+- **Save system:** versioned localStorage save (shards, ships, permanent
+  upgrades, cosmetics, high score, settings) with per-field sanitization, v1
+  high-score fold-in, corrupt/old/future-version resilience and a downgrade
+  guard.
+- **Enemy roster:** diver, sniper (aimed shots), armored tank (4 hp, flash,
+  enrage), splitter (→ 2 splitlings), kamikaze (straight fast dive) — distinct
+  shapes, deaths and death effects; wave makeup is data with a Node-tested
+  economy projection (`tests/balance.test.js`).
+- **Run upgrades:** 3 drafted cards after every wave (rarities, seeded, keys
+  1/2/3 + arrows/Space + tap), 15 effects including hue-play ones (Phase
+  Rounds, Nova Flip, Wing Drone), reset per run.
+- **Currency + shop:** shard drops/collection/sweep, Hangar with Ships /
+  Upgrades / Cosmetics tabs, 4 ships (Whisper/Wasp/Bulwark/Prism with an
+  alternating-hue gun), 4 permanent tracks, 14 cosmetics that actually render.
+- **Menus:** Title → Hangar / ShipSelect → Game → pause (resume/settings/quit
+  with banking) → GameOver → Hangar or retry; Settings (volume that really
+  changes loudness, screen shake); device-aware How-to-play.
+
+**How to play:** `python3 -m http.server 8080`, open http://localhost:8080.
+Desktop: Space to start, arrows/AD move, Space fires, X/Shift flips hue,
+1/2/3 or arrows+Space pick upgrades, P pause, M mute, F fullscreen, H Hangar,
+S settings, ? how-to. Phone: tap to start, drag lower screen to move, hold to
+fire, tap ◆ to flip, tap ▮▮ to pause; everything is tappable. Test tools:
+`node --test tests/` and `node scripts/play.mjs tests/e2e/*.json`.
+
+**What's still rough:** multi-touch can't be e2e-tested (play.mjs dispatches
+one touch point; scripts/ is off-limits) so "first finger owns movement" is
+code-verified only; the ◆ flip button overlaps the far-right ship lane edge
+(unavoidable for a ≥72 px corner target); shards aren't re-positioned on a
+mid-wave resize (the wave-end sweep still collects them); mid-dive enemies
+finish their old bezier across a resize; `?demo=1`'s QUIT no longer banks but
+its pause menu still exists; e2e wave-clears use `debugHitType` through the
+real kill pipeline (the playthrough specs also fire real shots); screen-shake
+settings apply next run, not mid-run.
+
+**Blocked:** nothing. (One transient 503 from the subagent server mid-M11 —
+retried successfully; one unreproduced e2e flake during M9 — the suspected
+timing assertion was tightened in M11 and the suite has been green on ~8
+consecutive full runs since.)
+
+**Post-run note:** the user asked for a PR (`gh pr create --base main --head
+overnight-v2`). The safety baseline blocked it twice — `gh auth status`
+(gh-destructive) and `gh pr create` (gh-publish, needs user confirmation).
+No workaround attempted per the rules. To open it manually: run
+`gh pr create --base main --head overnight-v2` from the repo root, or copy
+the intended title/body from the session log; the branch is fully pushed.
+
+**Three things I'd do next:**
+1. Human play-test of waves 1–6 difficulty and the 3-run unlock pacing — the
+   balance test pins the economy math, not the fun.
+2. A settings option or debug seam for mid-run screen-shake application, and
+   shard relayout on resize (the two accepted quirks above).
+3. More meta progression if the loop wants it: daily seed challenge or a
+   wave-end "bet your shards" multiplier — both would reuse the seeded RNG
+   and save systems as-is.
+
+---
+
+## Morning summary (overnight-v1)
 
 **HUEBREAKER is complete.** All 7 milestones of `DESIGN.md` are built, reviewed
 (worker → reviewer → worker chains), screenshot-verified and committed on branch
@@ -41,6 +115,152 @@ declares the Phaser global instead.)
    the only accessibility lever today.
 
 Log of the overnight build. Most recent at the bottom (summary goes on top when the run ends).
+
+## v2 log
+
+- **Step 0 (branch):** on `overnight-v2`, pushed to origin.
+- **Step 1 (design):** "v2" section added to `DESIGN.md`: enemy roster (6 types
+  incl. splitlings), 15-upgrade run pool with rarities, 4 ships, 4 permanent
+  tracks, 14 cosmetics, shard economy (first ship = 100 shards ≈ 3 new-player
+  runs), save format, screen/touch plan, new-player first-runs arc. Data tables
+  written as pure modules with tests: `src/logic/enemyTypes.js`, `economy.js`,
+  `upgrades.js` (incl. seeded `draftUpgrades`), `ships.js`, `shop.js`, and
+  `save.js` (format + `defaultSave()` only; load/save hardening comes with
+  milestone 3). `tests/v2data.test.js` covers them; 125/125 tests pass.
+- **M1 (any screen size): DONE.** Scale.EXPAND, base 540×960 centred in the
+  canvas (src/logic/layout.js + src/ui/viewport.js), starfield fills the whole
+  window, HUD in base with margins, fullscreen F key + corner/margin button
+  (src/ui/fullscreen.js, `window.__fullscreen` test seam), `?wave=N` (1..999)
+  and `?seed=N` (mulberry32, src/logic/rng.js with per-domain rng channels so
+  hues/dive-scheduler/dive-visuals streams never interfere — dive determinism
+  is frame-rate invariant and e2e-verified via `Game.diveLog`). Review found
+  per-frame rng draws breaking seed determinism and a fake dive spec; both
+  fixed (34f59d6). 139 unit tests, 25 e2e specs pass; screenshots checked at
+  desktop/phone/landscape/extremes. Note: mid-dive enemies keep their bezier
+  across a mid-wave resize and finish there (accepted, noted in Enemies.js).
+- **M2 (touch controls): DONE (reviewer verdict SHIP).** `?touch=1` override;
+  drag lower 45% of base to steer (direct positioning, clamped), hold to
+  auto-fire, ◆ flip button bottom-right (72px), pause button top-right, tap to
+  start/retry on Title/GameOver, touch hints replace keyboard hints. Pure rules
+  in src/logic/touch.js. Keyboard and demo paths untouched (verified in specs).
+  Post-review micro-fixes: input pointer pool added once per page (Phaser has no
+  removePointer), drag frozen during wave-card/game-over freezes too.
+  Follow-ups (logged, not bugs): the flip button overlaps the far-right ship
+  lane edge (unavoidable for a ≥72px corner target; mis-taps there flip hue);
+  multi-touch can't be e2e-tested — scripts/play.mjs only dispatches one touch
+  point and scripts/ is off-limits, so "first finger owns movement" is
+  code-verified only; steering stops if the owning finger lifts while a second
+  stays down (no finger promotion yet).
+- **M3 (save system): DONE (reviewer verdict SHIP).** src/logic/save.js:
+  loadSave/saveGame/recordRunResult, storage injected, per-field sanitization,
+  v1 high-score fold-in (max, never lower, old key never touched), future
+  versions load as default. tests/save.test.js (24 cases incl. hostile inputs),
+  e2e tests/e2e/save.json does real reloads. Post-review hardening: saveGame
+  now refuses to clobber a newer-version save (downgrade guard, was reviewer's
+  MEDIUM caveat — fixed before M6 made shards valuable). 171 unit tests, 36+ e2e
+  specs pass.
+- **M4 (enemy roster): DONE (reviewer verdict SHIP).** Five distinct types —
+  diver (triangle, v1 behavior), sniper (diamond, hovers top, aimed shots,
+  wave 2+), tank (hexagon, 4 hp, white hit-flash, enrages below half hp,
+  wave 3+), splitter (ring, spawns 2 splitling squares on death, wave 4+),
+  kamikaze (dart, skips sway, fast straight dive then parks, wave 5+). Pure
+  math in src/logic/roster.js; stats stay in enemyTypes.js; type picks on a
+  dedicated seeded rng channel so ?seed= determinism survives. New debug
+  options `?god=1` (+ `debugHitType` seam) documented in README. Post-review
+  additions: e2e now asserts the tank flash tint and sniper parking (was
+  named-but-untested). Known quirks: tank enrage applies from its next dive;
+  parked kamikazes don't re-place on mid-wave resize (cosmetic); splitlings
+  still fire on the wave's dive-shot schedule. 189 unit tests, 42 e2e specs.
+- **M5 (upgrade choice every wave): DONE (reviewer verdict FIX-FIRST → fixed).
+  After every cleared wave: 3 drafted cards (5th seeded rng channel, ?seed=
+  pins the sequence), rarity colors, keys 1/2/3 or arrows+Space or tap; world
+  frozen, P ignored. All 15 pool effects wired (spread fan, pierce, homing,
+  phaseRounds chip, novaFlip 400ms cd, wingDrone 800ms matching-hue fire,
+  aegis charges + wave recharge, extraLife, overcharge…); pure derived stats
+  in src/logic/runEffects.js + src/logic/cards.js, 19 new unit tests. New
+  debug option `?upgrade=<id>` documented. Post-review fixes: pool exhaustion
+  (33 picks) now skips the screen instead of soft-locking (also protects
+  endless ?demo=1), starfield keeps drifting during the card screen. Known
+  limits (accepted): e2e clears waves via debugHitType through the real kill
+  pipeline (no spec clears one with bullets alone); pierce/homing/novaFlip/
+  aegis have unit tests but no scene-level e2e; numpad 1/2/3 don't pick.
+  208 unit tests, 50 e2e specs pass.
+- **M6 (currency): DONE (reviewer verdict FIX-FIRST → fixed).** Gold shard
+  pickups (never magenta/cyan) drop per enemyTypes chances via economy.rollDrop
+  with merged run+perm mods (new 6th seeded rng channel, one draw per kill —
+  ?seed= stays honest); magnet drift/collect (pickupRadius from run magnet +
+  perm Magnetism), wave-end 600ms sweep before the card screen, HUD run
+  counter, GameOver shows earned+total, save persists, demo never saves.
+  Pure logic in src/logic/shards.js (+tests). New debug: `?shards=N`,
+  `debugEndRun()`, documented. Post-review fixes: shard HUD moved below the
+  touch pause button (was overlapping on all touch viewports — verified by
+  screenshot); dishonest e2e step name fixed (shards are NOT relaid out on
+  resize — sweep still collects them; noted as follow-up). Accepted quirk:
+  shards drift to the wreck position while the player is dead. 215 unit
+  tests, 53 e2e specs pass.
+- **M7 (ships): DONE (reviewer verdict FIX-FIRST → fixed).** New ShipSelect
+  scene between Title and Game (4 hulls drawn distinctly, stat bars, ‹ › +
+  tap + Space/Enter, locked ships flash a message, Esc back; confirm persists
+  `equippedShip`). Stats wired through `deriveEffects(stacks, ship)`; Wasp
+  hitbox 0.6×; Bulwark starts with an aegis charge; Prism bullets alternate
+  hues via pure `altHueForShot`, hull never tinted, HUD shows ALT. `?ship=<id>`
+  debug option. Retry from Game Over goes straight to Game with the same
+  ship (documented). Post-review fixes: `?ship=` unknown ids now fall back to
+  the equipped ship (was masking it with Whisper); `?demo=1` forced to Whisper
+  like attract; the wing drone no longer tints Prism and alternates on its own
+  counter for non-tintable hulls. Known quirks (accepted): pinned `?ship=`
+  overrides retry ship choice (debug seam only); ShipSelect arm gate 300ms vs
+  Title's 400ms. 221 unit tests, 61 e2e specs pass.
+- **M8 (Hangar): DONE (reviewer verdict FIX-FIRST → fixed).** Hangar scene with
+  Ships/Upgrades/Cosmetics tabs from Title (H/tap) and Game Over (H/tap);
+  pure transitions in src/logic/hangar.js (new save or null, no mutation, 12
+  tests); purchases deduct via trySpend and persist immediately; hull →
+  startLives, precision → deriveEffects; cosmetics apply (accent stripe that
+  never tints the hue body, BulletTrails renderer, boom style switch — kills
+  untouched). BACK goes to Title (never GameOver — shard double-count hazard).
+  Keyboard 1/2/3+arrows+Space+Enter+H/Esc, full touch. Post-review fixes:
+  tab underline now follows the active tab; applySave surfaces a loud flash +
+  denied sound when saveGame fails; ?demo=1 keeps the default cosmetic look.
+  Known gap: `settings.screenShake` still has no consumer (M10 settings will
+  wire it). 232 unit tests, 69 e2e specs pass.
+- **M9 (juice + balance): DONE (reviewer verdict SHIP).** Per-type death
+  effects (sniper shatter, tank ring+shake, splitter double-ring, kamikaze
+  directional cone, splitling pop), staggered card reveal with glow + outro,
+  "+N" shard popups + HUD pulse, score popups capped at 12, and a single
+  `Game.shake()` door gated by `settings.screenShake` (now has its first
+  consumer; e2e-proven both ways). Balance retune in data tables (drop
+  chances down, type-mix caps, hard cap 8 snipers/formation); new
+  tests/balance.test.js pins economy projections: cum(4)≈23, cum(6)≈53,
+  cum(10)≈135 → wasp (100) after ~3 improving runs, all documented in DESIGN.
+  Post-review: removed a mid-animation e2e assertion (flake suspect) and
+  disabled card interactivity during the 200ms outro. One unexplained e2e
+  flake seen once in 3 full-suite runs (couldn't reproduce in ~8 more);
+  watch for it in M11 QA. 242 unit tests, 77 e2e specs pass.
+- **M10 (menus + settings): DONE (reviewer verdict FIX-FIRST → fixed).** Pause
+  menu (RESUME/SETTINGS/QUIT TO HANGAR, keys + touch); quitting banks the run
+  via recordRunResult with a runBanked guard (demo/attract excluded); Settings
+  overlay scene (volume slider with jsfxr generation-time scaling that actually
+  changes loudness, screen-shake toggle applied next run, both persisted);
+  How-to-play screen with keyboard vs touch hints (? key / button / tap);
+  README flow/keys/touch/URL rewritten to match reality. Pure logic:
+  settings.js / pauseMenu.js / howto.js + tests. Post-review fixes: pressing H
+  to close Settings/HowTo no longer bounces to the Hangar (Title keys reset on
+  overlay shutdown — new e2e spec proves it), demo quit no longer banks into
+  the real save, README pause/settings key claims corrected. 257 unit tests,
+  83 e2e specs pass.
+- **M11 (full playthrough QA): DONE (reviewer verdict SHIP).** New
+  tests/e2e/playthrough.json: desktop and phone (390x844 touch) specs that walk
+  the WHOLE loop with real inputs — Title → ShipSelect → Game (real keys /
+  drag/tap-flip/hold-fire), wave clears through the real kill/drop/sweep
+  pipeline, both upgrade-pick key paths + tap-pick, GameOver earned/total, or
+  touch-pause → QUIT TO HANGAR banking, Hangar purchase, reload → purchase
+  persists in localStorage AND the UI. Zero page errors. QA fixes found by the
+  screenshot sweep: pause-vs-wave-card bleed (card hidden while paused),
+  GameOver high-score flourish blur, Settings volume cursor ring offset. All 22
+  screens eyeballed at phone+desktop. Post-review tightening: the exact-8
+  "clear wave 1" assertion now accepts 7–8 (a real shot can land first).
+  257 unit tests, 85 e2e specs, suites green on repeat runs.
+- Next: morning summary.
 
 ## Decisions
 

@@ -1,0 +1,126 @@
+[
+  {
+    "name": "save: GameOver folds the v1 high score into a versioned save that survives reload",
+    "viewport": "small",
+    "query": "scene=GameOver",
+    "storage": { "huebreaker.highscore": "1500" },
+    "steps": [
+      { "wait": 600 },
+      { "expectScene": "GameOver" },
+      { "expectStorage": { "key": "huebreaker.save.v2", "exists": true } },
+      {
+        "eval": "(() => { const s = JSON.parse(localStorage.getItem('huebreaker.save.v2')); return [s.version, s.highScore, s.shards]; })()",
+        "expect": { "equals": [2, 1500, 0] }
+      },
+      {
+        "eval": "window.game.scene.getScene('GameOver').highText.text",
+        "expect": { "contains": "1500" }
+      },
+      {
+        "eval": "localStorage.getItem('huebreaker.highscore')",
+        "expect": { "equals": "1500" }
+      },
+      { "reload": true },
+      { "wait": 600 },
+      { "expectScene": "GameOver" },
+      {
+        "eval": "JSON.parse(localStorage.getItem('huebreaker.save.v2')).highScore",
+        "expect": { "equals": 1500 }
+      },
+      {
+        "eval": "window.game.scene.getScene('GameOver').highText.text",
+        "expect": { "contains": "1500" }
+      },
+      {
+        "eval": "localStorage.getItem('huebreaker.highscore')",
+        "expect": { "equals": "1500" }
+      }
+    ]
+  },
+  {
+    "name": "save: a run's score and shards persist into the save and are readable after reload",
+    "viewport": "small",
+    "query": "scene=Game",
+    "steps": [
+      { "wait": 800 },
+      { "expectScene": "Game" },
+      {
+        "eval": "window.game.scene.getScene('Game').scene.start('GameOver', { score: 777, shards: 5 }); true",
+        "expect": { "equals": true }
+      },
+      { "waitForScene": "GameOver", "timeout": 3000 },
+      {
+        "eval": "(() => { const s = JSON.parse(localStorage.getItem('huebreaker.save.v2')); return [s.version, s.highScore, s.shards]; })()",
+        "expect": { "equals": [2, 777, 5] }
+      },
+      {
+        "eval": "window.game.scene.getScene('GameOver').highText.text",
+        "expect": { "contains": "777" }
+      },
+      { "goto": "scene=GameOver" },
+      { "wait": 600 },
+      { "expectScene": "GameOver" },
+      {
+        "eval": "JSON.parse(localStorage.getItem('huebreaker.save.v2')).highScore",
+        "expect": { "equals": 777 }
+      },
+      {
+        "eval": "window.game.scene.getScene('GameOver').highText.text",
+        "expect": { "contains": "777" }
+      },
+      {
+        "eval": "window.game.scene.getScene('GameOver').saveData.shards",
+        "expect": { "equals": 5 }
+      }
+    ]
+  },
+  {
+    "name": "save: a seeded v2 save is reflected on GameOver (higher save beats stale v1 key)",
+    "viewport": "small",
+    "query": "scene=GameOver",
+    "storage": {
+      "huebreaker.save.v2": "{\"version\":2,\"shards\":300,\"highScore\":4321,\"equippedShip\":\"whisper\",\"unlockedShips\":[\"whisper\"],\"perm\":{\"hull\":0,\"precision\":0,\"magnetism\":0,\"scavenger\":0},\"ownedCosmetics\":[\"color.neon\",\"trail.dot\",\"boom.burst\"],\"equippedCosmetics\":{\"color\":\"color.neon\",\"trail\":\"trail.dot\",\"boom\":\"boom.burst\"},\"settings\":{\"volume\":0.8,\"screenShake\":true}}",
+      "huebreaker.highscore": "1234"
+    },
+    "steps": [
+      { "wait": 600 },
+      { "expectScene": "GameOver" },
+      {
+        "eval": "window.game.scene.getScene('GameOver').highText.text",
+        "expect": { "contains": "4321" }
+      },
+      {
+        "eval": "JSON.parse(localStorage.getItem('huebreaker.save.v2')).shards",
+        "expect": { "equals": 300 }
+      }
+    ]
+  },
+  {
+    "name": "save: corrupt save JSON degrades to fresh, v1 high score still folds in",
+    "viewport": "small",
+    "query": "scene=GameOver",
+    "storage": {
+      "huebreaker.save.v2": "{{{ not json",
+      "huebreaker.highscore": "999"
+    },
+    "steps": [
+      { "wait": 600 },
+      { "expectScene": "GameOver" },
+      {
+        "eval": "window.game.scene.getScene('GameOver').highText.text",
+        "expect": { "contains": "999" }
+      },
+      {
+        "eval": "(() => { const s = JSON.parse(localStorage.getItem('huebreaker.save.v2')); return [s.version, s.highScore, s.equippedShip]; })()",
+        "expect": { "equals": [2, 999, "whisper"] }
+      },
+      { "reload": true },
+      { "wait": 600 },
+      { "expectScene": "GameOver" },
+      {
+        "eval": "window.game.scene.getScene('GameOver').highText.text",
+        "expect": { "contains": "999" }
+      }
+    ]
+  }
+]

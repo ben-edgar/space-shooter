@@ -1,0 +1,71 @@
+// Pure touch-control rules for v2 M2. Nothing here touches Phaser or the
+// DOM (hasTouchSupport takes the window-like object as an argument), so the
+// drag zone and the button placements can be unit-tested in Node.
+
+/**
+ * Fraction of the base height below which a touch counts as the "drag zone"
+ * (drag anywhere down there to steer the ship). 0.55 keeps the whole upper
+ * playfield — formation, HUD, pause button — free of accidental drags.
+ */
+export const DRAG_ZONE_FRACTION = 0.55;
+
+/**
+ * Does this window-like object look like a touch device? Either an
+ * `ontouchstart` handler is present or the browser reports touch points.
+ * @param {{ontouchstart?: unknown, navigator?: {maxTouchPoints?: number}}|null} win
+ * @returns {boolean}
+ */
+export function hasTouchSupport(win) {
+  if (!win) return false;
+  if (win.ontouchstart !== undefined) return true;
+  return Boolean(win.navigator && win.navigator.maxTouchPoints > 0);
+}
+
+/**
+ * Is a game-space y inside the drag zone for this base rect? The boundary
+ * (exactly 55% down the base) counts as inside.
+ * @param {number} y game-space y (pointer.y)
+ * @param {{y: number, height: number}} base a baseRect from src/logic/layout.js
+ * @returns {boolean}
+ */
+export function isInDragZone(y, base) {
+  return y >= base.y + base.height * DRAG_ZONE_FRACTION;
+}
+
+/** Hue-flip button radius: 36px -> a 72px-diameter thumb target. */
+export const FLIP_BUTTON_RADIUS = 36;
+/** Pause button side: 48px (>= the 44px minimum tap target). */
+export const PAUSE_BUTTON_SIZE = 48;
+/** Margin from the base rect edges for the touch buttons. */
+const TOUCH_BUTTON_INSET = 16;
+
+/**
+ * The hue-flip button circle: bottom-RIGHT corner INSIDE the base, where a
+ * thumb reaches. Centre is inset 16px from both corner edges.
+ * @param {{right: number, bottom: number}} base
+ * @returns {{cx: number, cy: number, radius: number}}
+ */
+export function flipButtonRect(base) {
+  return {
+    cx: base.right - TOUCH_BUTTON_INSET - FLIP_BUTTON_RADIUS,
+    cy: base.bottom - TOUCH_BUTTON_INSET - FLIP_BUTTON_RADIUS,
+    radius: FLIP_BUTTON_RADIUS,
+  };
+}
+
+/**
+ * The pause button square: top-RIGHT area inside the base, below the LIVES
+ * and WAVE readouts (which end around base.y + 51) and far above the drag
+ * zone, so it can never be reached by a steering drag. The shard counter is
+ * placed BELOW this button (base.y + 121..135) so the two never overlap.
+ * @param {{right: number, y: number}} base
+ * @returns {{x: number, y: number, width: number, height: number}}
+ */
+export function pauseButtonRect(base) {
+  return {
+    x: base.right - TOUCH_BUTTON_INSET - PAUSE_BUTTON_SIZE,
+    y: base.y + 64,
+    width: PAUSE_BUTTON_SIZE,
+    height: PAUSE_BUTTON_SIZE,
+  };
+}

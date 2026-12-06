@@ -1,0 +1,264 @@
+[
+ {
+  "name": "m9: picking a card DURING the reveal animation works and unfreezes the world immediately",
+  "viewport": "small",
+  "query": "scene=Game&seed=1&god=1",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "expectScene": "Game"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 8",
+    "timeout": 8000
+   },
+   {
+    "name": "clear the wave to raise the card screen",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); if (!g.upgradeScreen && g.waveCardStart === null) { const ts = [...new Set(g.enemies.group.getChildren().filter((e) => e.active).map((e) => e.type))]; for (const t of ts) g.debugHitType(t, 9); } return !!g.upgradeScreen; })()",
+    "timeout": 30000
+   },
+   {
+    "name": "cards and hit areas exist at pick time (reveal may or may not still be in flight \u2014 timing)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); window.__revealInFlight = !g.upgradeScreen.revealDone; return [g.upgradeScreen.cards.length, g.upgradeScreen.hitAreas.length]; })()",
+    "expect": {
+     "equals": [
+      3,
+      3
+     ]
+    }
+   },
+   {
+    "name": "key 1 picks instantly even mid-reveal: screen gone, stack applied, next wave's card already up",
+    "press": "1"
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.upgradeScreen === null, g.waveCardStart !== null, g.waveNumber, g.runStacks.phaseRounds]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      2,
+      1
+     ]
+    }
+   },
+   {
+    "name": "the wave flow continues (world unfreezes when the WAVE 2 card finishes)",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.waveCardStart === null && g.enemies.group.countActive(true) >= 12; })()",
+    "timeout": 8000
+   }
+  ]
+ },
+ {
+  "name": "m9: score popups are capped at 12 when a 32-enemy wave dies at once, then drain",
+  "viewport": "small",
+  "query": "scene=Game&wave=8&seed=1&god=1",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "expectScene": "Game"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 32",
+    "timeout": 8000
+   },
+   {
+    "name": "kill the whole formation in one frame; only 12 popups spawn",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const ts = [...new Set(g.enemies.group.getChildren().filter((e) => e.active).map((e) => e.type))]; for (const t of ts) g.debugHitType(t, 9); return [g.enemies.group.countActive(true), g.activePopups]; })()",
+    "expect": {
+     "equals": [
+      0,
+      12
+     ]
+    }
+   },
+   {
+    "name": "the popups drain once their ~500ms life is over",
+    "waitFor": "window.game.scene.getScene('Game').activePopups === 0",
+    "timeout": 3000
+   }
+  ]
+ },
+ {
+  "name": "m9: settings.screenShake=false (seeded save) suppresses every camera shake \u2014 player hit included",
+  "viewport": "small",
+  "query": "scene=Game&wave=1&god=1",
+  "storage": {
+   "huebreaker.save.v2": "{\"version\":2,\"shards\":0,\"highScore\":0,\"equippedShip\":\"whisper\",\"unlockedShips\":[\"whisper\"],\"perm\":{\"hull\":0,\"precision\":0,\"magnetism\":0,\"scavenger\":0},\"ownedCosmetics\":[\"color.neon\",\"trail.dot\",\"boom.burst\"],\"equippedCosmetics\":{\"color\":\"color.neon\",\"trail\":\"trail.dot\",\"boom\":\"boom.burst\"},\"settings\":{\"volume\":0.8,\"screenShake\":false}}"
+  },
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "expectScene": "Game"
+   },
+   {
+    "name": "the seeded save's flag is live",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.screenShakeEnabled, g.shakeCount]; })()",
+    "expect": {
+     "equals": [
+      false,
+      0
+     ]
+    }
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 8",
+    "timeout": 8000
+   },
+   {
+    "name": "a player hit shakes nothing",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); g.hitPlayer(); return g.shakeCount; })()",
+    "expect": {
+     "equals": 0
+    }
+   },
+   {
+    "name": "and neither does clearing the formation (the wave-clear rumble)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const ts = [...new Set(g.enemies.group.getChildren().filter((e) => e.active).map((e) => e.type))]; for (const t of ts) g.debugHitType(t, 9); return g.shakeCount; })()",
+    "expect": {
+     "equals": 0
+    }
+   }
+  ]
+ },
+ {
+  "name": "m9: control \u2014 with the default save the same player hit DOES shake (the seam counts real shakes)",
+  "viewport": "small",
+  "query": "scene=Game&wave=1&god=1",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "expectScene": "Game"
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); g.hitPlayer(); return [g.screenShakeEnabled, g.shakeCount]; })()",
+    "expect": {
+     "equals": [
+      true,
+      1
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "m9: shard pickups pop a \"+N\" label on collect (wave-end sweep, seeded drops)",
+  "viewport": "small",
+  "query": "scene=Game&wave=1&seed=1&god=1",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 8",
+    "timeout": 8000
+   },
+   {
+    "name": "kill all 8 divers (seed=1 drops on 2 of them)",
+    "eval": "window.game.scene.getScene('Game').debugHitType('diver', 9)",
+    "expect": {
+     "equals": 8
+    }
+   },
+   {
+    "name": "the sweep collects them and a \"+1\" popup is alive at the pickup moment",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.shardsEarned === 2 && g.shardPickups.activePopups >= 1; })()",
+    "timeout": 10000
+   },
+   {
+    "name": "HUD counter and popups stay consistent afterwards",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.shardText.text, g.shardPickups.activePopups <= 10]; })()",
+    "expect": {
+     "equals": [
+      "2",
+      true
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "m9: busy wave 8 screenshot \u2014 desktop (demo autopilot mid-fight: popups + death effects)",
+  "viewport": "desktop",
+  "query": "scene=Game&wave=8&god=1&demo=1",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "name": "the autopilot is killing; popups are on screen",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.activePopups >= 2 && g.score > 0; })()",
+    "timeout": 60000
+   },
+   {
+    "wait": 60
+   },
+   {
+    "shot": "shots/m9-busy-desktop.png"
+   }
+  ]
+ },
+ {
+  "name": "m9: busy wave 8 screenshot \u2014 phone (demo autopilot mid-fight: popups + death effects)",
+  "viewport": "phone",
+  "query": "scene=Game&wave=8&god=1&demo=1",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "name": "the autopilot is killing; popups are on screen",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.activePopups >= 2 && g.score > 0; })()",
+    "timeout": 60000
+   },
+   {
+    "wait": 60
+   },
+   {
+    "shot": "shots/m9-busy-phone.png"
+   }
+  ]
+ },
+ {
+  "name": "m9: card screen screenshot after the reveal settles",
+  "viewport": "desktop",
+  "query": "scene=Game&seed=1&god=1&upgrade=wealth",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); if (!g.upgradeScreen && g.waveCardStart === null) { const ts = [...new Set(g.enemies.group.getChildren().filter((e) => e.active).map((e) => e.type))]; for (const t of ts) g.debugHitType(t, 9); } return !!g.upgradeScreen; })()",
+    "timeout": 30000
+   },
+   {
+    "name": "wait for the reveal + glow pulse to settle",
+    "waitFor": "window.game.scene.getScene('Game').upgradeScreen.revealDone === true",
+    "timeout": 5000
+   },
+   {
+    "wait": 200
+   },
+   {
+    "shot": "shots/m9-cards-desktop.png"
+   },
+   {
+    "resize": "phone"
+   },
+   {
+    "wait": 300
+   },
+   {
+    "shot": "shots/m9-cards-phone.png"
+   }
+  ]
+ }
+]

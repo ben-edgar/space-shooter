@@ -122,12 +122,15 @@ export function flipDecision(currentHue, targetHue, now, lastFlipAt,
  * @param {number} [opts.dangerHeight=260] how far above the ship counts
  * @param {number} [opts.worldWidth=null] playfield width; null disables the
  *        bounds clamp
+ * @param {number} [opts.worldLeft=0] left edge of the playfield in the same
+ *        coordinate space as shipX (the base rect may sit inside a wider
+ *        EXPAND canvas); 0 for a full-canvas playfield
  * @param {number} [opts.edgeMargin=12] how close to an edge counts as "wall"
  * @returns {-1|0|1} movement direction
  */
 export function dodgeDirection(shipX, shipY, threats, opts = {}) {
   const { bandHalfWidth = 44, dangerHeight = 260,
-    worldWidth = null, edgeMargin = 12 } = opts;
+    worldWidth = null, worldLeft = 0, edgeMargin = 12 } = opts;
   let nearestDy = Infinity;
   let nearestX = null;
   for (const t of threats) {
@@ -143,8 +146,8 @@ export function dodgeDirection(shipX, shipY, threats, opts = {}) {
   if (nearestX === null) return 0;
   let dir = nearestX >= shipX ? -1 : 1;
   if (worldWidth !== null) {
-    const canLeft = shipX - edgeMargin >= 0;
-    const canRight = shipX + edgeMargin <= worldWidth;
+    const canLeft = shipX - edgeMargin >= worldLeft;
+    const canRight = shipX + edgeMargin <= worldLeft + worldWidth;
     if (dir === -1 && !canLeft) dir = canRight ? 1 : 0;
     else if (dir === 1 && !canRight) dir = canLeft ? -1 : 0;
   }
@@ -226,6 +229,7 @@ function shouldFireAtAny(targets, shipX, fireTolerance, effectiveHue) {
  * @param {Array<{x: number, y: number}>} [opts.threats=[]] enemy bullets
  * @param {number} [opts.shipY=0] ship y, needed to judge threats
  * @param {number|null} [opts.worldWidth=null] playfield width for the dodge clamp
+ * @param {number} [opts.worldLeft=0] playfield left edge for the dodge clamp
  * @param {number} [opts.edgeMargin=12] wall margin for the dodge clamp
  * @param {number} [opts.bandHalfWidth=44] danger band half width (dodge)
  * @param {number} [opts.dangerHeight=260] danger height above ship (dodge)
@@ -241,7 +245,7 @@ function shouldFireAtAny(targets, shipX, fireTolerance, effectiveHue) {
  */
 export function autopilotDecide(shipX, targetXs, opts = {}) {
   const { deadzone = 4, fireTolerance = 16, threats = [], shipY = 0,
-    worldWidth = null, edgeMargin = 12, bandHalfWidth = 44,
+    worldWidth = null, worldLeft = 0, edgeMargin = 12, bandHalfWidth = 44,
     dangerHeight = 260, currentHue = null, now = 0, lastFlipAt = null,
     flipCooldownMs = 600, committedHue = null } = opts;
   const targets = normalizeTargets(targetXs);
@@ -249,7 +253,7 @@ export function autopilotDecide(shipX, targetXs, opts = {}) {
   const targetX = target ? target.x : null;
   const targetHue = target ? target.hue : null;
   const dodge = dodgeDirection(shipX, shipY, threats, {
-    worldWidth, edgeMargin, bandHalfWidth, dangerHeight,
+    worldWidth, worldLeft, edgeMargin, bandHalfWidth, dangerHeight,
   });
   const moveDir = dodge !== 0 ? dodge : moveDirection(shipX, targetX, deadzone);
   // "Nothing else matching to fire at": hold off the flip while a target of

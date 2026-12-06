@@ -8,7 +8,11 @@
       {"eval": "window.game.scene.isActive('Title')", "expect": {"equals": true}},
       {"shot": "shots/e2e-title.png"},
       {"press": "Space"},
-      {"waitForNotScene": "Title", "timeout": 3000},
+      {"waitForScene": "ShipSelect", "timeout": 3000},
+      {"eval": "window.game.scene.getScene('ShipSelect').highlightIndex", "expect": {"equals": 0}},
+      {"shot": "shots/e2e-shipselect.png"},
+      {"press": "Space"},
+      {"waitForScene": "Game", "timeout": 3000},
       {"expectScene": "Game"},
       {"eval": "window.game.scene.getScene('Game').attract", "expect": {"equals": false}},
       {"eval": "window.game.scene.getScene('Game').demo", "expect": {"equals": false}},
@@ -22,11 +26,11 @@
     "steps": [
       {"wait": 800},
       {"expectScene": "Game"},
-      {"eval": "Math.round(window.game.scene.getScene('Game').player.sprite.x)", "expect": {"equals": 240}},
+      {"eval": "Math.round(window.game.scene.getScene('Game').player.sprite.x)", "expect": {"equals": 360}},
       {"hold": "ArrowLeft", "ms": 400},
-      {"eval": "Math.round(window.game.scene.getScene('Game').player.sprite.x)", "expect": {"lt": 200}},
+      {"eval": "Math.round(window.game.scene.getScene('Game').player.sprite.x)", "expect": {"lt": 320}},
       {"hold": "ArrowRight", "ms": 800},
-      {"eval": "Math.round(window.game.scene.getScene('Game').player.sprite.x)", "expect": {"gt": 280}},
+      {"eval": "Math.round(window.game.scene.getScene('Game').player.sprite.x)", "expect": {"gt": 400}},
       {"press": "A", "ms": 200},
       {"eval": "window.__xAfterA = window.game.scene.getScene('Game').player.sprite.x; true"},
       {"hold": "D", "ms": 300},
@@ -43,11 +47,11 @@
       {"press": "P"},
       {"waitFor": "window.game.scene.getScene('Game').gamePaused === true", "timeout": 1500},
       {"hold": "ArrowLeft", "ms": 300},
-      {"eval": "Math.round(window.game.scene.getScene('Game').player.sprite.x)", "expect": {"equals": 240}},
+      {"eval": "Math.round(window.game.scene.getScene('Game').player.sprite.x)", "expect": {"equals": 360}},
       {"press": "P"},
       {"waitFor": "window.game.scene.getScene('Game').gamePaused === false", "timeout": 1500},
       {"hold": "ArrowLeft", "ms": 300},
-      {"eval": "window.game.scene.getScene('Game').player.sprite.x", "expect": {"lt": 230}}
+      {"eval": "window.game.scene.getScene('Game').player.sprite.x", "expect": {"lt": 350}}
     ]
   },
   {
@@ -62,6 +66,27 @@
       {"waitForNotScene": "GameOver", "timeout": 3000},
       {"expectScene": "Game"},
       {"eval": "window.game.scene.getScene('Game').attract", "expect": {"equals": false}}
+    ]
+  },
+  {
+    "name": "keyboard unchanged on non-touch: Space fires, X flips, no touch UI",
+    "viewport": "small",
+    "query": "scene=Game",
+    "steps": [
+      {"wait": 800},
+      {"expectScene": "Game"},
+      {"eval": "'ontouchstart' in window || navigator.maxTouchPoints > 0", "expect": {"equals": false}},
+      {"eval": "[window.game.scene.getScene('Game').flipButton === null, window.game.scene.getScene('Game').pauseButton === null, window.game.scene.getScene('Game').player.touchFiring === false, window.game.scene.getScene('Game').player.touchTargetX === null]", "expect": {"equals": [true, true, true, true]}},
+      {"waitFor": "window.game.scene.getScene('Game').waveCardStart === null", "timeout": 10000},
+      {"eval": "window.game.scene.getScene('Game').bullets.group.countActive(true)", "expect": {"equals": 0}},
+      {"press": "Space", "ms": 500},
+      {"eval": "window.game.scene.getScene('Game').bullets.group.countActive(true) > 0", "expect": {"equals": true}},
+      {"eval": "window.__hue0 = window.game.scene.getScene('Game').player.hue; true"},
+      {"press": "X"},
+      {"eval": "window.game.scene.getScene('Game').player.hue !== window.__hue0", "expect": {"equals": true}},
+      {"eval": "window.__x0 = window.game.scene.getScene('Game').player.sprite.x; true"},
+      {"hold": "ArrowLeft", "ms": 300},
+      {"eval": "window.game.scene.getScene('Game').player.sprite.x < window.__x0", "expect": {"equals": true}}
     ]
   },
   {

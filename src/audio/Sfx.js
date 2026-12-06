@@ -18,6 +18,14 @@ export const SFX = {
   playerDeath: { algorithm: 'hitHurt', vol: 0.5 }, // ship lost
   waveStart: { algorithm: 'blipSelect', vol: 0.4 }, // WAVE N card
   hueFlip: { algorithm: 'tone', vol: 0.25 }, // short distinct blip
+  upgradePick: { algorithm: 'blipSelect', vol: 0.35 }, // upgrade card chosen
+  // M6: shard collected — a bright coin chime, deliberately distinct from
+  // the enemy-hit explosion (currency feedback never reads as combat).
+  shardPickup: { algorithm: 'pickupCoin', vol: 0.3 },
+  // M8 hangar: a purchase lands (a richer coin chime than a pickup) and a
+  // refused buy (unaffordable/maxed) gets a short dull thud.
+  purchase: { algorithm: 'pickupCoin', vol: 0.45 },
+  denied: { algorithm: 'hitHurt', vol: 0.18 },
 };
 
 // name -> jsfxr audio object (from sfxr.toWave(...).getAudio()), or null.
@@ -26,6 +34,14 @@ let initialized = false; // gesture listeners installed
 let generated = false; // sound bank rendered
 let muted = false;
 let unlocked = false; // a user gesture has happened (see initSfx)
+// M10 master volume (0..1, set from the save via setVolume). jsfxr bakes
+// loudness into the generated sample buffer (sound_vol), so a volume change
+// can't ride a playback property — instead it scales the per-spec sound_vol
+// at GENERATION time and clears the cache, so the next play() re-renders the
+// bank at the new level (one render per change is cheap; generation happens
+// at most a handful of times per session). The pure clamp/percent math for
+// the settings UI lives in src/logic/settings.js.
+let volume = 1;
 
 // WHY SOUND GENERATION IS DEFERRED UNTIL THE FIRST USER GESTURE:
 // jsfxr's AudioContext is closure-private (vendor/sfxr.js `_actx`, created
@@ -91,8 +107,10 @@ function generateSounds() {
       try {
         // toWave renders the sample buffer once; getAudio() returns a small
         // object whose play() starts a fresh source node from the cached
-        // buffer, so one render serves every playback.
-        const wave = sfxr.toWave(sfxr.generate(spec.algorithm, { sound_vol: spec.vol }));
+        // buffer, so one render serves every playback. The M10 master volume
+        // scales each preset's baked sound_vol, keeping the built-in mix.
+        const wave = sfxr.toWave(sfxr.generate(
+          spec.algorithm, { sound_vol: spec.vol * volume }));
         sounds.set(name, wave.getAudio());
       } catch {
         // One bad preset must not take the others down.
@@ -157,6 +175,27 @@ export function playSfxInScene(scene, name) {
   playSfx(name);
 }
 
+/**
+ * Set the master volume (M10). Clamped to 0..1; hostile values fall back to
+ * 1 (never silent by accident). Clears the cached bank so the next play()
+ * regenerates every sound at the new level — the audible change the settings
+ * slider promises.
+ * @param {number} value 0..1
+ * @returns {number} the volume now in effect
+ */
+export function setVolume(value) {
+  volume = typeof value === 'number' && Number.isFinite(value)
+    ? Math.min(Math.max(value, 0), 1) : 1;
+  sounds.clear();
+  generated = false;
+  return volume;
+}
+
+/** @returns {number} the master volume currently in effect (0..1) */
+export function getVolume() {
+  return volume;
+}
+
 /** @returns {boolean} whether sound effects are muted */
 export function isMuted() {
   return muted;
@@ -181,5 +220,6 @@ export function resetSfxForTests() {
   generated = false;
   muted = false;
   unlocked = false;
+  volume = 1;
   cachedContexts.clear();
 }

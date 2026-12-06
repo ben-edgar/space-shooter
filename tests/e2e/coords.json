@@ -14,21 +14,15 @@
         }
       },
       {
-        "eval": "[Math.round(window.game.input.activePointer.x), Math.round(window.game.input.activePointer.y)]",
+        "eval": "Math.abs(window.game.input.activePointer.x-100)<=1 && Math.abs(window.game.input.activePointer.y-200)<=1",
         "expect": {
-          "equals": [
-            100,
-            200
-          ]
+          "equals": true
         }
       },
       {
-        "eval": "[Math.round(window.game.input.activePointer.worldX), Math.round(window.game.input.activePointer.worldY)]",
+        "eval": "Math.abs(window.game.input.activePointer.worldX-100)<=1 && Math.abs(window.game.input.activePointer.worldY-200)<=1",
         "expect": {
-          "equals": [
-            100,
-            200
-          ]
+          "equals": true
         }
       },
       {
@@ -45,12 +39,9 @@
         }
       },
       {
-        "eval": "[Math.round(window.game.input.activePointer.x), Math.round(window.game.input.activePointer.y)]",
+        "eval": "Math.abs(window.game.input.activePointer.x-60)<=1 && Math.abs(window.game.input.activePointer.y-120)<=1",
         "expect": {
-          "equals": [
-            60,
-            120
-          ]
+          "equals": true
         }
       }
     ]
@@ -112,7 +103,7 @@
     ]
   },
   {
-    "name": "coords: gx/gy and tapObject when the canvas is scaled to half size (CSS 240x320)",
+    "name": "coords: gx/gy taps and drags still map after a viewport resize (canvas scaled by EXPAND)",
     "viewport": "small",
     "query": "scene=Title",
     "steps": [
@@ -120,16 +111,7 @@
         "wait": 600
       },
       {
-        "eval": "window.game.canvas.style.width = '240px'; window.game.canvas.style.height = '320px'; window.game.scale.refresh(); [Math.round(window.game.canvas.getBoundingClientRect().width), Math.round(window.game.canvas.getBoundingClientRect().height)]",
-        "expect": {
-          "equals": [
-            240,
-            320
-          ]
-        }
-      },
-      {
-        "wait": 200
+        "resize": "600x900"
       },
       {
         "tap": {
@@ -138,12 +120,9 @@
         }
       },
       {
-        "eval": "[Math.round(window.game.input.activePointer.x), Math.round(window.game.input.activePointer.y)]",
+        "eval": "Math.abs(window.game.input.activePointer.x-300)<=1 && Math.abs(window.game.input.activePointer.y-400)<=1",
         "expect": {
-          "equals": [
-            300,
-            400
-          ]
+          "equals": true
         }
       },
       {
@@ -160,24 +139,9 @@
         }
       },
       {
-        "eval": "[Math.round(window.game.input.activePointer.x), Math.round(window.game.input.activePointer.y)]",
+        "eval": "Math.abs(window.game.input.activePointer.x-440)<=1 && Math.abs(window.game.input.activePointer.y-600)<=1",
         "expect": {
-          "equals": [
-            440,
-            600
-          ]
-        }
-      },
-      {
-        "tapObject": "window.game.scene.getScene('Title').children.list.find((o) => o.text === 'PRESS SPACE')"
-      },
-      {
-        "eval": "[Math.round(window.game.input.activePointer.x), Math.round(window.game.input.activePointer.y)]",
-        "expect": {
-          "equals": [
-            240,
-            380
-          ]
+          "equals": true
         }
       }
     ]
@@ -194,8 +158,8 @@
         "eval": "window.__prompt = window.game.scene.getScene('Title').children.list.find((o) => o.text === 'PRESS SPACE'); window.__c = window.__prompt.getBounds(); [Math.round(window.__c.centerX), Math.round(window.__c.centerY)]",
         "expect": {
           "equals": [
-            240,
-            380
+            360,
+            560
           ]
         }
       },
@@ -203,12 +167,9 @@
         "tapObject": "window.__prompt"
       },
       {
-        "eval": "[Math.round(window.game.input.activePointer.x), Math.round(window.game.input.activePointer.y)]",
+        "eval": "Math.abs(window.game.input.activePointer.x-360)<=1 && Math.abs(window.game.input.activePointer.y-560)<=1",
         "expect": {
-          "equals": [
-            240,
-            380
-          ]
+          "equals": true
         }
       },
       {
@@ -216,9 +177,9 @@
         "ms": 120
       },
       {
-        "eval": "Math.round(window.game.input.activePointer.y)",
+        "eval": "Math.abs(window.game.input.activePointer.y-274)<=1",
         "expect": {
-          "equals": 204
+          "equals": true
         }
       }
     ]

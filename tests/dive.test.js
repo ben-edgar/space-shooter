@@ -115,50 +115,56 @@ test('chooseDiveSide + clamped divePath keeps edge divers on-screen', () => {
   }
 });
 
-test('pickDiveCandidates waits out the first delay', () => {
+test('pickDiveCandidates waits until nextDiveAt without drawing', () => {
   const enemies = [
     { index: 0, state: 'formation' },
     { index: 1, state: 'formation' },
   ];
-  const r = pickDiveCandidates(enemies, 1000, 0, {
-    first: true, firstDelayMs: 2200, rng: rngFrom(1),
-  });
-  assert.equal(r.diveIndex, null);
-  assert.equal(r.lastDiveAt, 0); // unchanged until a dive happens
+  let draws = 0;
+  const counting = () => { draws += 1; return 0.5; };
+  // Every frame of a 2s wait BEFORE nextDiveAt: no dive, no rng draws at all
+  // (per-frame draws would make the sequence depend on frame count).
+  for (let t = 0; t < 2000; t += 16) {
+    const r = pickDiveCandidates(enemies, t, 2000, { rng: counting });
+    assert.equal(r.diveIndex, null);
+    assert.equal(r.nextDiveAt, 2000); // unchanged until a dive happens
+  }
+  assert.equal(draws, 0);
 });
 
-test('pickDiveCandidates dives once the first delay elapses', () => {
+test('pickDiveCandidates dives once nextDiveAt is reached (two draws)', () => {
   const enemies = [
     { index: 0, state: 'formation' },
     { index: 1, state: 'formation' },
   ];
-  const r = pickDiveCandidates(enemies, 2300, 100, {
-    first: true, firstDelayMs: 2200, rng: rngFrom(7),
+  const seen = [];
+  const r = pickDiveCandidates(enemies, 2300, 2200, {
+    minGapMs: 1400, maxGapMs: 2600,
+    rng: () => { seen.push(1); return 0.5; },
   });
   assert.ok(r.diveIndex === 0 || r.diveIndex === 1);
-  assert.equal(r.lastDiveAt, 2300); // caller stores this as the new base
+  // Exactly two draws on the dive frame: the pick and the next gap.
+  assert.equal(seen.length, 2);
+  assert.ok(r.nextDiveAt > 2300 && r.nextDiveAt <= 2300 + 2600);
 });
 
-test('pickDiveCandidates enforces the minimum gap between dives', () => {
+test('pickDiveCandidates honours the rolled gap before the next dive', () => {
   const enemies = [{ index: 0, state: 'formation' }];
-  const opts = { minGapMs: 1800, maxGapMs: 3600, rng: rngFrom(3) };
-  // 1700ms after the last dive: below minGapMs, never dives with any rng.
-  for (let seed = 1; seed <= 20; seed++) {
-    const r = pickDiveCandidates(enemies, 4000, 2300, { ...opts, rng: rngFrom(seed) });
-    assert.equal(r.diveIndex, null);
-    assert.equal(r.lastDiveAt, 2300);
-  }
-});
-
-test('pickDiveCandidates always dives after maxGapMs', () => {
-  const enemies = [{ index: 0, state: 'formation' }];
-  for (let seed = 1; seed <= 20; seed++) {
-    const r = pickDiveCandidates(enemies, 6000, 2300, {
-      minGapMs: 1800, maxGapMs: 3600, rng: rngFrom(seed),
-    });
-    assert.equal(r.diveIndex, 0);
-    assert.equal(r.lastDiveAt, 6000);
-  }
+  // rng always returns 1 -> gap rolls to maxGapMs; pick lands on the only one.
+  const r = pickDiveCandidates(enemies, 5000, 4000, {
+    minGapMs: 1800, maxGapMs: 3600, rng: () => 0.999999,
+  });
+  assert.equal(r.diveIndex, 0);
+  assert.ok(r.nextDiveAt - 5000 >= 3599); // ~maxGap away
+  assert.ok(r.nextDiveAt - 5000 <= 3600);
+  // And nothing dives (and nothing is drawn) before that rolled deadline.
+  let draws = 0;
+  const r2 = pickDiveCandidates(enemies, 6000, r.nextDiveAt, {
+    minGapMs: 1800, maxGapMs: 3600,
+    rng: () => { draws += 1; return 0.5; },
+  });
+  assert.equal(r2.diveIndex, null);
+  assert.equal(draws, 0);
 });
 
 test('pickDiveCandidates only picks formation enemies', () => {
@@ -169,7 +175,7 @@ test('pickDiveCandidates only picks formation enemies', () => {
   ];
   const r = pickDiveCandidates(enemies, 99999, 0, { rng: rngFrom(5) });
   assert.equal(r.diveIndex, null);
-  assert.equal(r.lastDiveAt, 0);
+  assert.equal(r.nextDiveAt, 0);
 });
 
 test('pickDiveCandidates picks a random eligible enemy (injected rng)', () => {
@@ -180,17 +186,62 @@ test('pickDiveCandidates picks a random eligible enemy (injected rng)', () => {
   ];
   const seen = new Set();
   for (let seed = 1; seed <= 50; seed++) {
-    const r = pickDiveCandidates(enemies, 99999, 0, { rng: rngFrom(seed) });
+    // Warm-up draw: this LCG's first outputs from small seeds are all low,
+    // and the pick is now the FIRST draw of a dive (the gap comes second).
+    const rng = rngFrom(seed);
+    rng();
+    const r = pickDiveCandidates(enemies, 99999, 0, { rng });
     seen.add(r.diveIndex);
   }
   assert.deepEqual([...seen].sort(), [0, 3, 5]);
 });
 
-test('pickDiveCandidates is disabled when lastDiveAt is null', () => {
+test('pickDiveCandidates is disabled when nextDiveAt is null', () => {
   const enemies = [{ index: 0, state: 'formation' }];
   const r = pickDiveCandidates(enemies, 99999, null, { rng: rngFrom(1) });
   assert.equal(r.diveIndex, null);
-  assert.equal(r.lastDiveAt, null);
+  assert.equal(r.nextDiveAt, null);
+});
+
+test('dive scheduling is deterministic across frame cadences (16ms vs 33ms)', () => {
+  // The regression this pins: the old scheduler drew a gap EVERY frame before
+  // checking the deadline, so the consumed rng stream (and therefore the
+  // replay) depended on frame count/timing. Now draws happen only on dive
+  // frames, so any two cadences consume the identical sequence.
+  const enemies = Array.from({ length: 8 }, (_, i) => ({ index: i, state: 'formation' }));
+  function run(cadence) {
+    const draws = [];
+    let s = 987654321 >>> 0;
+    const rng = () => {
+      s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+      const v = s / 4294967296;
+      draws.push(v);
+      return v;
+    };
+    let nextDiveAt = 2200; // formation settled + first delay
+    const dives = [];
+    // Run to a fixed NUMBER of dives, not a fixed time: which frame crosses
+    // a deadline is inherently cadence-dependent, but once a dive starts the
+    // draws it consumes must be identical.
+    for (let t = 0; t <= 600000 && dives.length < 20; t += cadence) {
+      const r = pickDiveCandidates(enemies, t, nextDiveAt, {
+        minGapMs: 1400, maxGapMs: 2600, rng,
+      });
+      if (r.diveIndex !== null) {
+        nextDiveAt = r.nextDiveAt;
+        dives.push(r.diveIndex);
+      }
+    }
+    return { draws, dives };
+  }
+  const fast = run(16);
+  const slow = run(33);
+  assert.equal(fast.dives.length, 20); // sanity: both runs completed
+  assert.equal(slow.dives.length, 20);
+  assert.deepEqual(fast.draws, slow.draws); // identical consumed sequence
+  assert.deepEqual(fast.dives, slow.dives); // identical pick order
+  // Exactly two draws per dive: nothing is drawn on waiting frames.
+  assert.equal(fast.draws.length, fast.dives.length * 2);
 });
 
 test('diveShotsDue follows the fire schedule and caps', () => {

@@ -12,17 +12,185 @@ Your cannon fires one of two polarities — **magenta** or **cyan** — and only
 bullet whose hue **matches** the drone damages it. Wrong-hue shots pass
 straight through with a flicker, so you can't just hold Space: move, aim and
 flip your hue at the same time. Enemy bullets are white and hurt either way.
-You have 3 lives; clearing a formation starts the next (bigger, faster, more
-mixed-hue) wave. The score is 10 points per kill; the high score is kept
-locally.
+You have lives (3 on the starter ship — see Ships below); clearing a formation
+starts the next (bigger, faster, more mixed-hue) wave.
+
+### The flow
+
+Every screen leads somewhere; there are no dead ends.
+
+```
+Title ──Space / tap──▶ Ship Select ──START──▶ Game ──run ends──▶ Game Over
+  │                        │ Esc/P/BACK ◀───────────────────────    │ │
+  │                        └──────────▶ Title              retry ──┘ └──H/tap──▶ Hangar
+  ├──H──▶ Hangar ──LAUNCH / Enter──▶ Game                            ▲
+  ├──S──▶ Settings (BACK returns to the Title)                      │
+  └──?──▶ How to Play (Esc/H returns to the Title)          paused run:
+                            Game ──P / ▮▮──▶ Pause menu ──QUIT──▶ Hangar ──H──▶ Title
+```
+
+- **Title**: `Space`/tap → ship select; `H`/HANGAR → Hangar; `S`/SETTINGS →
+  settings; `?`/HOW TO PLAY → the rules screen. The attract-mode game plays
+  behind it all.
+- **Ship Select**: `←→`/`AD` or tap picks a ship, `Space`/`Enter`/START
+  equips and flies it; `Esc`/`P`/BACK returns to the Title.
+- **Game**: `P` (or the touch ▮▮ button) opens the **pause menu**.
+- **Game Over**: `Space`/tap retries with the SAME ship (straight into a
+  run — ship select is the Title's job); `H`/HANGAR spends the loot.
+- **Hangar**: `Enter`/LAUNCH flies the equipped ship; `H`/`Esc`/BACK returns
+  to the Title.
+
+### Pause menu
+
+`P` (or the touch pause button) freezes the world and raises a menu:
+**RESUME**, **SETTINGS** and **QUIT TO HANGAR**. Keyboard: `↑`/`↓` (`W`/`S`)
+move the cursor, `Space`/`Enter` confirms, or use the direct keys **`R`
+(resume)** and **`Q` (quit)**; `P` still toggles. On touch, every row is a
+≥44 px tap target. **Quitting mid-run still banks the run**: the shards
+collected so far and the score (as a possible high score) fold into the save
+through the same path Game Over uses — currency you keep even if you walk
+away — and the run is banked exactly once per run.
+
+### Settings
+
+From the Title press **`S`** (or tap SETTINGS), or pick **SETTINGS** in the
+pause menu. Two rows, both keyboard- and touch-operable:
+
+- **SOUND VOLUME (0–100 %)** — `←`/`→` steps by 10 %, or tap the slider to
+  set it; a test chime plays on every change so the level is audible. The
+  volume scales the jsfxr-generated sound bank (it re-renders at the new
+  level on the next sound) and persists immediately.
+- **SCREEN SHAKE ON/OFF** — `←`/`→`/`Space` or tap toggles it. The Game reads
+  the flag when a run is created, so a change applies to the **next run**
+  (noted on screen).
+
+BACK (`Esc`/`H` or the button) returns to whatever opened the screen.
+
+### How to play screen
+
+Press **`?`** (Shift + `/` — it collides with no other key) or tap **HOW TO
+PLAY** on the Title. One screen, drawn in code: the rules (hue matching
+first) plus the controls for your device — the keyboard table
+(`←→`/`AD`, `Space`, `X`/`Shift`, `P`, `M`, `F`) on non-touch devices, the
+touch hints (drag, hold, ◆, ▮▮, tap) on touch devices (`?touch=1` counts as
+touch). `Esc`/`H` or a tap closes it.
+
+### Choosing a ship
+
+Pressing **Space** (or tapping) on the Title opens the **ship select** screen
+before every fresh run. All four ships are shown with their stats (speed,
+lives, fire rate as bars), a description and a price; **← →** or **A D** (or
+tap **‹ ›** / tap a ship) moves the highlight and **Space / Enter** (or tap
+**START**) equips and starts the run with the highlighted ship. Locked ships
+show their shard price and cannot start — confirming one flashes *"LOCKED —
+earn shards in the Hangar"*. **Esc**/**P** (or tap **BACK**) returns to the
+Title. Your choice is saved as the equipped ship, and **retrying from Game
+Over goes straight back into a run with the same ship** (ship select is the
+Title's job — faster loop).
+
+### The Hangar (the shop)
+
+Press **H** on the Title (or tap **HANGAR**), or press **H** on Game Over (or
+tap **HANGAR TO SHOP**), to open the **Hangar** between runs. Your shard
+balance (◆) is shown top-right at all times. Three tabs — **1 SHIPS**,
+**2 UPGRADES**, **3 COSMETICS** — switch with **1 / 2 / 3** (or **Tab**, or
+tapping a tab header); arrows move a cursor; **Space** buys/equips the
+cursored item; **Enter** (or the **LAUNCH** button) starts a run with the
+equipped ship; **H**/**Esc** (or **BACK**) returns to the Title. On touch, a
+tap on any item buys/equips it directly and every target is ≥44 px.
+
+- **Ships** — unlock (BUY) and equip the four ships with shards; a fresh
+  unlock is equipped immediately. LAUNCH flies the equipped ship.
+- **Upgrades** — the four permanent tracks (data in `src/logic/shop.js`):
+  **Hull** (+1 starting life per tier — the run starts with
+  `ship.lives + tier`), **Precision** (+8% fire rate per tier, folded into
+  the fire cooldown), **Magnetism** (+20% shard pickup radius) and
+  **Scavenger** (+5% shard drop chance). Tier pips and the next-tier price
+  are shown per track; maxed tracks read MAX.
+- **Cosmetics** — looks only, never gameplay: **color** paints a small
+  accent stripe on the ship's tail (the magenta/cyan hull is never
+  recoloured, so hue readability is untouched), **trail** changes the
+  player-shot trail (dot / ribbon / sparks / plasma) and **boom** changes
+  the enemy explosion (burst / ring / shatter / supernova — supernova adds
+  a flash and a camera shake). Buying a cosmetic equips it; owned ones can
+  be re-equipped any time. The attract/demo backdrop always keeps the
+  default look.
+
+The roster (data in `src/logic/ships.js`):
+
+| Ship | Price | Feel |
+| --- | --- | --- |
+| **Whisper** | free | Balanced triangle. 3 lives, 260 speed, 200 ms shots. |
+| **Wasp** | 100 ◆ | Narrow dart, tiny hitbox (0.6×). Fast (350) and fragile (2 lives), 160 ms shots. |
+| **Bulwark** | 250 ◆ | Wide hexagonal hull (bigger hitbox, 1.2×). Slow (190) but 4 lives **and starts each wave with an Aegis shield charge**. |
+| **Prism** | 400 ◆ | Two-tone diamond. Its gun **alternates magenta/cyan shot by shot** regardless of your hue — the flip key is decorative for its gun (the HUD shows an `ALT` tag). |
+
+From wave 2 on, the formation mixes a five-strong roster — shape and behavior
+go together (data in `src/logic/enemyTypes.js`): **triangles** are basic
+ Divers, **diamonds** are Snipers that hold the top row and fire aimed shots,
+**big hexagons** are 4-hp Tanks that flash when chipped and speed up when hurt,
+**rings** are Splitters that burst into two quick **square** Splitlings on
+death, and **darts** are Kamikazes that skip the formation and dive at you
+dead straight. Kills score by type (10 / 25 / 40 / 15 / 20 / 5 points); the
+high score is kept locally.
 
 | Key | Action |
 | --- | --- |
 | `←` `→` or `A` `D` | Move |
 | `Space` | Fire (hold for auto-fire) |
 | `X` or `Shift` | Flip hue (magenta ⇄ cyan) |
-| `P` | Pause |
+| `P` | Pause (opens the pause menu; `P` again resumes) |
+| `R` / `Q` | While paused: resume / quit to the Hangar (banks the run) |
+| `↑` `↓` + `Space` | While paused: walk the pause menu and confirm |
 | `M` | Mute |
+| `F` | Toggle fullscreen (or tap the corner button) |
+| `H` | Open the Hangar (from the Title and Game Over) |
+| `S` | Settings (from the Title) |
+| `?` | How-to-play screen (from the Title) |
+
+In the pause menu: `↑` `↓` move, `Space`/`Enter` act, `R` resumes, `Q` quits
+to the Hangar, `P` also resumes. In settings: `↑` `↓` move between rows,
+`←` `→` adjust volume / toggle shake, `Space` acts, `Esc` goes back.
+
+In the Hangar: `1` `2` `3` (or `Tab`) switch tabs, arrows move the cursor,
+`Space` buys/equips, `Enter` launches a run, `H`/`Esc` go back to the Title.
+
+### Upgrade cards
+
+Every time you clear a formation the world freezes and **3 upgrade cards**
+appear — pick one to continue into the next wave. Cards show a name, a
+rarity (COMMON grey, RARE cyan, EPIC magenta) and a one-line effect; the pool
+lives in `src/logic/upgrades.js` (15 upgrades, weighted 60/30/10) and derived
+stats in `src/logic/runEffects.js`. Pick with **`1` `2` `3`** directly, or
+move the highlight with **arrows / `A` `D`** and confirm with **`Space` /
+`Enter`**; on touch, **tap a card**. Upgrades stack for the rest of the run
+(fire rate, bullet speed, spread, piercing, a shield, a wing drone, extra
+lives, ...) and reset when the run ends. `P` is ignored while the cards are
+up (the world is already frozen for the pick); the attract-mode backdrop
+skips the screen, while `?demo=1` shows it and the autopilot picks by itself.
+
+### Touch controls
+
+On touch devices (or with `?touch=1`) the keyboard controls keep working and
+these are added:
+
+- **Drag anywhere in the lower ~45% of the play area** to steer: the ship
+  follows your finger horizontally. The first finger to touch down owns the
+  movement; extra fingers are ignored for steering.
+- **Hold** that finger down to auto-fire (same cooldown as Space); releasing
+  stops.
+- **◆ button** (bottom-right) flips the hue — works while another finger
+  drags.
+- **Pause button** (top-right) opens the pause menu (tap RESUME, or the
+  button again, to carry on; tap QUIT TO HANGAR to bank and leave).
+- **Tap anywhere** (outside the buttons) to continue on the Title (it opens
+  ship select) and to retry on Game Over.
+- Touch devices see touch hints ("DRAG TO MOVE", "HOLD TO FIRE", "TAP ◆ TO
+  FLIP") instead of the keyboard table.
+
+The fullscreen button lives in the starfield margin right of the play area on
+wide screens, and falls back to the top-left of the play area (under the score)
+on exact-fit screens, so it never collides with the flip button.
 
 ## Run it
 
@@ -39,10 +207,59 @@ Then open <http://localhost:8080>.
 - `?demo=1` (or `?demo=true`) — skip the Title and start the Game scene
   playing itself on autopilot (used for screenshots). The Title screen runs
   its own attract-mode backdrop internally; it doesn't need this flag.
-- `?scene=<Key>` — start directly in a scene: `Title`, `Game` or `GameOver`
-  (case-insensitive).
+- `?scene=<Key>` — start directly in a scene: `Title`, `ShipSelect`, `Hangar`,
+  `Game`, `GameOver`, `Settings` or `HowTo` (case-insensitive). Settings and
+  HowTo are overlay scenes normally reached from the Title or the pause menu;
+  booted directly, their BACK falls through to the Title.
 - `?pauseat=<ms>` — debug seam: auto-pause the Game once at that scene time.
-  Options combine, e.g. `?demo=1&scene=Title`.
+- `?wave=N` — start the Game at wave N (clamped to 1..999).
+- `?seed=N` — deterministic randomness: gameplay randomness (enemy hue
+  assignment, enemy type picks, dive swings, durations, scheduling, shard
+  drop rolls and the upgrade card drafts) comes from seeded PRNG channels,
+  so the same seed replays the same run at any frame rate.
+- `?upgrade=<id>` — debug seam: the next upgrade screen offers the pool
+  upgrade with that id as its FIRST card (unknown ids are ignored), so tests
+  and screenshots can pick a known effect, e.g. `?upgrade=spread`.
+- `?god=1` (or `god=true`) — debug seam: the player ignores all enemy damage
+  (bullets and dives). Used by the e2e roster tests to check tough waves;
+  combined with the in-scene `debugHitType(type, hits)` helper the tests can
+  damage or kill specific enemy types without shooting them. The in-scene
+  `debugEndRun()` method ends the run immediately (bypasses lives and god
+  mode) so specs can reach GameOver deterministically.
+- `?shards=N` — debug seam: spawn N shard pickups (clamped to 1..40) in a row
+  across the mid-screen at Game start, for shard screenshots without killing
+  anything.
+- `?ship=<id>` — start the Game with that ship (`whisper`, `wasp`, `bulwark`
+  or `prism`; unknown ids fall back to the save's equipped ship). Boots the
+  run directly, skipping ship select — used by the e2e specs and ship
+  screenshots, e.g. `?scene=Game&ship=prism`. Without it, a run started from
+  ship select (or from a Game Over retry) flies the save's equipped ship;
+  the attract/demo backdrop is always the Whisper.
+- `?touch=1` (or `?touch=true`) — force touch mode (touch UI, drag controls
+  and touch hints) on any device. Used by the e2e specs and screenshots;
+  real touch devices are detected automatically.
+- Options combine, e.g. `?demo=1&scene=Title`.
+
+## Saving
+
+Progress is stored locally in one versioned JSON object under the
+localStorage key **`huebreaker.save.v2`** (format in `DESIGN.md`, code in
+`src/logic/save.js`): shards, high score, equipped/unlocked ships, permanent
+upgrade tiers, owned/equipped cosmetics, and settings (volume, screen shake).
+The Hangar's purchases (and ship/cosmetic equips) are saved immediately via
+the pure transitions in `src/logic/hangar.js`.
+The save is stamped with a `version` number; saves from an older version are
+migrated on load (v1's `huebreaker.highscore` key is folded in once, then
+left untouched), and an unknown future version is never overwritten by a
+downgrade. Missing, corrupt or hostile data degrades to a fresh save — it
+never crashes or throws.
+
+**Screen shake setting:** `settings.screenShake` (default `true`) gates every
+camera shake in the game — player hits, near misses on divers, tank kills,
+supernova booms and the wave-clear rumble. The **Settings screen** (Title `S`
+or the pause menu) toggles it and the volume; the Game reads both when a run
+is created, so screen-shake changes apply to the next run while the volume
+applies immediately (the sound bank re-renders at the new level).
 
 ## Development
 

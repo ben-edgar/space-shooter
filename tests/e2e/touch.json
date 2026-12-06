@@ -1,0 +1,107 @@
+[
+  {
+    "name": "touch: Title shows touch hints and a tap starts the game (auto-detected touch)",
+    "viewport": "phone",
+    "steps": [
+      {"wait": 800},
+      {"expectScene": "Title"},
+      {"eval": "'ontouchstart' in window || navigator.maxTouchPoints > 0", "expect": {"equals": true}},
+      {"eval": "window.game.scene.getScene('Title').touch", "expect": {"equals": true}},
+      {"eval": "window.game.scene.getScene('Title').prompt.text", "expect": {"equals": "TAP TO START"}},
+      {"eval": "window.game.scene.getScene('Title').children.list.filter((o) => o.text && (o.text.includes('DRAG LOWER SCREEN') || o.text.includes('TAP \u25c6 TO FLIP'))).length", "expect": {"equals": 2}},
+      {"shot": "shots/e2e-touch-title.png"},
+      {"tap": {"gx": 270, "gy": 300}},
+      {"waitForScene": "ShipSelect", "timeout": 3000},
+      {"tapObject": "window.game.scene.getScene('ShipSelect').startHit"},
+      {"waitForScene": "Game", "timeout": 3000},
+      {"expectScene": "Game"},
+      {"eval": "window.game.scene.getScene('Game').demo", "expect": {"equals": false}}
+    ]
+  },
+  {
+    "name": "touch: drag moves the ship, hold auto-fires, release stops, taps outside the zone do nothing",
+    "viewport": "phone",
+    "query": "scene=Game",
+    "steps": [
+      {"wait": 800},
+      {"waitFor": "window.game.scene.getScene('Game').waveCardStart === null", "timeout": 10000},
+      {"eval": "[window.game.scene.getScene('Game').flipButton !== null, window.game.scene.getScene('Game').pauseButton !== null]", "expect": {"equals": [true, true]}},
+      {"eval": "Math.round(window.game.scene.getScene('Game').player.sprite.x)", "expect": {"equals": 270}},
+      {"drag": {"gfrom": [420, 900], "gto": [120, 900], "ms": 400}},
+      {"wait": 200},
+      {"eval": "Math.round(window.game.scene.getScene('Game').player.sprite.x)", "expect": {"equals": 120}},
+      {"drag": {"gfrom": [120, 900], "gto": [400, 700], "ms": 300, "holdMs": 900}},
+      {"eval": "window.game.scene.getScene('Game').bullets.group.countActive(true) > 0", "expect": {"equals": true}},
+      {"eval": "window.__nf = window.game.scene.getScene('Game').player.nextFireAt; true"},
+      {"wait": 600},
+      {"eval": "window.game.scene.getScene('Game').player.nextFireAt === window.__nf", "expect": {"equals": true}},
+      {"eval": "Math.round(window.game.scene.getScene('Game').player.sprite.x)", "expect": {"equals": 400}},
+      {"eval": "window.__x0 = window.game.scene.getScene('Game').player.sprite.x; true"},
+      {"tap": {"gx": 270, "gy": 300}},
+      {"wait": 300},
+      {"eval": "window.game.scene.getScene('Game').player.sprite.x === window.__x0", "expect": {"equals": true}},
+      {"eval": "window.game.scene.getScene('Game').player.touchFiring", "expect": {"equals": false}},
+      {"shot": "shots/e2e-touch-game.png"}
+    ]
+  },
+  {
+    "name": "touch: flip button flips hue, pause button pauses and resumes, hints adapt",
+    "viewport": "phone",
+    "query": "scene=Game",
+    "steps": [
+      {"wait": 800},
+      {"waitFor": "window.game.scene.getScene('Game').waveCardStart === null", "timeout": 10000},
+      {"eval": "window.game.scene.getScene('Game').player.hue", "expect": {"equals": 16722902}},
+      {"tapObject": "window.game.scene.getScene('Game').flipButton"},
+      {"eval": "window.game.scene.getScene('Game').player.hue", "expect": {"equals": 2287359}},
+      {"eval": "window.game.scene.getScene('Game').gamePaused", "expect": {"equals": false}},
+      {"tapObject": "window.game.scene.getScene('Game').pauseButton"},
+      {"waitFor": "window.game.scene.getScene('Game').gamePaused === true", "timeout": 1500},
+      {"eval": "window.game.scene.getScene('Game').pauseOverlay.hint.text", "expect": {"equals": "TAP THE PAUSE BUTTON TO RESUME"}},
+      {"shot": "shots/e2e-touch-paused.png"},
+      {"tapObject": "window.game.scene.getScene('Game').pauseButton"},
+      {"waitFor": "window.game.scene.getScene('Game').gamePaused === false", "timeout": 1500}
+    ]
+  },
+  {
+    "name": "touch: GameOver shows the touch retry hint and a tap retries",
+    "viewport": "phone",
+    "query": "scene=GameOver",
+    "steps": [
+      {"wait": 800},
+      {"expectScene": "GameOver"},
+      {"eval": "window.game.scene.getScene('GameOver').prompt.text", "expect": {"equals": "TAP TO RETRY"}},
+      {"shot": "shots/e2e-touch-gameover.png"},
+      {"tap": {"gx": 270, "gy": 300}},
+      {"waitForNotScene": "GameOver", "timeout": 3000},
+      {"expectScene": "Game"},
+      {"eval": "window.game.scene.getScene('Game').attract", "expect": {"equals": false}}
+    ]
+  },
+  {
+    "name": "touch: ?touch=1 forces touch mode on a desktop viewport, and demo mode stays free of touch UI",
+    "viewport": "small",
+    "query": "scene=Game&touch=1",
+    "steps": [
+      {"wait": 800},
+      {"expectScene": "Game"},
+      {"eval": "window.game.scene.getScene('Game').flipButton !== null", "expect": {"equals": true}},
+      {"tapObject": "window.game.scene.getScene('Game').flipButton"},
+      {"eval": "window.game.scene.getScene('Game').player.hue", "expect": {"equals": 2287359}},
+      {"goto": "scene=GameOver&touch=1"},
+      {"wait": 500},
+      {"expectScene": "GameOver"},
+      {"eval": "window.game.scene.getScene('GameOver').prompt.text", "expect": {"equals": "TAP TO RETRY"}}
+    ]
+  },
+  {
+    "name": "demo mode keeps its keyboard-free autopilot with no touch UI (even with ?touch=1)",
+    "viewport": "small",
+    "query": "demo=1&touch=1",
+    "steps": [
+      {"wait": 800},
+      {"expectScene": "Game"},
+      {"eval": "[window.game.scene.getScene('Game').demo, window.game.scene.getScene('Game').flipButton === null, window.game.scene.getScene('Game').pauseButton === null]", "expect": {"equals": [true, true, true]}}
+    ]
+  }
+]
