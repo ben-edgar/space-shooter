@@ -87,7 +87,13 @@ export function wireTouchControls(scene, handlers) {
   onViewportResize(scene, place);
 
   // Two extra touch pointers: drag + flip + one spare for third fingers.
-  scene.input.addPointer(2);
+  // addPointer grows the GLOBAL input manager pool and Phaser has no
+  // removePointer, so do it once per page load, not once per Game create.
+  const inputManager = scene.game.input;
+  if (!inputManager.__touchPointersAdded) {
+    inputManager.addPointer(2);
+    inputManager.__touchPointersAdded = true;
+  }
 
   let dragPointerId = null; // the touch that owns movement, or null
 
@@ -109,7 +115,9 @@ export function wireTouchControls(scene, handlers) {
   const onMove = (pointer) => {
     const player = scene.player;
     if (dragPointerId === null || pointer.id !== dragPointerId || !player) return;
-    if (scene.gamePaused) return; // frozen world: the ship holds still
+    if (scene.gamePaused || scene.physicsPausedByCard || scene.physicsPausedByGameOver) {
+      return; // frozen world (user pause, wave card, game-over freeze): ship holds still
+    }
     player.touchTargetX = pointer.x;
     // Apply immediately (not just next frame): the last pointermove can
     // land in the same tick as the pointerup that clears the target, and

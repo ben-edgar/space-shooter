@@ -64,7 +64,20 @@ Log of the overnight build. Most recent at the bottom (summary goes on top when 
   fixed (34f59d6). 139 unit tests, 25 e2e specs pass; screenshots checked at
   desktop/phone/landscape/extremes. Note: mid-dive enemies keep their bezier
   across a mid-wave resize and finish there (accepted, noted in Enemies.js).
-- Next: milestone 2 (touch controls).
+- **M2 (touch controls): DONE (reviewer verdict SHIP).** `?touch=1` override;
+  drag lower 45% of base to steer (direct positioning, clamped), hold to
+  auto-fire, ◆ flip button bottom-right (72px), pause button top-right, tap to
+  start/retry on Title/GameOver, touch hints replace keyboard hints. Pure rules
+  in src/logic/touch.js. Keyboard and demo paths untouched (verified in specs).
+  Post-review micro-fixes: input pointer pool added once per page (Phaser has no
+  removePointer), drag frozen during wave-card/game-over freezes too.
+  Follow-ups (logged, not bugs): the flip button overlaps the far-right ship
+  lane edge (unavoidable for a ≥72px corner target; mis-taps there flip hue);
+  multi-touch can't be e2e-tested — scripts/play.mjs only dispatches one touch
+  point and scripts/ is off-limits, so "first finger owns movement" is
+  code-verified only; steering stops if the owning finger lifts while a second
+  stays down (no finger promotion yet).
+- Next: milestone 3 (save system).
 
 ## Decisions
 
