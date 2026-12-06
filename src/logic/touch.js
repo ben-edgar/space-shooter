@@ -56,7 +56,8 @@ export function flipButtonRect(base) {
 /**
  * The pause button square: top-RIGHT area inside the base, below the LIVES
  * and WAVE readouts (which end around base.y + 51) and far above the drag
- * zone, so it can never be reached by a steering drag.
+ * zone, so it can never be reached by a steering drag. The shard counter is
+ * placed BELOW this button (base.y + 121..135) so the two never overlap.
  * @param {{right: number, y: number}} base
  * @returns {{x: number, y: number, width: number, height: number}}
  */

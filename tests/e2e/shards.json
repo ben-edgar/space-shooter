@@ -23,7 +23,7 @@
     }
    },
    {
-    "name": "kill all 8 divers (seed=1 drops on kills 6 and 8 — tests/shards.test.js pins the rollDrop math)",
+    "name": "kill all 8 divers (seed=1 drops on kills 6 and 8 \u2014 tests/shards.test.js pins the rollDrop math)",
     "eval": "window.game.scene.getScene('Game').debugHitType('diver', 9)",
     "expect": {
      "equals": 8
@@ -106,7 +106,7 @@
     "timeout": 30000
    },
    {
-    "name": "no save key exists — demo runs never persist",
+    "name": "no save key exists \u2014 demo runs never persist",
     "eval": "localStorage.getItem('huebreaker.save.v2')",
     "expect": {
      "equals": null
@@ -137,7 +137,7 @@
     "resize": "desktop"
    },
    {
-    "name": "pickups survive the resize (relayout keeps them in base)",
+    "name": "pickups survive a mid-wave resize (count preserved; positions are NOT relaid out yet)",
     "eval": "window.game.scene.getScene('Game').shardPickups.count() === 6",
     "expect": {
      "equals": true

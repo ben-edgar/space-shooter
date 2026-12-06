@@ -111,7 +111,20 @@ Log of the overnight build. Most recent at the bottom (summary goes on top when 
   pipeline (no spec clears one with bullets alone); pierce/homing/novaFlip/
   aegis have unit tests but no scene-level e2e; numpad 1/2/3 don't pick.
   208 unit tests, 50 e2e specs pass.
-- Next: milestone 6 (currency).
+- **M6 (currency): DONE (reviewer verdict FIX-FIRST → fixed).** Gold shard
+  pickups (never magenta/cyan) drop per enemyTypes chances via economy.rollDrop
+  with merged run+perm mods (new 6th seeded rng channel, one draw per kill —
+  ?seed= stays honest); magnet drift/collect (pickupRadius from run magnet +
+  perm Magnetism), wave-end 600ms sweep before the card screen, HUD run
+  counter, GameOver shows earned+total, save persists, demo never saves.
+  Pure logic in src/logic/shards.js (+tests). New debug: `?shards=N`,
+  `debugEndRun()`, documented. Post-review fixes: shard HUD moved below the
+  touch pause button (was overlapping on all touch viewports — verified by
+  screenshot); dishonest e2e step name fixed (shards are NOT relaid out on
+  resize — sweep still collects them; noted as follow-up). Accepted quirk:
+  shards drift to the wreck position while the player is dead. 215 unit
+  tests, 53 e2e specs pass.
+- Next: milestone 7 (ships).
 
 ## Decisions
 

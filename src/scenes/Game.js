@@ -409,8 +409,10 @@ export default class Game extends Phaser.Scene {
     // HUD: 16px margins inside the base; the fullscreen button lives in the
     // bottom-right corner, far below any of these.
     this.scoreText.setPosition(base.x + 16, base.y + 8);
-    this.shardIcon.setPosition(base.right - 60, base.y + 67);
-    this.shardText.setPosition(base.right - 16, base.y + 60);
+    // Shard counter sits BELOW the touch pause button (y+64..y+112 on touch
+    // devices — see pauseButtonRect) so it never overlaps it on phones.
+    this.shardIcon.setPosition(base.right - 38, base.y + 128);
+    this.shardText.setPosition(base.right - 16, base.y + 121);
     this.livesText.setPosition(base.right - 16, base.y + 8);
     this.waveText.setPosition(base.right - 16, base.y + 34);
     this.hueLabel.setPosition(base.cx - 22, base.y + 16);
@@ -803,6 +805,8 @@ export default class Game extends Phaser.Scene {
     if (this.player.dead || this.stoppingAt !== null) return;
     if (this.god || this.time.now < this.invulnUntil) return;
     if (enemy.state !== 'diving') return;
+    // Colliding with the ship is not a kill-by-shot: no score, no shard drop
+    // roll (deliberate — reaching you is the enemy's win, not your reward).
     this.enemies.kill(enemy);
     if (this.consumeAegis()) return;
     this.hitPlayer();
