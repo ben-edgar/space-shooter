@@ -56,6 +56,13 @@ retried successfully; one unreproduced e2e flake during M9 — the suspected
 timing assertion was tightened in M11 and the suite has been green on ~8
 consecutive full runs since.)
 
+**Post-run note:** the user asked for a PR (`gh pr create --base main --head
+overnight-v2`). The safety baseline blocked it twice — `gh auth status`
+(gh-destructive) and `gh pr create` (gh-publish, needs user confirmation).
+No workaround attempted per the rules. To open it manually: run
+`gh pr create --base main --head overnight-v2` from the repo root, or copy
+the intended title/body from the session log; the branch is fully pushed.
+
 **Three things I'd do next:**
 1. Human play-test of waves 1–6 difficulty and the 3-run unlock pacing — the
    balance test pins the economy math, not the fun.
