@@ -1,0 +1,614 @@
+/* global Phaser */
+// The core game scene: player ship near the bottom, bullets fired upward,
+// enemy formations that fly in, sway, dive and pop when shot; player lives,
+// hit/respawn with invulnerability blink, and the run-ending game over.
+// ?demo=1 hands control to the autopilot (src/logic/autopilot.js) and loops
+// the attract mode silently instead of showing GameOver. Launched with
+// { attract: true } (by the Title) it doubles as the Title's dimmed backdrop:
+// no HUD, no keyboard, no mute/pause keys (those scenes own them).
+// P toggles pause: physics, timer events and tweens freeze, and every
+// timestamp this scene keeps on the loop clock is shifted forward on resume
+// (src/logic/pause.js) so nothing fires stale after unpause.
+import Player from '../entities/Player.js';
+import Bullets from '../entities/Bullets.js';
+import EnemyBullets from '../entities/EnemyBullets.js';
+import Enemies from '../entities/Enemies.js';
+import Starfield from '../entities/Starfield.js';
+import { isDemoMode, pauseAtMs } from '../urlOptions.js';
+import { initSfx, playSfx } from '../audio/Sfx.js';
+import { wireMuteToggle } from '../audio/muteKey.js';
+import {
+  SCORE_PER_KILL, shouldRespawn, waveConfig, cardPhase, WAVE_CARD_MS,
+} from '../logic/waves.js';
+import { canDamage, hueHex } from '../logic/hues.js';
+import { neonText } from '../ui/neonText.js';
+import { createLivesState, loseLife, isGameOver } from '../logic/lives.js';
+import { pickDiveCandidates } from '../logic/dive.js';
+import { shiftTimestamps } from '../logic/pause.js';
+
+// Hit/respawn tuning (ms).
+const SHIP_RESPAWN_DELAY_MS = 1200; // wreck pause before the ship is back
+const INVULN_MS = 2000; // blinking invulnerability after respawn
+const GAME_OVER_DELAY_MS = 1000; // freeze before the GameOver screen
+// Wrong-hue spark retrigger gate: one flicker per this many ms per bullet,
+// so a bullet lingering inside a pass-through enemy doesn't strobe.
+const SPARK_COOLDOWN_MS = 200;
+// Beat between a cleared formation and the next wave's card (ms).
+const PRE_CARD_DELAY_MS = 300;
+// Retry delay when a formation spawn is refused because one is still alive
+// (ms). Should never happen in normal play; better loud-and-safe than a
+// silently skipped wave.
+const SPAWN_RETRY_MS = 250;
+// Juice tuning (M5).
+const SHAKE_HIT_MS = 200; // player hit: medium shake
+const SHAKE_HIT_INTENSITY = 0.015;
+const SHAKE_DIVER_KILL_RADIUS = 130; // px: divers shot this close shake the screen
+const SHAKE_DIVER_KILL_MS = 120;
+const SHAKE_DIVER_KILL_INTENSITY = 0.008;
+const SHAKE_WAVE_CLEAR_MS = 150; // formation cleared: soft rumble
+const SHAKE_WAVE_CLEAR_INTENSITY = 0.005;
+const WRONG_HUE_FLASH_MS = 70; // white tint flicker on a pass-through hit
+
+export default class Game extends Phaser.Scene {
+  constructor() { super('Game'); }
+
+  create(data) {
+    // Attract mode: launched by the Title as its dimmed backdrop (no HUD,
+    // no keyboard, no P/M keys). ?demo=1 also runs the autopilot, but keeps
+    // the HUD — it's a full game the viewer watches.
+    this.attract = Boolean(data && data.attract);
+    this.demo = this.attract || isDemoMode();
+    this.score = 0;
+
+    // M5 juice: parallax starfield behind everything (depth < 0) and audio
+    // setup (gesture-gated; sounds render on the first play after a gesture,
+    // silent no-ops before that and in headless/broken audio).
+    this.starfield = new Starfield(this);
+    initSfx();
+
+    this.scoreText = this.add.text(8, 8, 'SCORE 0', {
+      fontFamily: 'monospace',
+      fontSize: '16px',
+      color: '#ffffff',
+    }).setOrigin(0, 0).setDepth(10);
+
+    this.lives = createLivesState();
+    // 16px right margin (not 8): scripts/shot.sh captures a 480px window of
+    // a 500px layout viewport, so the flex-centred canvas lands 10px right
+    // and the outer 10px of the canvas is clipped in shots. This keeps the
+    // LIVES readout whole there (and just looks airier in real browsers).
+    this.livesText = this.add.text(this.scale.width - 16, 8, `LIVES ${this.lives.lives}`, {
+      fontFamily: 'monospace',
+      fontSize: '16px',
+      color: '#ffffff',
+    }).setOrigin(1, 0).setDepth(10);
+
+    // HUD hue indicator: a "HUE" swatch top-center, filled with the
+    // player's current hue (readable at a glance during the twist).
+    const hudY = 16;
+    const hueLabel = this.add.text(this.scale.width / 2 - 22, hudY, 'HUE', {
+      fontFamily: 'monospace',
+      fontSize: '14px',
+      color: '#ffffff',
+    }).setOrigin(1, 0.5).setDepth(10);
+    this.hueSwatch = this.add.rectangle(
+      this.scale.width / 2 - 10, hudY, 18, 18, 0xffffff)
+      .setStrokeStyle(1, 0xffffff, 0.7)
+      .setDepth(10);
+    if (this.attract) {
+      // Backdrop for the Title: the dimmed attract game shows action, not
+      // chrome. The Title layered on top owns the visible state.
+      this.scoreText.setVisible(false);
+      this.livesText.setVisible(false);
+      hueLabel.setVisible(false);
+      this.hueSwatch.setVisible(false);
+    }
+
+    // M toggles mute (shared helper, M6). The attract backdrop deliberately
+    // does NOT wire it: the Title on top owns the M key, so a single press
+    // can never toggle twice.
+    if (!this.attract) wireMuteToggle(this);
+
+    this.bullets = new Bullets(this);
+    this.enemyBullets = new EnemyBullets(this);
+    this.enemies = new Enemies(this, this.enemyBullets);
+    // The attract backdrop registers no player keys: the autopilot drives
+    // the ship and the Title's SPACE handling stays uncontested.
+    this.player = new Player(this, this.scale.width / 2, this.scale.height - 50, {
+      attract: this.attract,
+    });
+    this.updateHueHud();
+
+    // NOTE on callback arg order: for overlap(group, sprite) Phaser runs
+    // collideSpriteVsGroup, whose callback receives (sprite, groupChild) —
+    // swapped vs the registration order. The handlers below expect that.
+
+    // Player deaths come from enemy bullets and from divers on contact;
+    // formation/returning enemies never touch the player's row.
+    this.physics.add.overlap(
+      this.enemyBullets.group, this.player.sprite,
+      this.onEnemyBulletHitPlayer, undefined, this);
+    this.physics.add.overlap(
+      this.enemies.group, this.player.sprite,
+      this.onDivingEnemyHitPlayer, undefined, this);
+    // Player shots vs enemies (group vs group keeps (bullet, enemy) order).
+    this.physics.add.overlap(
+      this.bullets.group, this.enemies.group,
+      this.onBulletHitEnemy, undefined, this);
+
+    // Cyan pop for the player (shares the spark texture, own tint).
+    this.playerFx = this.add.particles(0, 0, 'spark', {
+      speed: { min: 90, max: 260 },
+      lifespan: 420,
+      scale: { start: 1.5, end: 0 },
+      alpha: { start: 1, end: 0 },
+      tint: 0x22e6ff,
+      blendMode: 'ADD',
+      emitting: false,
+    }).setDepth(5);
+
+    // White half of the death burst: bigger and brighter than the cyan pop,
+    // so losing a life reads as a proper explosion.
+    this.deathFx = this.add.particles(0, 0, 'spark', {
+      speed: { min: 120, max: 340 },
+      lifespan: 520,
+      scale: { start: 1.8, end: 0 },
+      alpha: { start: 1, end: 0 },
+      tint: 0xffffff,
+      blendMode: 'ADD',
+      emitting: false,
+    }).setDepth(5);
+
+    // Wrong-hue pass-through feedback: a tiny gray flicker at the impact
+    // point. Deliberately weak — the bullet is NOT consumed.
+    this.missFx = this.add.particles(0, 0, 'spark', {
+      speed: { min: 20, max: 70 },
+      lifespan: 140,
+      scale: { start: 0.7, end: 0 },
+      alpha: { start: 0.8, end: 0 },
+      tint: 0xbfc3cc,
+      blendMode: 'ADD',
+      emitting: false,
+    }).setDepth(5);
+
+    this.respawnSince = null; // scene time the formation was cleared, or null
+    this.invulnUntil = 0; // hits ignored until this scene time
+    this.respawnAt = null; // scene time to bring the wrecked ship back
+    this.stoppingAt = null; // scene time for the game-over freeze, or null
+    this.diveLastAt = null; // dive scheduler base time (see pickDiveCandidates)
+    this.diveFirst = false; // next dive uses the short first delay
+    // Wave flow: 'active' while a formation fights, 'card' while the WAVE N
+    // intro card is up (world frozen), 'gap' briefly after a clear.
+    this.waveNumber = 0;
+    this.waveCfg = waveConfig(1);
+    this.waveCardStart = null; // scene time the current card appeared
+    this.waveCardText = null;
+
+    // Pause state (M6). The loop clock keeps running while paused; every
+    // timestamp this scene records is shifted forward on resume so no
+    // deadline fires stale (see src/logic/pause.js).
+    this.gamePaused = false;
+    this.pausedAt = null; // loop time the pause began, or null
+    this.pauseOverlay = null; // [dim, ...neon label, hint] game objects while paused
+    // Physics is frozen by up to three independent holders; the world only
+    // runs again when the LAST holder lets go (see syncPhysicsPause), so
+    // e.g. resuming the user pause must not stomp the wave-card freeze.
+    this.physicsPausedByUser = false; // P key / ?pauseat auto-pause
+    this.physicsPausedByCard = false; // WAVE N card is showing
+    this.physicsPausedByGameOver = false; // final-death freeze before GameOver
+    // Debug seam for pause screenshots: ?pauseat=<ms> auto-pauses the Game
+    // once at that scene time, then never again. The attract backdrop leaves
+    // pause to the Title.
+    this.autoPauseAt = this.attract ? null : pauseAtMs();
+    if (!this.attract) {
+      this.onPauseKey = () => this.togglePause();
+      this.input.keyboard.on('keydown-P', this.onPauseKey);
+      // The per-scene KeyboardPlugin drops listeners on shutdown anyway;
+      // this explicit off is cheap insurance against a stale toggle.
+      this.events.once('shutdown', () => {
+        this.input.keyboard.off('keydown-P', this.onPauseKey);
+      });
+    }
+
+    this.startWave(1, this.time.now);
+  }
+
+  /** P: toggle pause (keydown events fire even while the world is frozen). */
+  togglePause() {
+    if (this.gamePaused) this.resumeFromPause();
+    else this.pauseGame();
+  }
+
+  /** Freeze physics, timer events and tweens; raise the PAUSED overlay. */
+  pauseGame() {
+    if (this.gamePaused) return;
+    this.gamePaused = true;
+    this.pausedAt = this.time.now;
+    // Phaser's own bookkeeping is frozen (no drift): Clock.paused stops
+    // timer events (spawn retry, flash clears) while now keeps tracking the
+    // loop clock, pauseAll skips tween steps entirely, and the physics world
+    // simply stops stepping. Our own loop-clock timestamps are shifted on
+    // resume instead.
+    this.time.paused = true;
+    this.tweens.pauseAll();
+    this.physicsPausedByUser = true;
+    this.syncPhysicsPause();
+    const { width, height } = this.scale;
+    const dim = this.add.rectangle(
+      width / 2, height / 2, width, height, 0x05010f, 0.6).setDepth(30);
+    // M7: layered-stroke glow instead of a shadow blur (no box artifact).
+    // All three layers are destroyed together on resume.
+    const label = neonText(this, width / 2, height / 2 - 16, 'PAUSED', {
+      fontSize: '40px',
+      color: '#d9fbff',
+      glow: '#22e6ff',
+      outer: 8,
+      depth: 31,
+    });
+    const hint = this.add.text(width / 2, height / 2 + 32, 'PRESS P TO RESUME', {
+      fontFamily: 'monospace',
+      fontSize: '14px',
+      color: '#9aa0b4',
+    }).setOrigin(0.5).setDepth(31);
+    this.pauseOverlay = [dim, ...label, hint];
+  }
+
+  /**
+   * Physics runs only while NO holder needs it frozen: user pause, the
+   * wave-card display and the game-over freeze each raise a flag and call
+   * this; whichever releases last actually resumes the world.
+   */
+  syncPhysicsPause() {
+    const frozen = this.physicsPausedByUser || this.physicsPausedByCard
+      || this.physicsPausedByGameOver;
+    if (frozen) this.physics.pause();
+    else this.physics.resume();
+  }
+
+  /** Unfreeze and shift every saved timestamp past the paused window. */
+  resumeFromPause() {
+    if (!this.gamePaused) return;
+    const delta = this.time.now - this.pausedAt;
+    this.gamePaused = false;
+    this.pausedAt = null;
+    for (const obj of this.pauseOverlay) obj.destroy();
+    this.pauseOverlay = null;
+    // Shift BEFORE unfreezing so the first resumed frame already sees the
+    // shifted deadlines (dive gaps, respawns, wave card, cooldowns).
+    shiftTimestamps(this.timeBookkeeping(), delta);
+    // pauseGame() owns the ONLY tweens.pauseAll() call, so resumeAll() can
+    // only ever undo the user pause (card/game-over freezes never pause
+    // tweens) — resuming mid-card also correctly continues the card fade.
+    this.tweens.resumeAll();
+    this.time.paused = false;
+    // Release only the user holder; the wave card or game-over freeze may
+    // still need the world frozen (syncPhysicsPause decides).
+    this.physicsPausedByUser = false;
+    this.syncPhysicsPause();
+  }
+
+  /**
+   * Every loop-clock timestamp this scene (and its live entities) keeps —
+   * the targets shiftTimestamps shifts over a pause. null/undefined fields
+   * are skipped by the helper.
+   */
+  timeBookkeeping() {
+    const targets = [
+      { obj: this, keys: [
+        'waveCardStart', 'respawnAt', 'stoppingAt', 'invulnUntil',
+        'respawnSince', 'diveLastAt', 'autoPauseAt',
+      ] },
+      { obj: this.player, keys: ['nextFireAt', 'lastFlipAt'] },
+    ];
+    for (const b of this.bullets.group.getChildren()) {
+      if (b.active) targets.push({ obj: b, keys: ['lastSparkAt'] });
+    }
+    for (const e of this.enemies.group.getChildren()) {
+      if (!e.active) continue;
+      targets.push({ obj: e, keys: ['settleTimeMs'] });
+      if (e.dive) targets.push({ obj: e.dive, keys: ['startedAt'] });
+    }
+    return targets;
+  }
+
+  /** Repaint the HUD hue swatch from the player's current hue. */
+  updateHueHud() {
+    this.hueSwatch.setFillStyle(this.player.hue);
+  }
+
+  /**
+   * Show the "WAVE N" intro card for wave n and freeze the world; when the
+   * card finishes (driven by the pure cardPhase in src/logic/waves.js) the
+   * formation flies in.
+   * @param {number} n 1-based wave number
+   * @param {number} now scene time in ms
+   */
+  startWave(n, now) {
+    this.waveNumber = n;
+    this.waveCfg = waveConfig(n);
+    this.waveCardStart = now;
+    this.physicsPausedByCard = true; // the world is frozen while the card is up
+    this.syncPhysicsPause();
+    if (this.attract) return; // Title backdrop: no card, no sound (M6 review)
+    playSfx('waveStart');
+    // M7: layered-stroke neon glow (same helper as PAUSED), no box artifact.
+    const glow = hueHex(this.player.hue);
+    this.waveCardText = neonText(
+      this, this.scale.width / 2, this.scale.height / 2 - 40, `WAVE ${n}`, {
+        fontSize: '40px',
+        color: glow,
+        glow,
+        depth: 20,
+      });
+    for (const layer of this.waveCardText) layer.setAlpha(0);
+    // Fade via a proxy value scaled onto each layer's designed alpha (the
+    // halo layers sit at 0.3/0.55 under the core — tweening all of them to
+    // 1 would make the glow fully opaque).
+    const baseAlpha = [0.3, 0.55, 1];
+    this.tweens.add({
+      targets: { a: 0 },
+      a: 1,
+      duration: 250,
+      yoyo: true,
+      // Fade in 250 + hold + fade out 250 must total exactly WAVE_CARD_MS,
+      // the duration cardPhase uses to unfreeze the world — deriving the
+      // hold from it keeps the two from drifting apart (no frozen blank
+      // window, no early unfreeze under a still-visible card).
+      hold: WAVE_CARD_MS - 500,
+      onUpdate: (_tween, target) => {
+        this.waveCardText.forEach((layer, i) => {
+          layer.setAlpha(baseAlpha[i] * target.a);
+        });
+      },
+      onComplete: () => {
+        if (this.waveCardText) {
+          for (const layer of this.waveCardText) layer.destroy();
+          this.waveCardText = null;
+        }
+      },
+    });
+  }
+
+  /** The card is done: unfreeze and fly in this wave's formation. */
+  launchWave(now) {
+    this.waveCardStart = null;
+    this.physicsPausedByCard = false;
+    this.syncPhysicsPause();
+    this.spawnFormation(now, this.waveCfg);
+  }
+
+  /** Spawn a formation and (re)arm the dive scheduler for it. */
+  spawnFormation(time, cfg = this.waveCfg) {
+    // Enemies.spawnFormation refuses (returns false) while a formation is
+    // still alive. Rather than dropping the wave silently, retry shortly.
+    if (!this.enemies.spawnFormation(cfg)) {
+      this.time.delayedCall(SPAWN_RETRY_MS, () => {
+        this.spawnFormation(this.time.now, cfg);
+      });
+      return;
+    }
+    this.diveLastAt = time;
+    this.diveFirst = true;
+  }
+
+  /**
+   * Bullet-vs-enemy overlap. Matching hue: pop, score, bullet consumed.
+   * Wrong hue: the bullet passes through untouched — just a small gray
+   * flicker at the impact point (rate-limited so it doesn't retrigger every
+   * frame while the two overlap).
+   */
+  onBulletHitEnemy(bullet, enemy) {
+    // During the game-over freeze nothing may change: the score handed to
+    // GameOver must equal the score shown on the HUD.
+    if (this.stoppingAt !== null) return;
+    if (!bullet.active || !enemy.active || enemy.hp <= 0) return;
+    if (!canDamage(bullet.hue, enemy.hue)) {
+      const now = this.time.now;
+      if (now - bullet.lastSparkAt >= SPARK_COOLDOWN_MS) {
+        bullet.lastSparkAt = now;
+        this.missFx.explode(3, bullet.x, bullet.y);
+        // Subtle white flicker on the drone itself: the bullet passed, but
+        // the hull acknowledges the hit. Rate gate keeps it from strobing.
+        this.flashEnemy(enemy);
+      }
+      return; // pass-through: the bullet is NOT destroyed
+    }
+    bullet.destroy();
+    // Juice: shooting a diver down right next to the ship is a big moment —
+    // a short shake for that case only (never on formation kills).
+    if (enemy.state === 'diving'
+      && Math.hypot(enemy.x - this.player.sprite.x, enemy.y - this.player.sprite.y)
+        < SHAKE_DIVER_KILL_RADIUS) {
+      this.cameras.main.shake(SHAKE_DIVER_KILL_MS, SHAKE_DIVER_KILL_INTENSITY);
+    }
+    this.enemies.kill(enemy);
+    this.score += SCORE_PER_KILL;
+    this.scoreText.setText(`SCORE ${this.score}`);
+  }
+
+  /**
+   * Very brief solid-white tint on an enemy (wrong-hue pass-through feedback).
+   * Rate-limited by the caller's spark cooldown; the pending clear is stored
+   * on the enemy so re-hits restart instead of stacking.
+   */
+  flashEnemy(enemy) {
+    if (enemy.flashTimer) enemy.flashTimer.remove(false);
+    enemy.setTintFill(0xffffff);
+    enemy.flashTimer = this.time.delayedCall(WRONG_HUE_FLASH_MS, () => {
+      enemy.flashTimer = null;
+      if (enemy.active) enemy.clearTint();
+    });
+  }
+
+  /** Enemy bullet vs ship: the bullet is eaten, then the ship is hit.
+   * (overlap(group, sprite) delivers the sprite as the first argument.) */
+  onEnemyBulletHitPlayer(_sprite, bullet) {
+    if (!bullet || !bullet.active) return;
+    if (this.player.dead || this.stoppingAt !== null) return;
+    if (this.time.now < this.invulnUntil) return; // invulnerable: pass through
+    bullet.destroy();
+    this.hitPlayer();
+  }
+
+  /** Diving enemy vs ship: both are lost in the crash.
+   * (overlap(group, sprite) delivers the sprite as the first argument.) */
+  onDivingEnemyHitPlayer(_sprite, enemy) {
+    if (!enemy || !enemy.active) return;
+    if (this.player.dead || this.stoppingAt !== null) return;
+    if (this.time.now < this.invulnUntil) return;
+    if (enemy.state !== 'diving') return;
+    this.enemies.kill(enemy);
+    this.hitPlayer();
+  }
+
+  /** Lose a life: explode the ship, shake, flash, then respawn or end. */
+  hitPlayer() {
+    this.lives = loseLife(this.lives);
+    this.livesText.setText(`LIVES ${this.lives.lives}`);
+    // M5 juice: bigger white + cyan burst, a medium camera shake and a brief
+    // red flash (the ship itself vanishes under the explosion, so the flash
+    // carries the "you got hit" tint cue).
+    this.playerFx.explode(24, this.player.sprite.x, this.player.sprite.y);
+    this.deathFx.explode(22, this.player.sprite.x, this.player.sprite.y);
+    this.cameras.main.shake(SHAKE_HIT_MS, SHAKE_HIT_INTENSITY);
+    this.cameras.main.flash(150, 255, 70, 90);
+    if (!this.attract) playSfx('playerDeath');
+    // Kill any leftover invuln-blink tween so it can't write alpha back onto
+    // the wrecked ship later.
+    this.tweens.killTweensOf(this.player.sprite);
+    this.player.die();
+    if (isGameOver(this.lives)) {
+      // Freeze the action briefly, then GameOver (or an attract-mode loop).
+      // Pausing physics guarantees no overlap callbacks can fire during the
+      // freeze, so this.score stays equal to the displayed score.
+      this.physicsPausedByGameOver = true;
+      this.syncPhysicsPause();
+      this.stoppingAt = this.time.now + GAME_OVER_DELAY_MS;
+    } else {
+      this.respawnAt = this.time.now + SHIP_RESPAWN_DELAY_MS;
+    }
+  }
+
+  /** Bring the ship back and blink it invulnerable for a couple of seconds. */
+  respawnPlayer(time) {
+    this.player.respawn();
+    this.invulnUntil = time + INVULN_MS;
+    const sprite = this.player.sprite;
+    this.tweens.add({
+      targets: sprite,
+      alpha: 0.2,
+      duration: INVULN_MS / 8,
+      yoyo: true,
+      repeat: 7, // 8 half-cycles ≈ the full invulnerability window
+      onComplete: () => sprite.setAlpha(1),
+    });
+  }
+
+  /** Ask the pure scheduler whether some formation enemy dives this frame.
+   * Gap/delay knobs flow from the current wave config. */
+  maybeStartDive(time) {
+    const alive = this.enemies.group.getChildren().filter((e) => e.active);
+    const result = pickDiveCandidates(
+      alive.map((e, i) => ({ index: i, state: e.state })),
+      time,
+      this.diveLastAt,
+      {
+        first: this.diveFirst,
+        firstDelayMs: this.waveCfg.dive.firstDelayMs,
+        minGapMs: this.waveCfg.dive.minGapMs,
+        maxGapMs: this.waveCfg.dive.maxGapMs,
+      },
+    );
+    if (result.diveIndex !== null) {
+      const started = this.enemies.beginDive(alive[result.diveIndex], this.player.sprite.x);
+      if (started) {
+        this.diveLastAt = result.lastDiveAt;
+        this.diveFirst = false;
+      }
+    }
+  }
+
+  update(time) {
+    // Paused: everything below is frozen. P resumes (keydown event) and M
+    // still toggles mute (shared helper listens independently).
+    if (this.gamePaused) return;
+
+    // Debug seam (?pauseat=<ms>): auto-pause once, for pause screenshots.
+    if (this.autoPauseAt !== null && time >= this.autoPauseAt) {
+      this.autoPauseAt = null;
+      this.togglePause();
+      return;
+    }
+
+    // The starfield keeps drifting through cards, freezes and respawns —
+    // scroll it before any early return.
+    this.starfield.update(time);
+
+    // Game-over freeze: hold the world still, then leave the scene.
+    if (this.stoppingAt !== null) {
+      if (time >= this.stoppingAt) {
+        if (this.demo) {
+          this.scene.restart(); // attract mode loops silently
+        } else {
+          this.scene.start('GameOver', { score: this.score });
+        }
+      }
+      return;
+    }
+
+    // WAVE card: the world is frozen until the card's duration elapses,
+    // then the formation launches. Driven by the pure cardPhase function.
+    if (this.waveCardStart !== null) {
+      const phase = cardPhase(time, this.waveCardStart, WAVE_CARD_MS);
+      if (phase === 'done') this.launchWave(time);
+      // 'showing': keep the frame frozen (no updates, no overlaps).
+      if (phase !== 'idle') return;
+    }
+
+    // Scheduled respawn of the wrecked ship.
+    if (this.respawnAt !== null && time >= this.respawnAt && this.player.dead) {
+      this.respawnAt = null;
+      this.respawnPlayer(time);
+    }
+
+    if (!this.player.dead) {
+      if (this.demo) {
+        // Threats: enemy bullets plus any diver (the autopilot dodges both).
+        const threats = [
+          ...this.enemyBullets.positions(),
+          ...this.enemies.diverPositions(),
+        ];
+        const before = this.player.hue;
+        this.player.autopilotUpdate(
+          time, this.bullets, this.enemies.aliveTargets(), threats);
+        if (this.player.hue !== before) this.updateHueHud();
+      } else {
+        const before = this.player.hue;
+        this.player.update(time, this.bullets);
+        if (this.player.hue !== before) this.updateHueHud();
+      }
+    }
+
+    this.bullets.update();
+    this.enemyBullets.update();
+    this.enemies.update(time, this.player.dead ? null : this.player.sprite);
+    this.maybeStartDive(time);
+
+    // Wave loop: once the formation is cleared, start the timer; after the
+    // delay the next wave's card comes up. The delay lives in the pure
+    // module src/logic/waves.js.
+    if (this.respawnSince === null && this.enemies.isEmpty()) {
+      this.respawnSince = time;
+      // Soft rumble marks the wave-clear moment (not a per-kill shake).
+      this.cameras.main.shake(SHAKE_WAVE_CLEAR_MS, SHAKE_WAVE_CLEAR_INTENSITY);
+      // Sweep leftover enemy bullets so the frozen card starts clean.
+      for (const b of [...this.enemyBullets.group.getChildren()]) {
+        if (b.active) b.destroy();
+      }
+    }
+    if (shouldRespawn(time, this.respawnSince, PRE_CARD_DELAY_MS)) {
+      this.respawnSince = null;
+      this.startWave(this.waveNumber + 1, time);
+    }
+  }
+}

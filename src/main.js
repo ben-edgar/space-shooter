@@ -1,13 +1,47 @@
-// Boot scene placeholder: proves Phaser, jsfxr and the screenshot script work.
-// Replace with the real game.
-class Boot extends Phaser.Scene {
-  constructor() { super('Boot'); }
-  create() {
-    const { width, height } = this.scale;
-    this.add.text(width / 2, height / 2, 'BOOT OK', { fontFamily: 'monospace', fontSize: '32px', color: '#33ff99' }).setOrigin(0.5);
-    const sfxOk = typeof window.sfxr?.generate === 'function' || typeof window.jsfxr?.sfxr?.generate === 'function';
-    this.add.text(width / 2, height / 2 + 40, `phaser ${Phaser.VERSION} · sfxr ${sfxOk ? 'ok' : 'MISSING'}`, { fontFamily: 'monospace', fontSize: '16px', color: '#ffffff' }).setOrigin(0.5);
+// HUEBREAKER entry point. Registers the scenes and honours the URL options:
+// ?scene=<Key> boots that scene first (Phaser boots the first scene in the
+// list); ?demo=1 alone starts the Game scene in attract mode.
+import Title from './scenes/Title.js';
+import Game from './scenes/Game.js';
+import GameOver from './scenes/GameOver.js';
+import { isDemoMode, requestedScene } from './urlOptions.js';
+
+const allScenes = [Title, Game, GameOver];
+const SCENES_BY_KEY = { Title, Game, GameOver };
+
+let sceneList = allScenes;
+const requested = requestedScene();
+if (requested) {
+  const key = requested.toLowerCase();
+  const entry = Object.entries(SCENES_BY_KEY).find(
+    ([name]) => name.toLowerCase() === key,
+  );
+  const match = entry && entry[1];
+  if (match) {
+    sceneList = [match, ...allScenes.filter((s) => s !== match)];
   }
+  // Unknown keys are ignored; fall through to the demo/default rule below.
+} else if (isDemoMode()) {
+  // ?demo=1 with no scene: start the Game scene in demo mode.
+  sceneList = [Game, ...allScenes.filter((s) => s !== Game)];
 }
 
-new Phaser.Game({ type: Phaser.AUTO, width: 480, height: 640, backgroundColor: '#05010f', scene: [Boot] });
+// Exposed for debugging from the browser console (window.game.scene, etc.).
+window.game = new Phaser.Game({
+  type: Phaser.AUTO,
+  width: 480,
+  height: 640,
+  backgroundColor: '#05010f',
+  // Headless Chrome (scripts/shot.sh with --virtual-time-budget) does not
+  // pump requestAnimationFrame under virtual time, so screenshots would
+  // freeze after a few frames. Timer-driven stepping keeps the simulation
+  // in sync with virtual time there; real browsers keep the smooth rAF loop.
+  fps: {
+    forceSetTimeOut: /HeadlessChrome/i.test(navigator.userAgent),
+  },
+  physics: {
+    default: 'arcade',
+    arcade: { gravity: { y: 0 }, debug: false },
+  },
+  scene: sceneList,
+});
