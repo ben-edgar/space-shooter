@@ -42,6 +42,20 @@ declares the Phaser global instead.)
 
 Log of the overnight build. Most recent at the bottom (summary goes on top when the run ends).
 
+## v2 log
+
+- **Step 0 (branch):** on `overnight-v2`, pushed to origin.
+- **Step 1 (design):** "v2" section added to `DESIGN.md`: enemy roster (6 types
+  incl. splitlings), 15-upgrade run pool with rarities, 4 ships, 4 permanent
+  tracks, 14 cosmetics, shard economy (first ship = 100 shards ≈ 3 new-player
+  runs), save format, screen/touch plan, new-player first-runs arc. Data tables
+  written as pure modules with tests: `src/logic/enemyTypes.js`, `economy.js`,
+  `upgrades.js` (incl. seeded `draftUpgrades`), `ships.js`, `shop.js`, and
+  `save.js` (format + `defaultSave()` only; load/save hardening comes with
+  milestone 3). `tests/v2data.test.js` covers them; 125/125 tests pass.
+- Next: milestone 1 (any screen size, Scale.EXPAND 540×960, fullscreen, HUD,
+  `?wave=`/`?seed=`).
+
 ## Decisions
 
 - Game name: **HUEBREAKER**. Twist: hue matching (magenta/cyan), see `DESIGN.md`.
