@@ -3,12 +3,13 @@
 // list); ?demo=1 alone starts the Game scene in attract mode.
 import Title from './scenes/Title.js';
 import ShipSelect from './scenes/ShipSelect.js';
+import Hangar from './scenes/Hangar.js';
 import Game from './scenes/Game.js';
 import GameOver from './scenes/GameOver.js';
 import { isDemoMode, requestedScene } from './urlOptions.js';
 
-const allScenes = [Title, ShipSelect, Game, GameOver];
-const SCENES_BY_KEY = { Title, ShipSelect, Game, GameOver };
+const allScenes = [Title, ShipSelect, Hangar, Game, GameOver];
+const SCENES_BY_KEY = { Title, ShipSelect, Hangar, Game, GameOver };
 
 let sceneList = allScenes;
 const requested = requestedScene();

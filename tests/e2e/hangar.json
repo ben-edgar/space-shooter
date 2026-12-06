@@ -1,0 +1,188 @@
+[
+  {
+    "name": "hangar: Title H opens it; buy Wasp, Hull tier 1 and cosmetics all persist; LAUNCH flies the equipped ship with hull lives",
+    "viewport": "small",
+    "storage": {
+      "huebreaker.save.v2": "{\"version\":2,\"shards\":500,\"highScore\":0,\"equippedShip\":\"whisper\",\"unlockedShips\":[\"whisper\"],\"perm\":{\"hull\":0,\"precision\":0,\"magnetism\":0,\"scavenger\":0},\"ownedCosmetics\":[\"color.neon\",\"trail.dot\",\"boom.burst\"],\"equippedCosmetics\":{\"color\":\"color.neon\",\"trail\":\"trail.dot\",\"boom\":\"boom.burst\"},\"settings\":{\"volume\":0.8,\"screenShake\":true}}"
+    },
+    "steps": [
+      {"wait": 800},
+      {"expectScene": "Title"},
+      {"press": "H"},
+      {"waitForScene": "Hangar", "timeout": 3000},
+      {"expectScene": "Hangar"},
+      {"eval": "[window.game.scene.getScene('Hangar').tab, window.game.scene.getScene('Hangar').save.shards, window.game.scene.getScene('Hangar').balanceText.text]", "expect": {"equals": [0, 500, "◆ 500"]}},
+      {"shot": "shots/m8-hangar-ships.png"},
+      {"press": "ArrowDown"},
+      {"eval": "[window.game.scene.getScene('Hangar').cursor[0], window.game.scene.getScene('Hangar').rows[1].ship.id]", "expect": {"equals": [1, "wasp"]}},
+      {"press": "Space"},
+      {"eval": "(() => { const s = window.game.scene.getScene('Hangar').save; return [s.shards, s.unlockedShips.includes('wasp'), s.equippedShip]; })()", "expect": {"equals": [400, true, "wasp"]}},
+      {"expectStorage": {"key": "huebreaker.save.v2", "contains": "\"equippedShip\":\"wasp\""}},
+      {"press": "2"},
+      {"eval": "window.game.scene.getScene('Hangar').tab", "expect": {"equals": 1}},
+      {"shot": "shots/m8-hangar-upgrades.png"},
+      {"press": "Space"},
+      {"eval": "(() => { const s = window.game.scene.getScene('Hangar').save; return [s.shards, s.perm.hull]; })()", "expect": {"equals": [250, 1]}},
+      {"expectStorage": {"key": "huebreaker.save.v2", "contains": "\"hull\":1"}},
+      {"press": "3"},
+      {"eval": "window.game.scene.getScene('Hangar').tab", "expect": {"equals": 2}},
+      {"shot": "shots/m8-hangar-cosmetics.png"},
+      {"press": "ArrowDown"},
+      {"press": "ArrowRight"},
+      {"eval": "(() => { const h = window.game.scene.getScene('Hangar'); return [h.cursor[2].group, h.cursor[2].index, h.currentEntry().cosmetic.id]; })()", "expect": {"equals": [1, 1, "trail.ribbon"]}},
+      {"press": "Space"},
+      {"eval": "(() => { const s = window.game.scene.getScene('Hangar').save; return [s.shards, s.equippedCosmetics.trail]; })()", "expect": {"equals": [190, "trail.ribbon"]}},
+      {"expectStorage": {"key": "huebreaker.save.v2", "contains": "\"trail\":\"trail.ribbon\""}},
+      {"press": "ArrowDown"},
+      {"eval": "window.game.scene.getScene('Hangar').currentEntry().cosmetic.id", "expect": {"equals": "boom.ring"}},
+      {"press": "Space"},
+      {"eval": "(() => { const s = window.game.scene.getScene('Hangar').save; return [s.shards, s.equippedCosmetics.boom]; })()", "expect": {"equals": [110, "boom.ring"]}},
+      {"expectStorage": {"key": "huebreaker.save.v2", "contains": "\"boom\":\"boom.ring\""}},
+      {"press": "1"},
+      {"press": "ArrowUp"},
+      {"eval": "window.game.scene.getScene('Hangar').currentEntry().ship.id", "expect": {"equals": "whisper"}},
+      {"press": "Space"},
+      {"eval": "window.game.scene.getScene('Hangar').save.equippedShip", "expect": {"equals": "whisper"}},
+      {"expectStorage": {"key": "huebreaker.save.v2", "contains": "\"equippedShip\":\"whisper\""}},
+      {"press": "Enter"},
+      {"waitForScene": "Game", "timeout": 3000},
+      {"expectScene": "Game"},
+      {"eval": "[window.game.scene.getScene('Game').shipId, window.game.scene.getScene('Game').lives.lives]", "expect": {"equals": ["whisper", 4]}},
+      {"shot": "shots/m8-hangar-launched.png"}
+    ]
+  },
+  {
+    "name": "hangar: purchases survive a reload (localStorage is the source of truth)",
+    "viewport": "small",
+    "storage": {
+      "huebreaker.save.v2": "{\"version\":2,\"shards\":500,\"highScore\":0,\"equippedShip\":\"whisper\",\"unlockedShips\":[\"whisper\"],\"perm\":{\"hull\":0,\"precision\":0,\"magnetism\":0,\"scavenger\":0},\"ownedCosmetics\":[\"color.neon\",\"trail.dot\",\"boom.burst\"],\"equippedCosmetics\":{\"color\":\"color.neon\",\"trail\":\"trail.dot\",\"boom\":\"boom.burst\"},\"settings\":{\"volume\":0.8,\"screenShake\":true}}"
+    },
+    "steps": [
+      {"wait": 800},
+      {"press": "H"},
+      {"waitForScene": "Hangar", "timeout": 3000},
+      {"press": "ArrowDown"},
+      {"press": "Space"},
+      {"eval": "window.game.scene.getScene('Hangar').save.shards", "expect": {"equals": 400}},
+      {"reload": true},
+      {"wait": 800},
+      {"press": "H"},
+      {"waitForScene": "Hangar", "timeout": 3000},
+      {"expectScene": "Hangar"},
+      {"eval": "(() => { const s = window.game.scene.getScene('Hangar').save; return [s.shards, s.unlockedShips.includes('wasp'), s.equippedShip]; })()", "expect": {"equals": [400, true, "wasp"]}},
+      {"expectStorage": {"key": "huebreaker.save.v2", "contains": "\"shards\":400"}}
+    ]
+  },
+  {
+    "name": "hangar: Game Over routes to it with H, and H/Escape leaves back to the Title",
+    "viewport": "small",
+    "query": "scene=GameOver",
+    "steps": [
+      {"wait": 600},
+      {"expectScene": "GameOver"},
+      {"shot": "shots/m8-gameover-hangar.png"},
+      {"press": "H"},
+      {"waitForScene": "Hangar", "timeout": 3000},
+      {"expectScene": "Hangar"},
+      {"press": "Escape"},
+      {"waitForScene": "Title", "timeout": 3000},
+      {"expectScene": "Title"},
+      {"press": "Space"},
+      {"waitForScene": "ShipSelect", "timeout": 3000},
+      {"expectScene": "ShipSelect"}
+    ]
+  },
+  {
+    "name": "hangar effects: Hull and Precision perm tiers apply at run start (lives + fire cooldown)",
+    "viewport": "small",
+    "query": "scene=Game",
+    "storage": {
+      "huebreaker.save.v2": "{\"version\":2,\"shards\":0,\"highScore\":0,\"equippedShip\":\"whisper\",\"unlockedShips\":[\"whisper\"],\"perm\":{\"hull\":1,\"precision\":1,\"magnetism\":0,\"scavenger\":0},\"ownedCosmetics\":[\"color.neon\",\"trail.dot\",\"boom.burst\"],\"equippedCosmetics\":{\"color\":\"color.neon\",\"trail\":\"trail.dot\",\"boom\":\"boom.burst\"},\"settings\":{\"volume\":0.8,\"screenShake\":true}}"
+    },
+    "steps": [
+      {"wait": 800},
+      {"expectScene": "Game"},
+      {"eval": "[window.game.scene.getScene('Game').shipId, window.game.scene.getScene('Game').lives.lives, Math.round(window.game.scene.getScene('Game').player.fireDelayMs)]", "expect": {"equals": ["whisper", 4, 185]}},
+      {"eval": "window.game.scene.getScene('Game').livesText.text", "expect": {"contains": "LIVES 4"}}
+    ]
+  },
+  {
+    "name": "hangar (touch, phone): tap HANGAR on the Title, tap tabs, tap rows to buy, tap LAUNCH",
+    "viewport": "phone",
+    "storage": {
+      "huebreaker.save.v2": "{\"version\":2,\"shards\":500,\"highScore\":0,\"equippedShip\":\"whisper\",\"unlockedShips\":[\"whisper\"],\"perm\":{\"hull\":0,\"precision\":0,\"magnetism\":0,\"scavenger\":0},\"ownedCosmetics\":[\"color.neon\",\"trail.dot\",\"boom.burst\"],\"equippedCosmetics\":{\"color\":\"color.neon\",\"trail\":\"trail.dot\",\"boom\":\"boom.burst\"},\"settings\":{\"volume\":0.8,\"screenShake\":true}}"
+    },
+    "steps": [
+      {"wait": 800},
+      {"expectScene": "Title"},
+      {"shot": "shots/m8-title-hangar-phone.png"},
+      {"tapObject": "window.game.scene.getScene('Title').hangarHit"},
+      {"waitForScene": "Hangar", "timeout": 3000},
+      {"expectScene": "Hangar"},
+      {"shot": "shots/m8-hangar-phone-ships.png"},
+      {"tapObject": "window.game.scene.getScene('Hangar').rows[1].hit"},
+      {"eval": "(() => { const s = window.game.scene.getScene('Hangar').save; return [s.shards, s.equippedShip]; })()", "expect": {"equals": [400, "wasp"]}},
+      {"tapObject": "window.game.scene.getScene('Hangar').tabHits[1]"},
+      {"eval": "window.game.scene.getScene('Hangar').tab", "expect": {"equals": 1}},
+      {"shot": "shots/m8-hangar-phone-upgrades.png"},
+      {"tapObject": "window.game.scene.getScene('Hangar').rows[0].hit"},
+      {"eval": "(() => { const s = window.game.scene.getScene('Hangar').save; return [s.shards, s.perm.hull]; })()", "expect": {"equals": [250, 1]}},
+      {"tapObject": "window.game.scene.getScene('Hangar').tabHits[2]"},
+      {"eval": "window.game.scene.getScene('Hangar').tab", "expect": {"equals": 2}},
+      {"shot": "shots/m8-hangar-phone-cosmetics.png"},
+      {"tapObject": "window.game.scene.getScene('Hangar').rows[7].hit"},
+      {"eval": "(() => { const s = window.game.scene.getScene('Hangar').save; return [s.shards, s.equippedCosmetics.trail]; })()", "expect": {"equals": [190, "trail.ribbon"]}},
+      {"tapObject": "window.game.scene.getScene('Hangar').launchHit"},
+      {"waitForScene": "Game", "timeout": 3000},
+      {"expectScene": "Game"},
+      {"eval": "[window.game.scene.getScene('Game').shipId, window.game.scene.getScene('Game').lives.lives]", "expect": {"equals": ["wasp", 3]}}
+    ]
+  },
+  {
+    "name": "hangar cosmetics in-game: equipped color accent, plasma trail and supernova boom render",
+    "viewport": "small",
+    "query": "scene=Game&god=1",
+    "storage": {
+      "huebreaker.save.v2": "{\"version\":2,\"shards\":0,\"highScore\":0,\"equippedShip\":\"whisper\",\"unlockedShips\":[\"whisper\"],\"perm\":{\"hull\":0,\"precision\":0,\"magnetism\":0,\"scavenger\":0},\"ownedCosmetics\":[\"color.neon\",\"trail.dot\",\"boom.burst\",\"color.amber\",\"trail.plasma\",\"boom.supernova\"],\"equippedCosmetics\":{\"color\":\"color.amber\",\"trail\":\"trail.plasma\",\"boom\":\"boom.supernova\"},\"settings\":{\"volume\":0.8,\"screenShake\":true}}"
+    },
+    "steps": [
+      {"wait": 800},
+      {"expectScene": "Game"},
+      {"eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.player.accent !== null, g.player.accent.tintTopLeft, g.trailFx.style, g.enemies.boomStyle]; })()", "expect": {"equals": [true, 16757575, "trail.plasma", "boom.supernova"]}},
+      {"waitFor": "window.game.scene.getScene('Game').waveCardStart === null", "timeout": 10000},
+      {"keyDown": "Space"},
+      {"wait": 500},
+      {"keyUp": "Space"},
+      {"shot": "shots/m8-game-cosmetics-trail.png"},
+      {"eval": "window.game.scene.getScene('Game').debugHitType('diver', 6)", "expect": {"gte": 6}},
+      {"wait": 120},
+      {"shot": "shots/m8-game-cosmetics-boom.png"}
+    ]
+  },
+  {
+    "name": "hangar cosmetics: the ring boom kills a wave without errors",
+    "viewport": "small",
+    "query": "scene=Game&god=1",
+    "steps": [
+      {"wait": 800},
+      {"expectScene": "Game"},
+      {"waitFor": "window.game.scene.getScene('Game').waveCardStart === null", "timeout": 10000},
+      {"eval": "window.game.scene.getScene('Game').enemies.boomStyle = 'boom.ring'; true"},
+      {"eval": "window.game.scene.getScene('Game').debugHitType('diver', 1)", "expect": {"gt": 0}},
+      {"wait": 250}
+    ]
+  },
+  {
+    "name": "hangar cosmetics: the shatter boom kills a wave without errors",
+    "viewport": "small",
+    "query": "scene=Game&god=1",
+    "steps": [
+      {"wait": 800},
+      {"expectScene": "Game"},
+      {"waitFor": "window.game.scene.getScene('Game').waveCardStart === null", "timeout": 10000},
+      {"eval": "window.game.scene.getScene('Game').enemies.boomStyle = 'boom.shatter'; true"},
+      {"eval": "window.game.scene.getScene('Game').debugHitType('diver', 1)", "expect": {"gt": 0}},
+      {"wait": 250}
+    ]
+  }
+]

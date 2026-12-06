@@ -11,6 +11,7 @@
 // (src/logic/pause.js) so nothing fires stale after unpause.
 import Player from '../entities/Player.js';
 import Bullets from '../entities/Bullets.js';
+import BulletTrails from '../entities/BulletTrails.js';
 import EnemyBullets from '../entities/EnemyBullets.js';
 import Enemies from '../entities/Enemies.js';
 import Starfield from '../entities/Starfield.js';
@@ -18,7 +19,8 @@ import {
   isDemoMode, pauseAtMs, requestedWave, seededRngChannels, godMode,
   forcedUpgrade, shardSpawnCount, requestedShipId,
 } from '../urlOptions.js';
-import { shipById, isShipId, STARTER_SHIP_ID } from '../logic/ships.js';
+import { shipById, isShipId, startLives, STARTER_SHIP_ID } from '../logic/ships.js';
+import { cosmeticById } from '../logic/shop.js';
 import ShardPickups from '../entities/ShardPickups.js';
 import { rollDrop } from '../logic/economy.js';
 import { loadSave } from '../logic/save.js';
@@ -164,6 +166,9 @@ export default class Game extends Phaser.Scene {
     const runSave = loadSave(browserStorage());
     this.permDropMods = permDropMods(runSave.perm);
     this.permMagnetismTier = runSave.perm.magnetism;
+    // The full perm block feeds the derived stats (M8: Hull adds starting
+    // lives, Precision shortens the fire cooldown) and the cosmetics.
+    this.permStats = runSave.perm;
     // The ship this run flies (v2 M7), in priority order:
     //   1. the attract backdrop is ALWAYS the Whisper (demo/screenshots stay
     //      deterministic and the Title's hint text matches);
@@ -176,9 +181,18 @@ export default class Game extends Phaser.Scene {
         || requestedShipId()
         || runSave.equippedShip);
     this.shipId = this.ship.id;
-    // Ship stats replace the v1 base values in the derived effects (M7): a
-    // fresh pick re-derives through applyRunEffects, which passes this.ship.
-    this.runEffects = deriveEffects(this.runStacks, this.ship);
+    // Ship stats replace the v1 base values in the derived effects (M7),
+    // and the save's permanent Precision track divides the cooldown too
+    // (M8). A fresh pick re-derives through applyRunEffects, which passes
+    // both this.ship and this.permStats.
+    this.runEffects = deriveEffects(this.runStacks, this.ship, runSave.perm);
+    // Equipped cosmetics (M8): looks only. The attract backdrop keeps the
+    // default look so demos and screenshots stay deterministic.
+    const equippedCosmetics = runSave.equippedCosmetics;
+    this.accentHex = this.attract
+      ? null
+      : (cosmeticById(equippedCosmetics.color)?.hex ?? null);
+    this.boomStyle = this.attract ? 'boom.burst' : equippedCosmetics.boom;
     /** Shards collected this run (the HUD counter; handed to GameOver). */
     this.shardsEarned = 0;
     this.shardPickups = new ShardPickups(this, {
@@ -202,7 +216,9 @@ export default class Game extends Phaser.Scene {
       color: '#ffd23f',
     }).setOrigin(1, 0).setDepth(10);
 
-    this.lives = createLivesState(this.ship.lives);
+    // Hull perm track (M8): starting lives are the ship's own plus one per
+    // Hull tier.
+    this.lives = createLivesState(startLives(this.ship, runSave.perm.hull));
     this.livesText = this.add.text(base.right - 16, base.y + 8, `LIVES ${this.lives.lives}`, {
       fontFamily: 'monospace',
       fontSize: '16px',
@@ -257,8 +273,15 @@ export default class Game extends Phaser.Scene {
 
     this.bullets = new Bullets(this);
     this.bullets.effects = this.runEffects; // run upgrades shape every shot
+    // Equipped trail cosmetic (M8): fades behind every in-flight bullet.
+    this.trailFx = this.attract
+      ? null
+      : new BulletTrails(this, equippedCosmetics.trail);
     this.enemyBullets = new EnemyBullets(this);
-    this.enemies = new Enemies(this, this.enemyBullets, { rng: enemyRng });
+    this.enemies = new Enemies(this, this.enemyBullets, {
+      rng: enemyRng,
+      boomStyle: this.boomStyle,
+    });
     /** Roster picks for the current/next formation (dedicated rng channel). */
     this.typeRng = typeRng;
     // ?god=1 debug seam: the player ignores ALL enemy damage (bullets and
@@ -270,6 +293,7 @@ export default class Game extends Phaser.Scene {
     this.player = new Player(this, base.cx, base.bottom - 50, {
       attract: this.attract,
       ship: this.ship,
+      accent: this.accentHex,
     });
     // Wire the run effects into the ship (move speed, fire cooldown).
     // The effects are already ship-based (deriveEffects above); these lines
@@ -1035,6 +1059,7 @@ export default class Game extends Phaser.Scene {
     }
 
     this.bullets.update(time);
+    if (this.trailFx) this.trailFx.update(time);
     this.enemyBullets.update();
     this.enemies.update(time, this.player.dead ? null : this.player.sprite);
     this.maybeStartDive(time);
@@ -1196,7 +1221,7 @@ export default class Game extends Phaser.Scene {
    * never again during a run (stacks only grow here).
    */
   applyRunEffects() {
-    this.runEffects = deriveEffects(this.runStacks, this.ship);
+    this.runEffects = deriveEffects(this.runStacks, this.ship, this.permStats);
     this.player.speed = this.runEffects.moveSpeed;
     this.player.fireDelayMs = this.runEffects.fireCooldownMs;
     this.bullets.effects = this.runEffects;

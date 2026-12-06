@@ -132,10 +132,26 @@ export default class GameOver extends Phaser.Scene {
       repeat: -1,
     });
 
+    // M8: spend the loot before flying again — H or a tap opens the Hangar
+    // (the tap-anywhere retry below excludes it via its hit-test).
+    this.hangarButton = this.add.text(0, 0,
+      this.touch ? 'TAP HANGAR TO SHOP' : 'H  HANGAR — SPEND SHARDS', {
+        fontFamily: 'monospace',
+        fontSize: '14px',
+        fontStyle: 'bold',
+        color: '#ffd23f',
+      }).setOrigin(0.5).setDepth(2).setInteractive({ useHandCursor: true });
+    this.hangarHit = this.add.zone(0, 0, 240, 48).setDepth(2)
+      .setInteractive({ useHandCursor: true });
+    const openHangar = () => this.scene.start('Hangar');
+    this.hangarButton.on('pointerdown', openHangar);
+    this.hangarHit.on('pointerdown', openHangar);
+
     this.layoutViewport();
     onViewportResize(this, () => this.layoutViewport());
 
     this.spaceKey = this.input.keyboard.addKey('SPACE');
+    this.hangarKey = this.input.keyboard.addKey('H');
     // JustDown on the Key object avoids a second Phaser reference; the armed
     // timestamp keeps a held Space from skipping this screen.
     this.armedAt = this.time.now + ARM_DELAY_MS;
@@ -166,12 +182,20 @@ export default class GameOver extends Phaser.Scene {
     this.shardTotalText.setPosition(base.cx, base.y + 566);
     if (this.flourish) this.flourish.setPosition(base.cx, base.y + 612);
     this.prompt.setPosition(base.cx, base.y + 690);
+    this.hangarButton.setPosition(base.cx, base.y + 740);
+    this.hangarHit.setPosition(base.cx, base.y + 740);
   }
 
   update(time) {
     this.starfield.update(time);
     // Phaser 3.90 removed the Key.justDown property; the JustDown() function
     // is the supported one-shot press check (consumed on read).
+    if (time >= this.armedAt && Phaser.Input.Keyboard.JustDown(this.hangarKey)) {
+      // M8: H routes to the Hangar to spend the run's shards; Space/tap
+      // still retries straight into a run.
+      this.scene.start('Hangar');
+      return;
+    }
     if (time >= this.armedAt && Phaser.Input.Keyboard.JustDown(this.spaceKey)) {
       // Retry goes STRAIGHT back into a run with the SAME ship (M7 decision:
       // a faster loop — ship select is the Title's job, and the run's ship

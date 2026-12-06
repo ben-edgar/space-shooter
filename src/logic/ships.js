@@ -41,6 +41,20 @@ export const SHIPS = [
 /** The ship every account starts with. */
 export const STARTER_SHIP_ID = 'whisper';
 
+/**
+ * Starting lives for a run (v2 M8): the ship's own lives plus one per tier
+ * of the permanent Hull upgrade (src/logic/shop.js). Hostile tier values
+ * degrade to 0, never below the ship's base.
+ * @param {{lives: number}} ship a src/logic/ships.js entry
+ * @param {number} [hullTier=0] save.perm.hull
+ * @returns {number}
+ */
+export function startLives(ship, hullTier = 0) {
+  const tier = Number.isFinite(hullTier) && hullTier > 0
+    ? Math.floor(hullTier) : 0;
+  return ship.lives + tier;
+}
+
 /** Lookup by id; unknown ids fall back to the starter (defensive). */
 export function shipById(id) {
   return SHIPS.find((s) => s.id === id) ?? SHIPS.find((s) => s.id === STARTER_SHIP_ID);

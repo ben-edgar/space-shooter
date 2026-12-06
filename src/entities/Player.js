@@ -22,7 +22,7 @@ import { shipById } from '../logic/ships.js';
 import { playSfxInScene } from '../audio/Sfx.js';
 import { baseOf } from '../ui/viewport.js';
 import { clamp } from '../logic/layout.js';
-import { buildShipTextures, SHIP_DRAW } from './shipTextures.js';
+import { buildShipTextures, buildAccentTexture, SHIP_DRAW } from './shipTextures.js';
 
 // Minimum gap between hue flips for the autopilot (ms): enough to settle on
 // a hue so the demo never flickers between colors frame to frame.
@@ -51,7 +51,10 @@ export default class Player {
    * @param {object} [opts.ship] a src/logic/ships.js entry; the ship's stats
    *        drive speed/fireDelayMs/damage and its hitboxScale shrinks or
    *        grows the physics body. Defaults to the starter (Whisper).
-   * @param {boolean} [opts.attract=false] attract-mode backdrop (Title):
+   * @param {number} [opts.accent] equipped COLOR cosmetic hex (v2 M8): when
+ *        given, a small tinted engine stripe rides the ship's tail. null
+ *        (the default look) adds nothing.
+ * @param {boolean} [opts.attract=false] attract-mode backdrop (Title):
    *        the autopilot drives the ship and no keyboard keys are
    *        registered, so the Title's own SPACE handling can't conflict
    */
@@ -104,6 +107,18 @@ export default class Player {
     this.touchTargetX = null;
     /** True while a touch is held in the drag zone (auto-fire). */
     this.touchFiring = false;
+
+    // COLOR cosmetic accent (M8): a small stripe at the ship's tail,
+    // tinted with the cosmetic's hex. Purely decorative — the hull keeps
+    // its hue for the readability rule.
+    this.accent = null;
+    this.accentY = 0;
+    if (opts.accent != null) {
+      buildAccentTexture(scene);
+      this.accentY = draw.height / 2 - 2;
+      this.accent = scene.add.image(x, y + this.accentY, 'accentStripe')
+        .setTint(opts.accent).setDepth(2);
+    }
 
     if (opts.attract) {
       // No keyboard registration at all: the autopilot never reads keys, and
@@ -168,12 +183,20 @@ export default class Player {
     return this.hue;
   }
 
+  /** Place the cosmetic accent stripe under the ship (no-op without one). */
+  placeAccent() {
+    if (this.accent) {
+      this.accent.setPosition(this.sprite.x, this.sprite.y + this.accentY);
+    }
+  }
+
   /** @param {number} time Phaser time in ms. @param {import('./Bullets.js').default} bullets */
   update(time, bullets) {
     if (!this.keys) return; // attract-mode ship is autopilot-driven only
     const goingLeft = this.keys.left.isDown || this.keys.a.isDown;
     const goingRight = this.keys.right.isDown || this.keys.d.isDown;
     this.sprite.setVelocityX((goingRight ? this.speed : 0) - (goingLeft ? this.speed : 0));
+    this.placeAccent();
 
     // Hue flip on a fresh press of X or Shift (JustDown = one flip per press).
     if (Phaser.Input.Keyboard.JustDown(this.keys.x)
@@ -225,6 +248,7 @@ export default class Player {
     });
     this.commitHue = decision.commitHue;
     this.sprite.setVelocityX(decision.moveDir * this.speed * AUTO_SPEED_MULT);
+    this.placeAccent();
 
     if (decision.flip) {
       this.flipHue();
@@ -243,6 +267,7 @@ export default class Player {
     this.sprite.setVelocity(0);
     this.sprite.body.enable = false;
     this.sprite.setVisible(false);
+    if (this.accent) this.accent.setVisible(false);
   }
 
   /** Put the ship back at its start position after a respawn delay. */
@@ -254,5 +279,7 @@ export default class Player {
     this.sprite.setVisible(true);
     this.sprite.body.reset(this.startX, this.startY);
     this.sprite.body.enable = true;
+    this.placeAccent();
+    if (this.accent) this.accent.setVisible(true);
   }
 }

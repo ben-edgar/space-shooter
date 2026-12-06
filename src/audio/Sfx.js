@@ -22,6 +22,10 @@ export const SFX = {
   // M6: shard collected — a bright coin chime, deliberately distinct from
   // the enemy-hit explosion (currency feedback never reads as combat).
   shardPickup: { algorithm: 'pickupCoin', vol: 0.3 },
+  // M8 hangar: a purchase lands (a richer coin chime than a pickup) and a
+  // refused buy (unaffordable/maxed) gets a short dull thud.
+  purchase: { algorithm: 'pickupCoin', vol: 0.45 },
+  denied: { algorithm: 'hitHurt', vol: 0.18 },
 };
 
 // name -> jsfxr audio object (from sfxr.toWave(...).getAudio()), or null.

@@ -81,6 +81,21 @@ export default class Title extends Phaser.Scene {
       repeat: -1,
     });
 
+    // M8: the Hangar (shop) hangs right under the PRESS SPACE prompt — the
+    // H key or a tap opens it; the tap-anywhere handler below excludes it
+    // via its hit-test.
+    this.hangarButton = this.add.text(0, 0, 'HANGAR', {
+      fontFamily: 'monospace',
+      fontSize: '17px',
+      fontStyle: 'bold',
+      color: '#ffd23f',
+    }).setOrigin(0.5).setDepth(26).setInteractive({ useHandCursor: true });
+    this.hangarHit = this.add.zone(0, 0, 220, 48).setOrigin(0.5).setDepth(27)
+      .setInteractive({ useHandCursor: true });
+    const openHangar = () => this.scene.start('Hangar');
+    this.hangarButton.on('pointerdown', openHangar);
+    this.hangarHit.on('pointerdown', openHangar);
+
     // Controls hint: the touch-device hints, or the DESIGN.md controls
     // table (three readable lines) on keyboard devices.
     this.hint1 = this.add.text(0, 0,
@@ -104,6 +119,7 @@ export default class Title extends Phaser.Scene {
     onViewportResize(this, () => this.layoutViewport());
 
     this.spaceKey = this.input.keyboard.addKey('SPACE');
+    this.hangarKey = this.input.keyboard.addKey('H');
     this.armedAt = this.time.now + ARM_DELAY_MS;
 
     // Touch (M2): tapping anywhere outside the buttons starts the game, the
@@ -135,13 +151,20 @@ export default class Title extends Phaser.Scene {
     for (const layer of this.logo) layer.setPosition(base.cx, titleY);
     this.subtitle.setPosition(base.cx, titleY + 54);
     this.prompt.setPosition(base.cx, base.y + 570);
-    this.hint1.setPosition(base.cx, base.y + 648);
-    this.hint2.setPosition(base.cx, base.y + 676);
+    this.hangarButton.setPosition(base.cx, base.y + 622);
+    this.hangarHit.setPosition(base.cx, base.y + 622);
+    this.hint1.setPosition(base.cx, base.y + 668);
+    this.hint2.setPosition(base.cx, base.y + 694);
   }
 
   update(time) {
     // Phaser 3.90 removed the Key.justDown property; the JustDown() function
     // is the supported one-shot press check (consumed on read).
+    if (time >= this.armedAt && Phaser.Input.Keyboard.JustDown(this.hangarKey)) {
+      // M8: H opens the Hangar (shop) instead of a run.
+      this.scene.start('Hangar');
+      return;
+    }
     if (time >= this.armedAt && Phaser.Input.Keyboard.JustDown(this.spaceKey)) {
       // Fresh, non-attract run — routed through ShipSelect (M7). The
       // attract backdrop keeps running underneath until ShipSelect stops it

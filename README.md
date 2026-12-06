@@ -23,10 +23,38 @@ lives, fire rate as bars), a description and a price; **← →** or **A D** (or
 tap **‹ ›** / tap a ship) moves the highlight and **Space / Enter** (or tap
 **START**) equips and starts the run with the highlighted ship. Locked ships
 show their shard price and cannot start — confirming one flashes *"LOCKED —
-earn shards in the Hangar"* (the Hangar's shop arrives in a later milestone).
-**Esc**/**P** (or tap **BACK**) returns to the Title. Your choice is saved as
-the equipped ship, and **retrying from Game Over goes straight back into a
-run with the same ship** (ship select is the Title's job — faster loop).
+earn shards in the Hangar"*. **Esc**/**P** (or tap **BACK**) returns to the
+Title. Your choice is saved as the equipped ship, and **retrying from Game
+Over goes straight back into a run with the same ship** (ship select is the
+Title's job — faster loop).
+
+### The Hangar (the shop)
+
+Press **H** on the Title (or tap **HANGAR**), or press **H** on Game Over (or
+tap **HANGAR TO SHOP**), to open the **Hangar** between runs. Your shard
+balance (◆) is shown top-right at all times. Three tabs — **1 SHIPS**,
+**2 UPGRADES**, **3 COSMETICS** — switch with **1 / 2 / 3** (or **Tab**, or
+tapping a tab header); arrows move a cursor; **Space** buys/equips the
+cursored item; **Enter** (or the **LAUNCH** button) starts a run with the
+equipped ship; **H**/**Esc** (or **BACK**) returns to the Title. On touch, a
+tap on any item buys/equips it directly and every target is ≥44 px.
+
+- **Ships** — unlock (BUY) and equip the four ships with shards; a fresh
+  unlock is equipped immediately. LAUNCH flies the equipped ship.
+- **Upgrades** — the four permanent tracks (data in `src/logic/shop.js`):
+  **Hull** (+1 starting life per tier — the run starts with
+  `ship.lives + tier`), **Precision** (+8% fire rate per tier, folded into
+  the fire cooldown), **Magnetism** (+20% shard pickup radius) and
+  **Scavenger** (+5% shard drop chance). Tier pips and the next-tier price
+  are shown per track; maxed tracks read MAX.
+- **Cosmetics** — looks only, never gameplay: **color** paints a small
+  accent stripe on the ship's tail (the magenta/cyan hull is never
+  recoloured, so hue readability is untouched), **trail** changes the
+  player-shot trail (dot / ribbon / sparks / plasma) and **boom** changes
+  the enemy explosion (burst / ring / shatter / supernova — supernova adds
+  a flash and a camera shake). Buying a cosmetic equips it; owned ones can
+  be re-equipped any time. The attract/demo backdrop always keeps the
+  default look.
 
 The roster (data in `src/logic/ships.js`):
 
@@ -54,6 +82,10 @@ high score is kept locally.
 | `P` | Pause |
 | `M` | Mute |
 | `F` | Toggle fullscreen (or tap the corner button) |
+| `H` | Open the Hangar (from the Title and Game Over) |
+
+In the Hangar: `1` `2` `3` (or `Tab`) switch tabs, arrows move the cursor,
+`Space` buys/equips, `Enter` launches a run, `H`/`Esc` go back to the Title.
 
 ### Upgrade cards
 
@@ -106,8 +138,8 @@ Then open <http://localhost:8080>.
 - `?demo=1` (or `?demo=true`) — skip the Title and start the Game scene
   playing itself on autopilot (used for screenshots). The Title screen runs
   its own attract-mode backdrop internally; it doesn't need this flag.
-- `?scene=<Key>` — start directly in a scene: `Title`, `ShipSelect`, `Game`
-  or `GameOver` (case-insensitive).
+- `?scene=<Key>` — start directly in a scene: `Title`, `ShipSelect`, `Hangar`,
+  `Game` or `GameOver` (case-insensitive).
 - `?pauseat=<ms>` — debug seam: auto-pause the Game once at that scene time.
 - `?wave=N` — start the Game at wave N (clamped to 1..999).
 - `?seed=N` — deterministic randomness: gameplay randomness (enemy hue
@@ -143,6 +175,8 @@ Progress is stored locally in one versioned JSON object under the
 localStorage key **`huebreaker.save.v2`** (format in `DESIGN.md`, code in
 `src/logic/save.js`): shards, high score, equipped/unlocked ships, permanent
 upgrade tiers, owned/equipped cosmetics, and settings (volume, screen shake).
+The Hangar's purchases (and ship/cosmetic equips) are saved immediately via
+the pure transitions in `src/logic/hangar.js`.
 The save is stamped with a `version` number; saves from an older version are
 migrated on load (v1's `huebreaker.highscore` key is folded in once, then
 left untouched), and an unknown future version is never overwritten by a

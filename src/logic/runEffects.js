@@ -25,6 +25,10 @@ export const SHIP_AEGIS_BONUS = 1;
 
 // Per-stack rates (DESIGN.md: Run upgrades table).
 export const RAPID_FIRE_RATE = 0.18; // cooldown divided by 1 + rate*stacks
+// Permanent Precision track rate (v2 M8, src/logic/shop.js): each tier also
+// divides the cooldown by (1 + 0.08*tier), stacking multiplicatively with
+// the run's Rapid Fire stacks.
+export const PERM_PRECISION_RATE = 0.08;
 export const BULLET_SPEED_RATE = 0.15;
 export const THRUST_RATE = 0.12;
 export const MAGNET_RATE = 0.6;
@@ -60,11 +64,15 @@ function n(stacks, id) {
 }
 
 /**
- * Fire cooldown in ms: base divided by (1 + 0.18*rapidFire). More stacks is
+ * Fire cooldown in ms: base divided by (1 + 0.18*rapidFire) and by the
+ * permanent Precision multiplier (1 + 0.08*permTier, M8). More stacks is
  * a shorter cooldown, never zero or negative.
  */
-export function fireCooldownMs(stacks, base = BASE_FIRE_COOLDOWN_MS) {
-  return base / (1 + RAPID_FIRE_RATE * n(stacks, 'rapidFire'));
+export function fireCooldownMs(stacks, base = BASE_FIRE_COOLDOWN_MS,
+  permTier = 0) {
+  const perm = Number.isFinite(permTier) && permTier > 0 ? permTier : 0;
+  return base / (1 + RAPID_FIRE_RATE * n(stacks, 'rapidFire'))
+    / (1 + PERM_PRECISION_RATE * perm);
 }
 
 /** Bullet speed in px/s: base times (1 + 0.15*bulletSpeed). */
@@ -146,14 +154,18 @@ export function dropMods(stacks) {
  * @param {Object<string, number>} stacks run stacks (freshStacks shape)
  * @param {{speed?: number, fireCooldownMs?: number, damage?: number,
  *          special?: string}|null} [ship] the ship's stat line, or null
+ * @param {{precision?: number}} [perm] the save's permanent tracks (M8):
+ *        only `precision` feeds the fire cooldown here.
  */
-export function deriveEffects(stacks = {}, ship = null) {
+export function deriveEffects(stacks = {}, ship = null, perm = {}) {
   const mods = dropMods(stacks);
   const aegisBonus = ship && ship.special === 'shieldStart'
     ? SHIP_AEGIS_BONUS : 0;
+  const permPrecision = Number.isFinite(perm?.precision) && perm.precision > 0
+    ? perm.precision : 0;
   return {
     fireCooldownMs: fireCooldownMs(
-      stacks, ship?.fireCooldownMs ?? BASE_FIRE_COOLDOWN_MS),
+      stacks, ship?.fireCooldownMs ?? BASE_FIRE_COOLDOWN_MS, permPrecision),
     bulletSpeed: bulletSpeed(stacks),
     moveSpeed: moveSpeed(stacks, ship?.speed ?? BASE_MOVE_SPEED),
     pickupRadius: pickupRadius(stacks),

@@ -35,15 +35,17 @@ export function nextTierPrice(trackId, currentTier) {
 
 /**
  * Cosmetics catalog. Categories are looks only; `ownedByDefault` ids are in
- * every account from the start.
+ * every account from the start. Color entries carry `hex` — the accent tint
+ * M8 paints on the ship hull (null = the default look, no accent); the hue
+ * readability rule means the accent is a small stripe, never the body.
  */
 export const COSMETICS = [
-  { id: 'color.neon', category: 'color', name: 'Neon', price: 0 },
-  { id: 'color.amber', category: 'color', name: 'Amber', price: 50 },
-  { id: 'color.lime', category: 'color', name: 'Lime', price: 50 },
-  { id: 'color.ice', category: 'color', name: 'Ice', price: 75 },
-  { id: 'color.coral', category: 'color', name: 'Coral', price: 75 },
-  { id: 'color.void', category: 'color', name: 'Void-white', price: 150 },
+  { id: 'color.neon', category: 'color', name: 'Neon', price: 0, hex: null },
+  { id: 'color.amber', category: 'color', name: 'Amber', price: 50, hex: 0xffb347 },
+  { id: 'color.lime', category: 'color', name: 'Lime', price: 50, hex: 0xa8ff3e },
+  { id: 'color.ice', category: 'color', name: 'Ice', price: 75, hex: 0xcfe8ff },
+  { id: 'color.coral', category: 'color', name: 'Coral', price: 75, hex: 0xff7f66 },
+  { id: 'color.void', category: 'color', name: 'Void-white', price: 150, hex: 0xf2f4ff },
   { id: 'trail.dot', category: 'trail', name: 'Dot', price: 0 },
   { id: 'trail.ribbon', category: 'trail', name: 'Ribbon', price: 60 },
   { id: 'trail.sparks', category: 'trail', name: 'Sparks', price: 120 },

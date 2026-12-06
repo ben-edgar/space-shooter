@@ -165,6 +165,16 @@ export function buildSparkTexture(scene) {
   g.destroy();
 }
 
+/** Thin white line shard for the 'Shatter' boom cosmetic (v2 M8). */
+export function buildShardLineTexture(scene) {
+  if (scene.textures.exists('shardline')) return;
+  const g = scene.make.graphics({ x: 0, y: 0, add: false });
+  g.fillStyle(0xffffff, 1);
+  g.fillRect(0, 0, 10, 2);
+  g.generateTexture('shardline', 10, 2);
+  g.destroy();
+}
+
 // Formation tuning. Rows/cols come from the wave config; these are the caps.
 // Sizes are tuned against the 540-wide BASE area (src/logic/layout.js), not
 // the (possibly wider/taller) EXPAND canvas: 4 rows x 8 cols at spacing 64
@@ -205,8 +215,15 @@ export default class Enemies {
   constructor(scene, enemyBullets, opts = {}) {
     buildEnemyTexture(scene);
     buildSparkTexture(scene);
+    buildShardLineTexture(scene);
     this.scene = scene;
     this.enemyBullets = enemyBullets;
+    /**
+     * Equipped BOOM cosmetic (v2 M8): switches the kill explosion's look
+     * ('boom.burst' default | 'boom.ring' | 'boom.shatter' | 'boom.supernova').
+     * Purely visual — kills, drops and scoring are untouched.
+     */
+    this.boomStyle = opts.boomStyle ?? 'boom.burst';
     /** Gameplay randomness (seeded via ?seed=N, else Math.random). */
     this.rng = opts.rng ?? Math.random;
     /** @type {Phaser.Physics.Arcade.Group} */
@@ -246,6 +263,18 @@ export default class Enemies {
       emitting: false,
     });
     this.embers.setDepth(5);
+    // Shatter boom (M8 cosmetic): line shards flung radially, spun as they
+    // fly. Only emitted when boomStyle is 'boom.shatter'.
+    this.shards = scene.add.particles(0, 0, 'shardline', {
+      speed: { min: 130, max: 340 },
+      lifespan: 420,
+      rotate: { min: 0, max: 360 },
+      scale: { start: 1, end: 0.3 },
+      alpha: { start: 1, end: 0 },
+      blendMode: 'ADD',
+      emitting: false,
+    });
+    this.shards.setDepth(5);
     // Reuse the hue-flip ring texture for the kill "pop" (idempotent build).
     buildRingTexture(scene);
   }
@@ -636,30 +665,79 @@ export default class Enemies {
       enemy.flashTimer = null;
     }
     // Tint per enemy hue so the magenta/cyan bursts are correct end-to-end.
-    this.fx.setParticleTint(enemy.hue);
-    this.fx.explode(20, enemy.x, enemy.y);
-    this.embers.setParticleTint(enemy.hue);
-    this.embers.explode(5, enemy.x, enemy.y);
-    // Quick expanding ring "pop" in the enemy's hue (scale/alpha juice).
-    const ring = this.scene.add.image(enemy.x, enemy.y, 'ring')
-      .setTint(enemy.hue)
-      .setDepth(6)
-      .setScale(0.5)
-      .setAlpha(0.9);
-    this.scene.tweens.add({
-      targets: ring,
-      scale: 2.4,
-      alpha: 0,
-      duration: 200,
-      ease: 'Cubic.easeOut',
-      onComplete: () => ring.destroy(),
-    });
+    // The BOOM cosmetic (M8) switches the kill's LOOK only.
+    switch (this.boomStyle) {
+      case 'boom.ring':
+        // Two expanding rings in the enemy's hue: a clean shockwave, no sparks.
+        this.expandRing(enemy.x, enemy.y, enemy.hue, 3.2, 340);
+        this.scene.time.delayedCall(60, () => {
+          if (this.scene.sys.isActive()) {
+            this.expandRing(enemy.x, enemy.y, enemy.hue, 1.8, 260);
+          }
+        });
+        break;
+      case 'boom.shatter':
+        // Line shards flung outward + a couple of embers, no burst cloud.
+        this.shards.setParticleTint(enemy.hue);
+        this.shards.explode(9, enemy.x, enemy.y);
+        this.embers.setParticleTint(enemy.hue);
+        this.embers.explode(3, enemy.x, enemy.y);
+        break;
+      case 'boom.supernova': {
+        // A bigger, brighter flash: dense burst, white core flare and a
+        // short camera shake (the biggest kill in the game).
+        this.fx.setParticleTint(enemy.hue);
+        this.fx.explode(36, enemy.x, enemy.y);
+        this.embers.setParticleTint(enemy.hue);
+        this.embers.explode(8, enemy.x, enemy.y);
+        const flare = this.scene.add.image(enemy.x, enemy.y, 'spark')
+          .setTint(0xffffff).setDepth(6).setScale(1).setAlpha(1);
+        this.scene.tweens.add({
+          targets: flare,
+          scale: 7,
+          alpha: 0,
+          duration: 280,
+          ease: 'Cubic.easeOut',
+          onComplete: () => flare.destroy(),
+        });
+        this.expandRing(enemy.x, enemy.y, enemy.hue, 2.4, 260);
+        const cam = this.scene.cameras?.main;
+        if (cam) cam.shake(140, 0.007);
+        break;
+      }
+      default: {
+        // 'boom.burst' (and any unknown style): the M5 look, unchanged.
+        this.fx.setParticleTint(enemy.hue);
+        this.fx.explode(20, enemy.x, enemy.y);
+        this.embers.setParticleTint(enemy.hue);
+        this.embers.explode(5, enemy.x, enemy.y);
+        this.expandRing(enemy.x, enemy.y, enemy.hue, 2.4, 200);
+        break;
+      }
+    }
     if (enemy.type === 'splitter') {
       // Deferred to the next update (see pendingSplits).
       this.pendingSplits.push({ x: enemy.x, y: enemy.y, hue: enemy.hue });
     }
     playSfxInScene(this.scene, 'explosion');
     enemy.destroy();
+  }
+
+  /** Quick expanding ring "pop" in a hue (kill juice; scales with the boom style). */
+  expandRing(x, y, hue, scale, durationMs) {
+    const ring = this.scene.add.image(x, y, 'ring')
+      .setTint(hue)
+      .setDepth(6)
+      .setScale(0.5)
+      .setAlpha(0.9);
+    this.scene.tweens.add({
+      targets: ring,
+      scale,
+      alpha: 0,
+      duration: durationMs,
+      ease: 'Cubic.easeOut',
+      onComplete: () => ring.destroy(),
+    });
   }
 
   /** True when nothing is alive and nothing is still flying in. */

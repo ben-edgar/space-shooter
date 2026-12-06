@@ -128,6 +128,24 @@ function drawPrism(g) {
   g.lineBetween(cx, 2, cx, H - 2);
 }
 
+/**
+ * Small engine stripe for the equipped COLOR cosmetic accent (v2 M8): a
+ * 12x4 rounded white bar tinted with the cosmetic's hex at runtime. It rides
+ * the ship's tail as a tiny accent — the magenta/cyan hull itself is never
+ * recoloured, so hue readability is untouched.
+ * @param {Phaser.Scene} scene
+ */
+export function buildAccentTexture(scene) {
+  if (scene.textures.exists('accentStripe')) return;
+  const g = scene.make.graphics({ x: 0, y: 0, add: false });
+  g.fillStyle(0xffffff, 0.5);
+  g.fillRoundedRect(0, 0, 12, 4, 2);
+  g.fillStyle(0xffffff, 1);
+  g.fillRoundedRect(1, 1, 10, 2, 1);
+  g.generateTexture('accentStripe', 12, 4);
+  g.destroy();
+}
+
 const BUILDERS = {
   whisper: drawWhisper,
   wasp: drawWasp,
