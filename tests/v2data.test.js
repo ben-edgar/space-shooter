@@ -12,7 +12,7 @@ import { rollDrop, addShards, canAfford, trySpend } from '../src/logic/economy.j
 import {
   UPGRADE_POOL, RARITIES, upgradeById, draftUpgrades, freshStacks, takeUpgrade,
 } from '../src/logic/upgrades.js';
-import { SHIPS, STARTER_SHIP_ID, shipById, normalizeUnlocked, isUnlocked } from '../src/logic/ships.js';
+import { SHIPS, STARTER_SHIP_ID, shipById, normalizeUnlocked, isUnlocked, isShipId } from '../src/logic/ships.js';
 import {
   PERM_TRACKS, trackById, nextTierPrice,
   COSMETICS, DEFAULT_COSMETICS, cosmeticById, totalCosmeticCost,
@@ -164,6 +164,12 @@ test('four ships with distinct feels; starter is free and balanced', () => {
   // prices ascend after the starter
   assert.ok(wasp.price < bulwark.price);
   assert.ok(bulwark.price < shipById('prism').price);
+});
+
+test('isShipId accepts only real ship ids', () => {
+  assert.ok(isShipId('wasp'));
+  assert.ok(!isShipId('bogus'));
+  assert.ok(!isShipId(null));
 });
 
 test('shipById falls back to the starter; normalizeUnlocked is defensive', () => {

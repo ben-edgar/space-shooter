@@ -124,7 +124,20 @@ Log of the overnight build. Most recent at the bottom (summary goes on top when 
   resize — sweep still collects them; noted as follow-up). Accepted quirk:
   shards drift to the wreck position while the player is dead. 215 unit
   tests, 53 e2e specs pass.
-- Next: milestone 7 (ships).
+- **M7 (ships): DONE (reviewer verdict FIX-FIRST → fixed).** New ShipSelect
+  scene between Title and Game (4 hulls drawn distinctly, stat bars, ‹ › +
+  tap + Space/Enter, locked ships flash a message, Esc back; confirm persists
+  `equippedShip`). Stats wired through `deriveEffects(stacks, ship)`; Wasp
+  hitbox 0.6×; Bulwark starts with an aegis charge; Prism bullets alternate
+  hues via pure `altHueForShot`, hull never tinted, HUD shows ALT. `?ship=<id>`
+  debug option. Retry from Game Over goes straight to Game with the same
+  ship (documented). Post-review fixes: `?ship=` unknown ids now fall back to
+  the equipped ship (was masking it with Whisper); `?demo=1` forced to Whisper
+  like attract; the wing drone no longer tints Prism and alternates on its own
+  counter for non-tintable hulls. Known quirks (accepted): pinned `?ship=`
+  overrides retry ship choice (debug seam only); ShipSelect arm gate 300ms vs
+  Title's 400ms. 221 unit tests, 61 e2e specs pass.
+- Next: milestone 8 (Hangar).
 
 ## Decisions
 

@@ -46,6 +46,11 @@ export function shipById(id) {
   return SHIPS.find((s) => s.id === id) ?? SHIPS.find((s) => s.id === STARTER_SHIP_ID);
 }
 
+/** True when `id` names a real ship (used to validate ?ship= before letting it win over the equipped ship). */
+export function isShipId(id) {
+  return SHIPS.some((s) => s.id === id);
+}
+
 /**
  * Is `id` unlocked for a save's unlockedShips list? Defensive like
  * normalizeUnlocked: unknown ids are never unlocked, the starter always is.

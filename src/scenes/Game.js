@@ -18,7 +18,7 @@ import {
   isDemoMode, pauseAtMs, requestedWave, seededRngChannels, godMode,
   forcedUpgrade, shardSpawnCount, requestedShipId,
 } from '../urlOptions.js';
-import { shipById, STARTER_SHIP_ID } from '../logic/ships.js';
+import { shipById, isShipId, STARTER_SHIP_ID } from '../logic/ships.js';
 import ShardPickups from '../entities/ShardPickups.js';
 import { rollDrop } from '../logic/economy.js';
 import { loadSave } from '../logic/save.js';
@@ -35,7 +35,7 @@ import { clamp } from '../logic/layout.js';
 import {
   shouldRespawn, waveConfig, cardPhase, WAVE_CARD_MS,
 } from '../logic/waves.js';
-import { canDamage, hueHex } from '../logic/hues.js';
+import { canDamage, hueHex, altHueForShot } from '../logic/hues.js';
 import { statsFor } from '../logic/enemyTypes.js';
 import { pickWaveTypes } from '../logic/roster.js';
 import { neonText } from '../ui/neonText.js';
@@ -141,6 +141,8 @@ export default class Game extends Phaser.Scene {
     /** Wing Drone sprite (created when the upgrade is picked), or null. */
     this.drone = null;
     this.droneNextShotAt = 0;
+    /** Prism drone's own alternation counter (never the main gun's). */
+    this.droneShotIndex = 0;
     /** The live upgrade card screen {cards, highlight, ...}, or null. */
     this.upgradeScreen = null;
 
@@ -1258,10 +1260,17 @@ export default class Game extends Phaser.Scene {
     this.drone.setPosition(
       this.drone.x + (tx - this.drone.x) * 0.18,
       this.drone.y + (ty - this.drone.y) * 0.18);
-    this.drone.setTint(this.player.hue); // mirrors the ship's current hue
+    // The drone mirrors the ship: tintable hulls follow the player's hue;
+    // non-tintable hulls (Prism) keep their painted colors and the drone
+    // alternates hues on its OWN shot counter (never touching the main gun's
+    // altHue cycle).
+    if (this.player.tintable) this.drone.setTint(this.player.hue);
     if (!this.player.dead && time >= this.droneNextShotAt) {
       this.droneNextShotAt = time + DRONE_FIRE_MS;
-      this.bullets.fire(this.drone.x, this.drone.y - 12, this.player.hue, {
+      const droneHue = this.player.tintable
+        ? this.player.hue
+        : altHueForShot(this.droneShotIndex++);
+      this.bullets.fire(this.drone.x, this.drone.y - 12, droneHue, {
         fan: false,
       });
     }

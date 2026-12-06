@@ -133,7 +133,8 @@ export function godMode() {
 /**
  * The raw ?ship=<id> value, or null when absent. Debug seam for the M7 ship
  * flow: the Game boots with that ship instead of the save's equipped one
- * (unknown ids fall back via shipById), so specs and screenshots can fly
+ * (only when it names a real ship — unknown ids fall back to the equipped
+ * ship), so specs and screenshots can fly
  * any ship with ?scene=Game&ship=<id>.
  * @returns {string|null}
  */
