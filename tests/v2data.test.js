@@ -72,8 +72,8 @@ test('rollDrop: rng below chance drops the shard value', () => {
   assert.equal(rollDrop('diver', () => 0.0), 1); // 0.0 < 0.30
   assert.equal(rollDrop('diver', () => 0.29), 1);
   assert.equal(rollDrop('diver', () => 0.31), 0); // 0.31 >= 0.30
-  assert.equal(rollDrop('tank', () => 0.69), 3);
-  assert.equal(rollDrop('tank', () => 0.71), 0);
+  assert.equal(rollDrop('tank', () => 0.59), 3);
+  assert.equal(rollDrop('tank', () => 0.61), 0); // M9: tank dropChance 0.60
 });
 
 test('rollDrop mods: dropBonus and valueBonus apply and clamp', () => {

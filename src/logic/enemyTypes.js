@@ -33,19 +33,19 @@ export const ENEMY_STATS = {
     firstWave: 4, behavior: 'formation',
   },
   sniper: {
-    hp: 2, points: 25, dropChance: 0.45, shardValue: 2,
+    hp: 2, points: 25, dropChance: 0.4, shardValue: 2,
     firstWave: 2, behavior: 'sniper',
   },
   kamikaze: {
-    hp: 1, points: 20, dropChance: 0.4, shardValue: 2,
+    hp: 1, points: 20, dropChance: 0.35, shardValue: 2,
     firstWave: 5, behavior: 'kamikaze',
   },
   tank: {
-    hp: 4, points: 40, dropChance: 0.7, shardValue: 3,
+    hp: 4, points: 40, dropChance: 0.6, shardValue: 3,
     firstWave: 3, behavior: 'tank',
   },
   splitter: {
-    hp: 1, points: 15, dropChance: 0.35, shardValue: 1,
+    hp: 1, points: 15, dropChance: 0.3, shardValue: 1,
     firstWave: 4, behavior: 'splitter',
   },
 };
@@ -53,6 +53,13 @@ export const ENEMY_STATS = {
 /** What a splitter leaves behind when destroyed. */
 export const SPLITTER_CHILD = 'splitling';
 export const SPLITTER_CHILD_COUNT = 2;
+
+/**
+ * Hard cap on snipers fielded in one formation (M9 balance): the 4x8 grid's
+ * aimed-shot pressure must stay dodgeable, so pickWaveTypes never fields
+ * more than this many snipers no matter what the mix rolls.
+ */
+export const MAX_SNIPERS_PER_FORMATION = 8;
 
 /**
  * Stats for a type id; unknown ids fall back to the basic diver so a data
@@ -82,10 +89,14 @@ export function typeMixFor(wave) {
   const thinning = w >= 3 ? Math.min(5, w - 2) : 0;
   return {
     diver: Math.max(20, 60 - 8 * thinning),
-    sniper: ramp(2, 20),
-    tank: ramp(3, 14),
-    splitter: ramp(4, 12),
-    kamikaze: ramp(5, 16),
+    // M9 balance pass (tests/balance.test.js): the caps are tuned so the
+    // expected shard haul per wave lands on the DESIGN.md targets and the
+    // 4x8 plateau stays dodgeable — snipers especially (aimed shots every
+    // ~2.5s each; MAX_SNIPERS_PER_FORMATION caps the fielded count on top).
+    sniper: ramp(2, 10),
+    tank: ramp(3, 5),
+    splitter: ramp(4, 8),
+    kamikaze: ramp(5, 8),
     splitling: 0, // only spawned by a splitter's death, never in a wave
   };
 }

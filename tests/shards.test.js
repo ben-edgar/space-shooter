@@ -42,9 +42,9 @@ test('merged mods feed rollDrop: scavenger raises chance, wealth raises value', 
   );
   assert.ok(Math.abs(mods.dropBonus - 0.2) < 1e-9);
   assert.equal(mods.valueBonus, 1);
-  // Tank: 0.7 base + 0.2 = 0.9 chance, value 3 + 1 = 4.
-  assert.equal(rollDrop('tank', () => 0.89, mods), 4);
-  assert.equal(rollDrop('tank', () => 0.91, mods), 0);
+  // Tank: 0.6 base (M9 balance pass) + 0.2 = 0.8 chance, value 3 + 1 = 4.
+  assert.equal(rollDrop('tank', () => 0.79, mods), 4);
+  assert.equal(rollDrop('tank', () => 0.81, mods), 0);
   // Diver: 0.3 + 0.2 = 0.5 chance — drops below, not above, the line.
   assert.equal(rollDrop('diver', () => 0.49, mods), 2); // 1 + 1
   assert.equal(rollDrop('diver', () => 0.51, mods), 0);

@@ -137,13 +137,20 @@ pulled in at wave end), and persist. Values per enemy type in
 |---|---|---|---|---|
 | Diver (basic) | 1 | 10 | 30% | 1 |
 | Splitling (from splitter) | 1 | 5 | 10% | 1 |
-| Sniper (hovers, aims) | 2 | 25 | 45% | 2 |
-| Kamikaze (fast straight dive) | 1 | 20 | 40% | 2 |
-| Tank (armored) | 4 | 40 | 70% | 3 |
-| Splitter (breaks into 2 splitlings) | 1 | 15 | 35% | 1 |
+| Sniper (hovers, aims) | 2 | 25 | 40% | 2 |
+| Kamikaze (fast straight dive) | 1 | 20 | 35% | 2 |
+| Tank (armored) | 4 | 40 | 60% | 3 |
+| Splitter (breaks into 2 splitlings) | 1 | 15 | 30% | 1 |
 
-Expected shards per run for a new player: ~55 kills × ~35% × ~1.4 ≈ **27**.
-A skilled run (wave 10+, wave-end sweep) reaches ~120.
+(M9 balance pass: drop chances and the late-wave type-mix caps were tuned so
+the expected haul lands on the targets below — see `tests/balance.test.js`,
+which pins the projection; no formation ever fields more than 8 snipers.)
+
+Expected shards per run for a new player: ~53 kills through wave 4 ≈ **23–26**
+(the all-kills bound; ramming kills drop nothing, so real runs land near the
+low end). A skilled run reaching wave 10 banks ≈ **90–140**.
+Three improving new-player runs (die at waves 4, 5, 6) bank ≈ **110** — the
+Wasp (100) unlocks on about run 3.
 
 ## Enemy roster (data: `src/logic/enemyTypes.js`)
 

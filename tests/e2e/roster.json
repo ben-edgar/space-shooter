@@ -35,9 +35,9 @@
   ]
  },
  {
-  "name": "roster: ?wave=5&seed=1 fields all five types; kamikaze dives fast and dead straight; keyboard works",
+  "name": "roster: ?wave=5&seed=4 fields all five types; kamikaze dives fast and dead straight; keyboard works",
   "viewport": "small",
-  "query": "scene=Game&wave=5&seed=1&god=1",
+  "query": "scene=Game&wave=5&seed=4&god=1",
   "steps": [
    {
     "wait": 800
@@ -183,7 +183,7 @@
  {
   "name": "roster: tank has 4 hp, survives non-fatal hits (flash path), dies on the 4th and scores 40",
   "viewport": "small",
-  "query": "scene=Game&wave=6&seed=1&god=1",
+  "query": "scene=Game&wave=6&seed=5&god=1",
   "steps": [
    {
     "wait": 800
@@ -244,7 +244,7 @@
  {
   "name": "roster: killing a splitter spawns 2 splitlings per splitter (5 pts each, wave keeps going)",
   "viewport": "small",
-  "query": "scene=Game&wave=5&seed=1&god=1",
+  "query": "scene=Game&wave=5&seed=42&god=1",
   "steps": [
    {
     "wait": 800

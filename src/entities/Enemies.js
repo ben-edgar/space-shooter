@@ -175,6 +175,18 @@ export function buildShardLineTexture(scene) {
   g.destroy();
 }
 
+/** Small white diamond for the sniper's diamond-shatter death (M9). */
+export function buildDiamondShardTexture(scene) {
+  if (scene.textures.exists('diamondshard')) return;
+  const g = scene.make.graphics({ x: 0, y: 0, add: false });
+  g.fillStyle(0xffffff, 1);
+  g.fillPoints([
+    { x: 5, y: 0 }, { x: 10, y: 5 }, { x: 5, y: 10 }, { x: 0, y: 5 },
+  ], true);
+  g.generateTexture('diamondshard', 10, 10);
+  g.destroy();
+}
+
 // Formation tuning. Rows/cols come from the wave config; these are the caps.
 // Sizes are tuned against the 540-wide BASE area (src/logic/layout.js), not
 // the (possibly wider/taller) EXPAND canvas: 4 rows x 8 cols at spacing 64
@@ -216,6 +228,7 @@ export default class Enemies {
     buildEnemyTexture(scene);
     buildSparkTexture(scene);
     buildShardLineTexture(scene);
+    buildDiamondShardTexture(scene);
     this.scene = scene;
     this.enemyBullets = enemyBullets;
     /**
@@ -275,6 +288,19 @@ export default class Enemies {
       emitting: false,
     });
     this.shards.setDepth(5);
+    // Directional spark cone for the kamikaze's dive-vector explosion (M9):
+    // the emitter angle is re-aimed per kill along the dive velocity, then
+    // one bounded burst (14 sparks) fires down the cone.
+    this.coneFx = scene.add.particles(0, 0, 'spark', {
+      speed: { min: 150, max: 420 },
+      lifespan: 320,
+      scale: { start: 1.3, end: 0 },
+      alpha: { start: 1, end: 0 },
+      tint: HUE_MAGENTA,
+      blendMode: 'ADD',
+      emitting: false,
+    });
+    this.coneFx.setDepth(5);
     // Reuse the hue-flip ring texture for the kill "pop" (idempotent build).
     buildRingTexture(scene);
   }
@@ -701,8 +727,8 @@ export default class Enemies {
           onComplete: () => flare.destroy(),
         });
         this.expandRing(enemy.x, enemy.y, enemy.hue, 2.4, 260);
-        const cam = this.scene.cameras?.main;
-        if (cam) cam.shake(140, 0.007);
+        // Screen shake respects settings.screenShake via the scene seam (M9).
+        this.scene.shake(140, 0.007);
         break;
       }
       default: {
@@ -715,6 +741,9 @@ export default class Enemies {
         break;
       }
     }
+    // M9: the TYPE adds its own death signature on top of the boom style
+    // (all bounded: a handful of sprites/particles per kill, pooled textures).
+    this.typeDeathFx(enemy);
     if (enemy.type === 'splitter') {
       // Deferred to the next update (see pendingSplits).
       this.pendingSplits.push({ x: enemy.x, y: enemy.y, hue: enemy.hue });
@@ -738,6 +767,105 @@ export default class Enemies {
       ease: 'Cubic.easeOut',
       onComplete: () => ring.destroy(),
     });
+  }
+
+  /**
+   * M9 per-type death signature, layered ON TOP of the equipped boom style:
+   * - diver: the stock burst + embers (already the base look — nothing here)
+   * - splitling: a tiny pop ring (the base burst is already proportionate)
+   * - sniper: diamond shatter — 4 hue-tinted shards fly off diagonally
+   * - tank: heavy shockwave ring + extra embers + a bigger camera shake
+   *   (shake goes through scene.shake, so settings.screenShake gates it)
+   * - splitter: quick double-ring plus two ring fragments orbiting the death
+   *   point while the splitlings launch (purely cosmetic; the splitlings
+   *   themselves spawn via pendingSplits on the next frame)
+   * - kamikaze: a cone of sparks along its dive vector (straight down when
+   *   killed before launching)
+   * All bounded: at most a handful of sprites/particles per kill.
+   */
+  typeDeathFx(enemy) {
+    const { x, y, hue, type } = enemy;
+    switch (type) {
+      case 'sniper': {
+        for (let i = 0; i < 4; i++) {
+          const a = Math.PI / 4 + (i * Math.PI) / 2;
+          const shard = this.scene.add.image(x, y, 'diamondshard')
+            .setTint(hue).setDepth(6).setScale(1.2).setAlpha(1)
+            .setRotation(a);
+          this.scene.tweens.add({
+            targets: shard,
+            x: x + Math.cos(a) * 62,
+            y: y + Math.sin(a) * 62,
+            rotation: a + Math.PI,
+            alpha: 0,
+            duration: 340,
+            ease: 'Cubic.easeOut',
+            onComplete: () => shard.destroy(),
+          });
+        }
+        break;
+      }
+      case 'tank': {
+        // Heavy burst accent: a wide shockwave, a second ember puff and the
+        // biggest kill shake in the game (gated by settings.screenShake).
+        this.expandRing(x, y, hue, 4.6, 420);
+        this.embers.setParticleTint(hue);
+        this.embers.explode(6, x, y);
+        this.scene.shake(200, 0.012);
+        break;
+      }
+      case 'splitter': {
+        this.expandRing(x, y, hue, 2.2, 200);
+        this.scene.time.delayedCall(70, () => {
+          if (this.scene.sys.isActive()) {
+            this.expandRing(x, y, hue, 3.1, 260);
+          }
+        });
+        // Two ring fragments orbit the death point briefly while the
+        // splitlings launch — the "ring pops into fragments" read.
+        const orbit = { a: 0 };
+        const frags = [0, Math.PI].map((offset) => this.scene.add
+          .image(x, y, 'ring')
+          .setTint(hue).setDepth(6).setScale(0.32).setAlpha(0.95));
+        this.scene.tweens.add({
+          targets: orbit,
+          a: Math.PI * 1.5,
+          duration: 320,
+          ease: 'Sine.easeOut',
+          onUpdate: () => {
+            frags.forEach((frag, i) => {
+              const a = orbit.a + (i === 0 ? 0 : Math.PI);
+              frag.setPosition(x + Math.cos(a) * 18, y + Math.sin(a) * 18);
+            });
+          },
+          onComplete: () => {
+            for (const frag of frags) {
+              if (frag.active) frag.destroy();
+            }
+          },
+        });
+        break;
+      }
+      case 'kamikaze': {
+        // Sparks fan along the dive vector: the launch velocity while diving,
+        // straight down (90°) when it dies parked in the formation.
+        const v = enemy.dive && enemy.dive.linear;
+        const deg = v
+          ? (Math.atan2(v.vy, v.vx) * 180) / Math.PI
+          : 90;
+        this.coneFx.setEmitterAngle({ min: deg - 26, max: deg + 26 });
+        this.coneFx.setParticleTint(hue);
+        this.coneFx.explode(14, x, y);
+        break;
+      }
+      case 'splitling': {
+        // Tiny pop: a small quick ring on top of the base burst.
+        this.expandRing(x, y, hue, 1.3, 150);
+        break;
+      }
+      default:
+        break; // diver: the stock burst + embers ARE its signature
+    }
   }
 
   /** True when nothing is alive and nothing is still flying in. */

@@ -74,6 +74,11 @@ const SHAKE_DIVER_KILL_MS = 120;
 const SHAKE_DIVER_KILL_INTENSITY = 0.008;
 const SHAKE_WAVE_CLEAR_MS = 150; // formation cleared: soft rumble
 const SHAKE_WAVE_CLEAR_INTENSITY = 0.005;
+// Score popups (M9): small floating "+N" at kill positions, capped so late
+// waves don't spam the screen.
+const SCORE_POPUP_MAX = 12;
+const SCORE_POPUP_MS = 500;
+const SCORE_POPUP_RISE = 34;
 const WRONG_HUE_FLASH_MS = 70; // white tint flicker on a pass-through hit
 // Upgrade card screen (M5): demo/attract autopilot picks a card this long
 // after the screen appears, so attract mode never stalls.
@@ -166,6 +171,14 @@ export default class Game extends Phaser.Scene {
     const runSave = loadSave(browserStorage());
     this.permDropMods = permDropMods(runSave.perm);
     this.permMagnetismTier = runSave.perm.magnetism;
+    // M9: settings.screenShake gates EVERY camera shake in the game (player
+    // hit, near kills, tank kills, supernova, wave clear). The settings UI
+    // itself is M10; until then the flag comes from the save.
+    this.screenShakeEnabled = runSave.settings.screenShake;
+    /** e2e seam: count of camera shakes ACTUALLY applied (0 while disabled). */
+    this.shakeCount = 0;
+    /** e2e seam: live score popups (bounded by SCORE_POPUP_MAX). */
+    this.activePopups = 0;
     // The full perm block feeds the derived stats (M8: Hull adds starting
     // lives, Precision shortens the fire cooldown) and the cosmetics.
     this.permStats = runSave.perm;
@@ -197,7 +210,10 @@ export default class Game extends Phaser.Scene {
     /** Shards collected this run (the HUD counter; handed to GameOver). */
     this.shardsEarned = 0;
     this.shardPickups = new ShardPickups(this, {
-      onCollect: () => this.updateShardHud(),
+      onCollect: () => {
+        this.updateShardHud();
+        this.pulseShardHud();
+      },
     });
 
     this.scoreText = this.add.text(base.x + 16, base.y + 8, 'SCORE 0', {
@@ -752,6 +768,64 @@ export default class Game extends Phaser.Scene {
   }
 
   /**
+   * M9 juice: pulse the HUD shard counter (icon + text) when a shard is
+   * collected. Restart-safe: a rapid collection chain re-fires the pop
+   * instead of stacking tweens.
+   */
+  pulseShardHud() {
+    this.tweens.killTweensOf([this.shardText, this.shardIcon]);
+    this.shardText.setScale(1);
+    this.shardIcon.setScale(1);
+    this.tweens.add({
+      targets: [this.shardText, this.shardIcon],
+      scale: 1.35,
+      duration: 90,
+      yoyo: true,
+      ease: 'Quad.easeOut',
+    });
+  }
+
+  /**
+   * M9 juice: a small floating "+N" at a kill position (white, rises and
+   * fades over SCORE_POPUP_MS; tank kills get a slightly bigger font).
+   * Concurrent popups are capped at SCORE_POPUP_MAX so a 32-enemy wave
+   * clearing at once can't spam the screen (the seam tests read
+   * `activePopups`).
+   */
+  spawnScorePopup(x, y, points, type) {
+    if (this.activePopups >= SCORE_POPUP_MAX) return;
+    this.activePopups += 1;
+    const label = this.add.text(x, y - 12, `+${points}`, {
+      fontFamily: 'monospace',
+      fontSize: type === 'tank' ? '18px' : '13px',
+      color: '#ffffff',
+    }).setOrigin(0.5).setDepth(8).setAlpha(0.95);
+    this.tweens.add({
+      targets: label,
+      y: label.y - SCORE_POPUP_RISE,
+      alpha: 0,
+      duration: SCORE_POPUP_MS,
+      ease: 'Cubic.easeOut',
+      onComplete: () => {
+        this.activePopups -= 1;
+        label.destroy();
+      },
+    });
+  }
+
+  /**
+   * M9: the ONE door to camera shake. settings.screenShake=false (the save)
+   * suppresses every shake in the game — player hits, near kills, tank kills,
+   * supernova booms and wave clears — while `shakeCount` (an e2e seam) only
+   * counts shakes actually applied.
+   */
+  shake(durationMs, intensity) {
+    if (!this.screenShakeEnabled) return;
+    this.shakeCount += 1;
+    this.cameras.main.shake(durationMs, intensity);
+  }
+
+  /**
    * Debug seam for the e2e shard tests: end the run immediately (bypasses
    * lives and ?god=1) so a spec can reach GameOver deterministically and
    * check the save was written. Returns false in attract/demo (those never
@@ -788,7 +862,7 @@ export default class Game extends Phaser.Scene {
     if (enemy.state === 'diving'
       && Math.hypot(enemy.x - this.player.sprite.x, enemy.y - this.player.sprite.y)
         < SHAKE_DIVER_KILL_RADIUS) {
-      this.cameras.main.shake(SHAKE_DIVER_KILL_MS, SHAKE_DIVER_KILL_INTENSITY);
+      this.shake(SHAKE_DIVER_KILL_MS, SHAKE_DIVER_KILL_INTENSITY);
     }
     // Captured BEFORE the kill destroys the sprite (M6 drop position/type).
     const dropX = enemy.x;
@@ -800,11 +874,13 @@ export default class Game extends Phaser.Scene {
     // enemy is already destroyed, so the position/type were captured above.
     const amount = rollDrop(
       dropType, this.dropRng, mergeDropMods(this.runEffects, this.permDropMods));
-    if (amount > 0) this.shardPickups.spawn(dropX, dropY);
+    if (amount > 0) this.shardPickups.spawn(dropX, dropY, amount);
     // Kills award the type's points (diver 10, splitling 5, sniper 25, ... —
     // src/logic/enemyTypes.js; wave 1 divers score exactly the v1 10).
     this.score += statsFor(enemy.type).points;
     this.scoreText.setText(`SCORE ${this.score}`);
+    // M9: floating "+N" at the kill position (bounded, white, tank bigger).
+    this.spawnScorePopup(dropX, dropY, statsFor(enemy.type).points, dropType);
   }
 
   /**
@@ -909,7 +985,7 @@ export default class Game extends Phaser.Scene {
     // carries the "you got hit" tint cue).
     this.playerFx.explode(24, this.player.sprite.x, this.player.sprite.y);
     this.deathFx.explode(22, this.player.sprite.x, this.player.sprite.y);
-    this.cameras.main.shake(SHAKE_HIT_MS, SHAKE_HIT_INTENSITY);
+    this.shake(SHAKE_HIT_MS, SHAKE_HIT_INTENSITY);
     this.cameras.main.flash(150, 255, 70, 90);
     if (!this.attract) playSfx('playerDeath');
     // Kill any leftover invuln-blink tween so it can't write alpha back onto
@@ -1086,7 +1162,7 @@ export default class Game extends Phaser.Scene {
     if (this.respawnSince === null && this.enemies.isEmpty()) {
       this.respawnSince = time;
       // Soft rumble marks the wave-clear moment (not a per-kill shake).
-      this.cameras.main.shake(SHAKE_WAVE_CLEAR_MS, SHAKE_WAVE_CLEAR_INTENSITY);
+      this.shake(SHAKE_WAVE_CLEAR_MS, SHAKE_WAVE_CLEAR_INTENSITY);
       // Sweep leftover enemy bullets so the frozen screen starts clean.
       for (const b of [...this.enemyBullets.group.getChildren()]) {
         if (b.active) b.destroy();
@@ -1206,9 +1282,11 @@ export default class Game extends Phaser.Scene {
       this.livesText.setText(`LIVES ${this.lives.lives}`);
     }
     // Tear down before unfreezing: the screen must not outlive the pick.
+    // M9: the pick flash + fade-out outro plays as a cosmetic tail while the
+    // world is ALREADY unfrozen — input and the next wave never wait on it.
     this.input.keyboard.off('keydown', this.cardKeyHandler);
     this.cardKeyHandler = null;
-    screen.destroy();
+    screen.playOutro(index);
     this.upgradeScreen = null;
     this.physicsPausedByCard = false;
     this.syncPhysicsPause();

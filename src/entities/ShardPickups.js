@@ -16,6 +16,11 @@ export const SHARD_COLOR = 0xffd23f;
 const SHARD_SIZE = 14;
 /** Idle spin, radians per second. */
 const SHARD_SPIN_RATE = 3.2;
+// M9 juice: the "+N" popup at a pickup point — bounded so a 20-shard wave-end
+// sweep doesn't stack two dozen labels at once.
+const POPUP_MAX = 10;
+const POPUP_MS = 450;
+const POPUP_RISE = 26;
 
 /** Build the shard diamond texture once per scene (idempotent). */
 export function buildShardTexture(scene) {
@@ -48,10 +53,12 @@ export default class ShardPickups {
   constructor(scene, opts = {}) {
     buildShardTexture(scene);
     this.scene = scene;
-    /** @type {Array<{sprite: Phaser.GameObjects.Image, collected: boolean, sweeping: boolean}>} */
+    /** @type {Array<{sprite: Phaser.GameObjects.Image, value: number, collected: boolean, sweeping: boolean}>} */
     this.shards = [];
     /** Shards collected so far this run (the HUD run counter). */
     this.collected = 0;
+    /** Live "+N" pickup popups (bounded by POPUP_MAX; e2e seam). */
+    this.activePopups = 0;
     this.onCollect = opts.onCollect ?? null;
     // Gold sparkle on collect — deliberately NOT the hue-tinted kill burst,
     // so pickup feedback never reads as an enemy hit.
@@ -66,10 +73,15 @@ export default class ShardPickups {
     }).setDepth(5);
   }
 
-  /** Drop a shard at a position (called from the Game's kill path). */
-  spawn(x, y) {
+  /**
+   * Drop a shard at a position (called from the Game's kill path).
+   * @param {number} x
+   * @param {number} y
+   * @param {number} [value=1] shards this pickup is worth (the "+N" popup)
+   */
+  spawn(x, y, value = 1) {
     const sprite = this.scene.add.image(x, y, 'shard').setDepth(3);
-    this.shards.push({ sprite, collected: false, sweeping: false });
+    this.shards.push({ sprite, value: Math.max(1, value | 0), collected: false, sweeping: false });
   }
 
   /** Shards still on the field (uncollected, including mid-sweep ones). */
@@ -111,15 +123,38 @@ export default class ShardPickups {
     }
   }
 
-  /** Collect one shard: sparkle, sound, counter, callback. Idempotent. */
+  /** Collect one shard: sparkle, "+N" popup, sound, counter, callback. Idempotent. */
   collect(rec) {
     if (rec.collected) return;
     rec.collected = true;
     this.fx.explode(8, rec.sprite.x, rec.sprite.y);
+    this.spawnValuePopup(rec.sprite.x, rec.sprite.y, rec.value);
     rec.sprite.destroy();
     this.collected += 1;
     playSfxInScene(this.scene, 'shardPickup');
     if (this.onCollect) this.onCollect(rec);
+  }
+
+  /** M9 juice: a tiny gold "+N" that rises and fades at the pickup point. */
+  spawnValuePopup(x, y, value) {
+    if (this.activePopups >= POPUP_MAX) return;
+    this.activePopups += 1;
+    const label = this.scene.add.text(x, y - 12, `+${value}`, {
+      fontFamily: 'monospace',
+      fontSize: '13px',
+      color: '#ffd23f',
+    }).setOrigin(0.5).setDepth(8).setAlpha(0.95);
+    this.scene.tweens.add({
+      targets: label,
+      y: label.y - POPUP_RISE,
+      alpha: 0,
+      duration: POPUP_MS,
+      ease: 'Cubic.easeOut',
+      onComplete: () => {
+        this.activePopups -= 1;
+        label.destroy();
+      },
+    });
   }
 
   /**

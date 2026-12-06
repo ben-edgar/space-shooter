@@ -24,6 +24,14 @@ const CARD_FILL = 0x140b28; // dark panel, readable against the dim
 const CARD_FILL_HOT = 0x241546; // highlighted card
 const DEPTH = 21; // above the dim (19) and the wave card layer (20)
 
+// M9 reveal/outro timing (pure constants; cosmetic only — input works from
+// frame one and a pick never waits on these tweens).
+const REVEAL_STAGGER_MS = 80; // gap between card i and card i+1
+const REVEAL_MS = 240; // one card's slide+fade duration
+const REVEAL_RISE = 36; // px each card slides up from
+const GLOW_PULSE_MS = 320; // one rarity-glow pulse half-cycle
+const OUTRO_MS = 200; // pick flash + others fading out
+
 /**
  * Show the upgrade card screen. The caller freezes the world (the Game uses
  * its card flag); this module draws the dim, the title, the cards and the
@@ -59,9 +67,13 @@ export function showUpgradeCards(scene, cards, opts) {
     }).setOrigin(0.5).setDepth(DEPTH);
 
   let rects = upgradeCardRects(base, cards.length);
+  const glows = []; // rarity halos behind the cards (M9 pulse + destroy)
   const items = cards.map((card, i) => {
     const colorHex = RARITY_HEX[card.rarity] ?? 0xffffff;
     const colorCss = RARITY_COLORS[card.rarity] ?? '#ffffff';
+    const glow = scene.add.rectangle(0, 0, 10, 10, colorHex, 0)
+      .setDepth(DEPTH - 1); // halo peeks out from behind the card edge
+    glows.push(glow);
     const bg = scene.add.rectangle(
       0, 0, rects[i].width, rects[i].height, CARD_FILL, 0.96,
     ).setStrokeStyle(2, colorHex, 0.9).setDepth(DEPTH)
@@ -95,6 +107,7 @@ export function showUpgradeCards(scene, cards, opts) {
 
   let highlight = 0;
   let destroyed = false;
+  let outro = false; // pick flash is playing: input/relayout stop mattering
 
   /** Repaint highlight state: the chosen card gets a bright fill + fat frame. */
   const paint = () => {
@@ -111,7 +124,7 @@ export function showUpgradeCards(scene, cards, opts) {
 
   /** Re-place everything against the (possibly new) base rect. */
   const relayout = () => {
-    if (destroyed) return;
+    if (destroyed || outro) return;
     const b = baseOf(scene);
     rects = upgradeCardRects(b, cards.length);
     dim.setPosition(0, 0).setSize(scene.scale.width, scene.scale.height);
@@ -124,6 +137,8 @@ export function showUpgradeCards(scene, cards, opts) {
       item.rarity.setPosition(r.x + 18, r.y + 34);
       item.desc.setPosition(r.cx, r.cy + 24);
       item.key.setPosition(r.x + r.width - 16, r.y + r.height - 10);
+      glows[i].setPosition(r.cx, r.cy)
+        .setSize(r.width + 12, r.height + 12);
     });
   };
 
@@ -133,37 +148,102 @@ export function showUpgradeCards(scene, cards, opts) {
     /** Full-card interactive rects — e2e tapObject seam. */
     hitAreas: items.map((item) => item.bg),
     move(delta) {
-      if (destroyed) return;
+      if (destroyed || outro) return;
       screen.highlight = (((highlight + delta) % cards.length) + cards.length)
         % cards.length;
       highlight = screen.highlight;
       paint();
     },
     setHighlight(i) {
-      if (destroyed || i < 0 || i >= cards.length) return;
+      if (destroyed || outro || i < 0 || i >= cards.length) return;
       highlight = i;
       screen.highlight = i;
       paint();
     },
     relayout,
+    /**
+     * M9 pick outro (cosmetic): the chosen card flashes white and the others
+     * fade out over OUTRO_MS, then everything self-destroys. The Game calls
+     * this INSTEAD of destroy() when a pick lands — the world is already
+     * unfrozen, so the animation can never block input or the next wave.
+     * @param {number} pickIndex the chosen card
+     */
+    playOutro(pickIndex) {
+      if (destroyed || outro) return;
+      outro = true;
+      const all = [];
+      for (const item of items) {
+        all.push(item.bg, item.name, item.rarity, item.desc, item.key);
+      }
+      const flash = scene.add.rectangle(
+        items[pickIndex].bg.x, items[pickIndex].bg.y,
+        items[pickIndex].bg.width, items[pickIndex].bg.height,
+        0xffffff, 0.85).setDepth(DEPTH + 2);
+      scene.tweens.add({
+        targets: [flash, ...all, ...glows, dim, title, hint],
+        alpha: 0,
+        duration: OUTRO_MS,
+        ease: 'Quad.easeOut',
+        onComplete: () => screen.destroy(),
+      });
+    },
     destroy() {
       if (destroyed) return;
       destroyed = true;
-      dim.destroy();
-      title.destroy();
-      hint.destroy();
+      for (const obj of [dim, title, hint, ...glows]) {
+        if (obj.active) obj.destroy();
+      }
       for (const item of items) {
-        item.bg.destroy();
-        item.name.destroy();
-        item.rarity.destroy();
-        item.desc.destroy();
-        item.key.destroy();
+        for (const obj of [item.bg, item.name, item.rarity, item.desc, item.key]) {
+          if (obj.active) obj.destroy();
+        }
       }
     },
   };
 
   relayout();
   paint();
+
+  // M9 reveal: cards slide/fade in staggered (~80ms apart) with a rarity
+  // glow pulse behind each. Purely cosmetic — the cards are interactive and
+  // the keys work from the first frame, mid-animation included (the e2e spec
+  // picks DURING the reveal). A mid-reveal resize just retargets nothing:
+  // relayout re-places the objects and the tweens carry on.
+  // `revealDone` is an e2e seam: false until the whole reveal finished.
+  screen.revealDone = false;
+  items.forEach((item, i) => {
+    const objs = [item.bg, item.name, item.rarity, item.desc, item.key];
+    const finalY = objs.map((o) => o.y);
+    objs.forEach((o, j) => {
+      o.setAlpha(0);
+      o.y = finalY[j] + REVEAL_RISE;
+      // One tween per object: a Phaser tween takes an ARRAY property value
+      // as a random range, not per-target values, so the five objects each
+      // need their own tween to land on their own slot.
+      scene.tweens.add({
+        targets: o,
+        alpha: 1,
+        y: finalY[j],
+        delay: i * REVEAL_STAGGER_MS,
+        duration: REVEAL_MS,
+        ease: 'Cubic.easeOut',
+      });
+    });
+    // Rarity glow: one pulse each (up and back down), staggered with the card.
+    scene.tweens.add({
+      targets: glows[i],
+      alpha: 0.38,
+      duration: GLOW_PULSE_MS,
+      delay: REVEAL_MS + i * REVEAL_STAGGER_MS,
+      yoyo: true,
+      repeat: 1,
+      ease: 'Sine.easeInOut',
+    });
+  });
+  scene.time.delayedCall(
+    REVEAL_MS + (cards.length - 1) * REVEAL_STAGGER_MS + 2 * GLOW_PULSE_MS,
+    () => { screen.revealDone = true; });
+
   onViewportResize(scene, () => screen.relayout());
   return screen;
 }

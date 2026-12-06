@@ -2,7 +2,7 @@
 // -free and Node-testable: aim vectors, launch velocities, dive tuning per
 // type and the wave's type picks. Timing CONSTANTS live here too so the
 // scene never hardcodes balance numbers (stats stay in enemyTypes.js).
-import { pickTypeFor } from './enemyTypes.js';
+import { pickTypeFor, MAX_SNIPERS_PER_FORMATION } from './enemyTypes.js';
 
 // --- Sniper -----------------------------------------------------------------
 /** Delay from settling into the formation before a sniper's first shot (ms). */
@@ -112,6 +112,9 @@ export function splitlingDiveParams(rng = Math.random) {
 /**
  * One type id per enemy of a wave: `count` independent pickTypeFor draws.
  * Deterministic for a given rng stream, so ?seed=N fixes the whole roster.
+ * Sniper picks beyond MAX_SNIPERS_PER_FORMATION fall back to a diver, so the
+ * fielded aimed-shot pressure is capped no matter how the mix rolls (the rng
+ * draw count stays one-per-enemy, keeping seeds reproducible).
  * @param {number} count enemies in the formation
  * @param {number} wave 1-based wave number
  * @param {() => number} [rng=Math.random] dedicated type-pick rng channel
@@ -119,6 +122,15 @@ export function splitlingDiveParams(rng = Math.random) {
  */
 export function pickWaveTypes(count, wave, rng = Math.random) {
   const types = [];
-  for (let i = 0; i < count; i++) types.push(pickTypeFor(wave, rng));
+  let snipers = 0;
+  for (let i = 0; i < count; i++) {
+    let type = pickTypeFor(wave, rng);
+    if (type === 'sniper' && snipers >= MAX_SNIPERS_PER_FORMATION) {
+      type = 'diver';
+    } else if (type === 'sniper') {
+      snipers += 1;
+    }
+    types.push(type);
+  }
   return types;
 }

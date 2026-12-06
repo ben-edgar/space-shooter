@@ -183,6 +183,13 @@ left untouched), and an unknown future version is never overwritten by a
 downgrade. Missing, corrupt or hostile data degrades to a fresh save — it
 never crashes or throws.
 
+**Screen shake setting:** `settings.screenShake` (default `true`) gates every
+camera shake in the game — player hits, near misses on divers, tank kills,
+supernova booms and the wave-clear rumble. Set it to `false` in the save
+(for example the hangar settings UI will expose it) and the camera stays
+perfectly still; all other juice (bursts, popups, rings) is unaffected. Until
+the settings UI lands, the flag lives in the save object only.
+
 ## Development
 
 - Tests (Node's built-in runner, no packages): `node --test tests/`
