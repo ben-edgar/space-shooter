@@ -827,6 +827,10 @@ export default class Game extends Phaser.Scene {
     // no dives, no overlaps, so game over can't happen here. P is ignored
     // while it is up (see togglePause); keys 1/2/3, arrows+Enter and taps
     // are handled by the card listeners, not by the world.
+    // The starfield keeps drifting through cards, freezes and respawns —
+    // scroll it before any early return.
+    this.starfield.update(time);
+
     if (this.upgradeScreen) return;
 
     // Debug seam (?pauseat=<ms>): auto-pause once, for pause screenshots.
@@ -835,10 +839,6 @@ export default class Game extends Phaser.Scene {
       this.togglePause();
       return;
     }
-
-    // The starfield keeps drifting through cards, freezes and respawns —
-    // scroll it before any early return.
-    this.starfield.update(time);
 
     // Game-over freeze: hold the world still, then leave the scene.
     if (this.stoppingAt !== null) {
@@ -943,6 +943,12 @@ export default class Game extends Phaser.Scene {
     let cards = draftUpgrades({
       count: 3, stacks: this.runStacks, rng: this.cardRng,
     });
+    if (cards.length === 0) {
+      // Pool exhausted (every upgrade at max stacks — 33 picks in): the game
+      // is endless, so just continue instead of freezing on an empty screen.
+      this.startWave(this.waveNumber + 1, this.time.now);
+      return;
+    }
     const forcedId = forcedUpgrade();
     if (forcedId) {
       const def = upgradeById(forcedId);

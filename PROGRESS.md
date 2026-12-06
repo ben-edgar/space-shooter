@@ -97,7 +97,21 @@ Log of the overnight build. Most recent at the bottom (summary goes on top when 
   named-but-untested). Known quirks: tank enrage applies from its next dive;
   parked kamikazes don't re-place on mid-wave resize (cosmetic); splitlings
   still fire on the wave's dive-shot schedule. 189 unit tests, 42 e2e specs.
-- Next: milestone 5 (upgrade choice every wave).
+- **M5 (upgrade choice every wave): DONE (reviewer verdict FIX-FIRST → fixed).
+  After every cleared wave: 3 drafted cards (5th seeded rng channel, ?seed=
+  pins the sequence), rarity colors, keys 1/2/3 or arrows+Space or tap; world
+  frozen, P ignored. All 15 pool effects wired (spread fan, pierce, homing,
+  phaseRounds chip, novaFlip 400ms cd, wingDrone 800ms matching-hue fire,
+  aegis charges + wave recharge, extraLife, overcharge…); pure derived stats
+  in src/logic/runEffects.js + src/logic/cards.js, 19 new unit tests. New
+  debug option `?upgrade=<id>` documented. Post-review fixes: pool exhaustion
+  (33 picks) now skips the screen instead of soft-locking (also protects
+  endless ?demo=1), starfield keeps drifting during the card screen. Known
+  limits (accepted): e2e clears waves via debugHitType through the real kill
+  pipeline (no spec clears one with bullets alone); pierce/homing/novaFlip/
+  aegis have unit tests but no scene-level e2e; numpad 1/2/3 don't pick.
+  208 unit tests, 50 e2e specs pass.
+- Next: milestone 6 (currency).
 
 ## Decisions
 
