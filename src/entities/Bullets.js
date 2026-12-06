@@ -6,6 +6,7 @@
 // bodies.
 
 import { playSfxInScene } from '../audio/Sfx.js';
+import { baseOf } from '../ui/viewport.js';
 
 const BULLET_W = 4;
 const BULLET_H = 12;
@@ -55,13 +56,18 @@ export default class Bullets {
     return bullet;
   }
 
-  /** Remove bullets that have flown off the top of the screen. */
+  /** Remove bullets that have flown past the top of the BASE area. */
   update() {
+    // Clamp despawn to the base rect (plus one bullet height of grace past
+    // the top edge): on tall canvases the space above the base is
+    // starfield-only margin, and bullets must not fly into it — nor pop
+    // visibly inside the base, hence the one-height grace.
+    const base = baseOf(this.scene);
     // Iterate a copy: destroy() can fire overlap/child-removal events, and
     // mutating the group mid-iteration would otherwise skip siblings.
     for (const b of [...this.group.getChildren()]) {
       if (!b.active) continue;
-      if (b.y < -BULLET_H) b.destroy();
+      if (b.y < base.y - BULLET_H) b.destroy();
     }
   }
 }

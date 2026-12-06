@@ -196,6 +196,9 @@ export default class Enemies {
       enemy.hp = 1;
       enemy.baseX = targetX;
       enemy.baseY = targetY;
+      // Grid slot index: lets relayout() re-derive baseX/baseY against a new
+      // base rect after a viewport resize (M1 review: stale coordinates).
+      enemy.slotIndex = i;
       enemy.state = 'entering';
       enemy.swayPhase = slot.col * SWAY_PHASE_STEP;
       // Sway room shrinks as the formation widens so edge drones (and their
@@ -256,6 +259,50 @@ export default class Enemies {
       shotsFired: 0,
     };
     return true;
+  }
+
+  /**
+   * Re-place the formation against the CURRENT base rect after a viewport
+   * resize: baseX/baseY (and the sway room) are recomputed from the grid, so
+   * settled enemies glide back onto their slots on the next update. Enemies
+   * still flying in or returning snap to their (new) slot — their tweens
+   * target the old coordinates, which would otherwise drag them off-base.
+   * Divers MID-DIVE keep their bezier: it finishes on its own and the
+   * subsequent return flies to the updated slot. Chosen over recomputing an
+   * in-flight path because it can't crash and only a diver already committed
+   * to a swoop briefly ignores the new layout.
+   */
+  relayout() {
+    const active = this.group.getChildren().filter((e) => e.active);
+    if (active.length === 0) return;
+    const base = baseOf(this.scene);
+    const { rows, cols } = this.waveCfg;
+    const spacingX = cols > 1
+      ? Math.min(MAX_SPACING_X, (base.width - 64) / (cols - 1))
+      : MAX_SPACING_X;
+    const slots = formationSlots(rows, cols, spacingX, SPACING_Y);
+    const centerX = base.cx;
+    const formW = (cols - 1) * spacingX + ENEMY_W;
+    const swayRoom = Math.max(0, Math.min(
+      SWAY_AMPLITUDE, (base.width - 24 - formW) / 2));
+    for (const enemy of active) {
+      const slot = slots[enemy.slotIndex];
+      if (!slot) continue;
+      enemy.baseX = centerX + slot.x - ((cols - 1) * spacingX) / 2;
+      enemy.baseY = base.y + TOP_Y + slot.y;
+      enemy.swayAmplitude = swayRoom;
+      if (enemy.state === 'entering' || enemy.state === 'returning') {
+        // The in-flight tween targets the OLD slot: stop it and snap to the
+        // new one (settleTimeMs restarts the sway ramp so it glides in).
+        this.scene.tweens.killTweensOf(enemy);
+        enemy.flyInTween = null;
+        enemy.setPosition(enemy.baseX, enemy.baseY);
+        enemy.state = 'formation';
+        enemy.settleTimeMs = this.scene.time.now;
+      }
+      // 'formation' enemies are repositioned from baseX on the next update;
+      // 'diving' enemies finish their (old) bezier, then return home.
+    }
   }
 
   /** Send a diver home: tween back to its slot, then rejoin the formation. */

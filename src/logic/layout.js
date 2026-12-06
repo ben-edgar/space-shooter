@@ -37,7 +37,9 @@ export function baseRect(canvasWidth, canvasHeight, baseW = BASE_W, baseH = BASE
 }
 
 /**
- * Clamp a value into [min, max], tolerating min > max (returns min).
+ * Clamp a value into [min, max]. Tolerates min > max by SWAPPING the bounds
+ * (so clamp(v, 10, 4) behaves like clamp(v, 4, 10)) instead of throwing or
+ * returning nonsense.
  * @param {number} v
  * @param {number} min
  * @param {number} max

@@ -95,48 +95,44 @@ export function chooseDiveSide(startX, width, swing, opts = {}) {
 
 /**
  * Which enemy dives this frame? Scheduling is purely functional: the caller
- * owns `lastDiveAt` (the scene time of the previous dive, or the time the
- * formation settled for the first dive) and replaces it with the returned
- * value. The gap between dives is random within [minGapMs, maxGapMs] using
- * the injected rng; the very first dive uses `firstDelayMs` when the caller
- * passes `first: true`.
+ * owns `nextDiveAt` (the scene time the next dive may start — the spawn time
+ * plus firstDelayMs for the formation's first dive) and stores the returned
+ * value. The rng is consumed ONLY when a dive actually starts: one draw picks
+ * the diver, one rolls the gap to the next dive. Nothing is drawn while the
+ * world waits, so the same seed produces the same dive sequence no matter
+ * what frame rate or frame count the run sees.
  *
  * @param {Array<{index: number, state: string}>} aliveEnemies enemies; only
  *        those with state 'formation' are eligible to dive
  * @param {number} now scene time in ms
- * @param {number|null} lastDiveAt scene time of the last dive (or formation
- *        settle time when `first`), or null to disable diving entirely
+ * @param {number|null} nextDiveAt scene time the next dive may start, or null
+ *        to disable diving entirely
  * @param {object} [opts]
- * @param {boolean} [opts.first=false] use firstDelayMs instead of a random gap
- * @param {number} [opts.firstDelayMs=2200]
  * @param {number} [opts.minGapMs=1400]
  * @param {number} [opts.maxGapMs=2600]
  * @param {() => number} [opts.rng=Math.random] uniform [0,1)
- * @returns {{diveIndex: number|null, lastDiveAt: number|null}} the chosen
- *          enemy's index (or null) and the updated lastDiveAt
+ * @returns {{diveIndex: number|null, nextDiveAt: number|null}} the chosen
+ *          enemy's index (or null) and the (possibly advanced) nextDiveAt
  */
-export function pickDiveCandidates(aliveEnemies, now, lastDiveAt, opts = {}) {
+export function pickDiveCandidates(aliveEnemies, now, nextDiveAt, opts = {}) {
   const {
-    first = false,
-    firstDelayMs = 2200,
     minGapMs = 1400,
     maxGapMs = 2600,
     rng = Math.random,
   } = opts;
 
-  if (lastDiveAt === null || lastDiveAt === undefined) {
-    return { diveIndex: null, lastDiveAt: lastDiveAt ?? null };
+  if (nextDiveAt === null || nextDiveAt === undefined) {
+    return { diveIndex: null, nextDiveAt: nextDiveAt ?? null };
   }
   const eligible = aliveEnemies.filter((e) => e && e.state === 'formation');
-  if (eligible.length === 0) return { diveIndex: null, lastDiveAt };
-
-  const delay = first
-    ? firstDelayMs
-    : minGapMs + rng() * Math.max(0, maxGapMs - minGapMs);
-  if (now - lastDiveAt < delay) return { diveIndex: null, lastDiveAt };
+  if (eligible.length === 0) return { diveIndex: null, nextDiveAt };
+  // Not due yet: return WITHOUT drawing — per-frame draws would make the
+  // consumed sequence (and therefore the replay) depend on frame count.
+  if (now < nextDiveAt) return { diveIndex: null, nextDiveAt };
 
   const pick = eligible[Math.floor(rng() * eligible.length)];
-  return { diveIndex: pick.index, lastDiveAt: now };
+  const gap = minGapMs + rng() * Math.max(0, maxGapMs - minGapMs);
+  return { diveIndex: pick.index, nextDiveAt: now + gap };
 }
 
 /**

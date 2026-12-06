@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { makeRng, pick } from '../src/logic/rng.js';
+import { makeRng, makeRngChannels, pick } from '../src/logic/rng.js';
 
 test('makeRng: same seed produces the identical sequence', () => {
   const a = makeRng(123);
@@ -45,6 +45,27 @@ test('makeRng: values stay in [0, 1) with sane spread', () => {
 test('makeRng: non-finite seeds fall back to a working generator', () => {
   for (const seed of [NaN, Infinity, undefined]) {
     const v = makeRng(seed)();
+    assert.ok(v >= 0 && v < 1);
+  }
+});
+
+test('makeRngChannels: same seed -> identical channels, different seeds diverge', () => {
+  const a = makeRngChannels(42, 3).map((rng) => [rng(), rng(), rng()]);
+  const b = makeRngChannels(42, 3).map((rng) => [rng(), rng(), rng()]);
+  assert.deepEqual(a, b); // channels are a pure function of the seed
+  // Channels are independent streams: channel 0 of seed 42 is not the same
+  // sequence as channel 1 (or any other seed's channel 0).
+  const c = makeRngChannels(43, 3).map((rng) => [rng(), rng(), rng()]);
+  assert.notDeepEqual(a[0], c[0]);
+  assert.notDeepEqual(a[0], a[1]);
+  assert.notDeepEqual(a[1], a[2]);
+});
+
+test('makeRngChannels: non-finite seed still yields working channels', () => {
+  const channels = makeRngChannels(NaN, 2);
+  assert.equal(channels.length, 2);
+  for (const rng of channels) {
+    const v = rng();
     assert.ok(v >= 0 && v < 1);
   }
 });

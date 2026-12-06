@@ -8,7 +8,7 @@ import { toggleMuted, isMuted } from './Sfx.js';
 import { baseOf, onViewportResize } from '../ui/viewport.js';
 
 /**
- * Wire the M key for a scene and (optionally) show a MUTED tag bottom-right.
+ * Wire the M key for a scene and (optionally) show a MUTED tag bottom-left.
  * The scene's per-scene KeyboardPlugin drops listeners on shutdown, but the
  * explicit off below is cheap insurance that a shut-down scene can never
  * toggle mute.
@@ -22,8 +22,8 @@ export function wireMuteToggle(scene, opts = {}) {
   let tag = null;
   if (showTag) {
     // Bottom-LEFT corner of the base rect with 16px margins: clear of the
-    // fullscreen button (bottom-right) and inside the guaranteed-visible
-    // area at any canvas size.
+    // fullscreen button and inside the guaranteed-visible area at any canvas
+    // size.
     const base = baseOf(scene);
     tag = scene.add.text(base.x + 16, base.bottom - 16, 'MUTED', {
       fontFamily: 'monospace',

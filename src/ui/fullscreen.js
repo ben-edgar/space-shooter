@@ -1,18 +1,25 @@
-// Fullscreen toggle (v2 M1): the F key and a small on-screen button in the
-// base area's bottom-right corner (mouse + touch), kept in sync with the
-// browser's fullscreenchange event. requestFullscreen() only works from a
-// user gesture; a keydown or a pointerdown both count, so the toggle is
-// always called from one of those handlers. Headless/odd environments where
-// requestFullscreen is missing or rejects simply stay windowed — the toggle
-// is still recorded (window.__fullscreen.toggles) so tests can verify the
-// input reached the game even when the browser refuses the request.
+// Fullscreen toggle (v2 M1): the F key and a small on-screen button (mouse +
+// touch), kept in sync with the browser's fullscreenchange event.
+// requestFullscreen() only works from a user gesture; a keydown or a
+// pointerdown both count, so the toggle is always called from one of those
+// handlers. Headless/odd environments where requestFullscreen is missing or
+// rejects simply stay windowed — the toggle is still recorded
+// (window.__fullscreen.toggles) so tests can verify the input reached the
+// game even when the browser refuses the request.
+//
+// Placement (M1 review): the button lives in the starfield margin right of
+// the base rect whenever one exists — outside the play area, so it can never
+// swallow taps meant for the ship. On exact-fit screens (no margin) it falls
+// back to the base rect's bottom-right corner, hugging the corner BELOW the
+// ship's travel lane, with a hit circle much smaller than the icon.
 /* global Phaser */
 import { baseOf, onViewportResize } from './viewport.js';
 
-// Button tuning: circle inset into the base rect's bottom-right corner, far
-// from the top HUD (score/lives/hue/wave) it must never overlap.
-const BTN_SIZE = 48; // touch-friendly hit circle
-const BTN_INSET = 12; // px from the base rect's corner
+// Button tuning. BTN_SIZE is the icon texture; the HIT circle is much
+// smaller so an in-base fallback can't eat gameplay taps near the corner.
+const BTN_SIZE = 48; // icon texture size
+const BTN_HIT_R = 12; // touch hit radius (in-base fallback safety)
+const BTN_INSET = 24; // px from the base rect's corner in the fallback spot
 const BTN_ALPHA = 0.55;
 const BTN_DEPTH = 12; // above HUD text (10), below overlays
 
@@ -98,12 +105,25 @@ export function wireFullscreen(scene, opts = {}) {
   const btn = scene.add.image(0, 0, 'fsIcon')
     .setAlpha(BTN_ALPHA)
     .setDepth(BTN_DEPTH)
-    .setInteractive({ useHandCursor: true });
+    .setInteractive({
+      hitArea: new Phaser.Geom.Circle(BTN_SIZE / 2, BTN_SIZE / 2, BTN_HIT_R),
+      hitAreaCallback: Phaser.Geom.Circle.Contains,
+      useHandCursor: true,
+    });
 
   const place = () => {
     const b = baseOf(scene);
-    btn.setPosition(b.right - BTN_INSET - BTN_SIZE / 2,
-      b.bottom - BTN_INSET - BTN_SIZE / 2);
+    // Starfield margin to the RIGHT of the base rect, if one is wide enough
+    // for the button: the tap target then sits fully outside the play area.
+    const room = scene.scale.width - b.right;
+    if (room >= BTN_SIZE + 8) {
+      btn.setPosition(b.right + room / 2, b.bottom - BTN_SIZE / 2 - 8);
+    } else {
+      // Exact-fit screen: hug the bottom-right corner, with the hit circle
+      // (radius BTN_HIT_R) kept below the ship's travel lane (the ship is a
+      // 32px sprite whose centre is clamped to base.bottom - 50).
+      btn.setPosition(b.right - BTN_INSET, b.bottom - BTN_INSET);
+    }
   };
   place();
   onViewportResize(scene, place);

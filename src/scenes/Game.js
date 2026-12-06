@@ -14,7 +14,7 @@ import Bullets from '../entities/Bullets.js';
 import EnemyBullets from '../entities/EnemyBullets.js';
 import Enemies from '../entities/Enemies.js';
 import Starfield from '../entities/Starfield.js';
-import { isDemoMode, pauseAtMs, requestedWave, seededRng } from '../urlOptions.js';
+import { isDemoMode, pauseAtMs, requestedWave, seededRngChannels } from '../urlOptions.js';
 import { initSfx, playSfx } from '../audio/Sfx.js';
 import { wireMuteToggle } from '../audio/muteKey.js';
 import { wireFullscreen } from '../ui/fullscreen.js';
@@ -62,10 +62,17 @@ export default class Game extends Phaser.Scene {
     this.attract = Boolean(data && data.attract);
     this.demo = this.attract || isDemoMode();
     this.score = 0;
-    // Gameplay randomness: ?seed=N installs a deterministic generator so the
-    // same seed replays the same hues, dive swings and gaps; otherwise plain
-    // Math.random (visual-only randomness like camera shake stays as is).
-    this.rng = seededRng() ?? Math.random;
+    // Gameplay randomness: ?seed=N installs deterministic generator channels
+    // so the same seed replays the same hues, dive schedule and dive swings.
+    // Three INDEPENDENT streams (one per domain) so draws consumed in one
+    // domain never shift another's sequence — together with the dive
+    // scheduler consuming draws only when a dive actually starts
+    // (src/logic/dive.js), ?seed=N is reproducible across frame rates.
+    // Visual-only randomness like camera shake stays on Math.random.
+    const channels = seededRngChannels(3);
+    this.rng = channels ? channels[0] : Math.random; // hue assignment etc.
+    this.diveRng = channels ? channels[1] : Math.random; // dive scheduler
+    const enemyRng = channels ? channels[2] : Math.random; // dive visuals
 
     // M5 juice: parallax starfield behind everything (depth < 0) and audio
     // setup (gesture-gated; sounds render on the first play after a gesture,
@@ -127,7 +134,7 @@ export default class Game extends Phaser.Scene {
 
     this.bullets = new Bullets(this);
     this.enemyBullets = new EnemyBullets(this);
-    this.enemies = new Enemies(this, this.enemyBullets, { rng: this.rng });
+    this.enemies = new Enemies(this, this.enemyBullets, { rng: enemyRng });
     // The attract backdrop registers no player keys: the autopilot drives
     // the ship and the Title's SPACE handling stays uncontested.
     // Ship home: centre-bottom of the BASE area (re-applied on resize).
@@ -192,8 +199,11 @@ export default class Game extends Phaser.Scene {
     this.invulnUntil = 0; // hits ignored until this scene time
     this.respawnAt = null; // scene time to bring the wrecked ship back
     this.stoppingAt = null; // scene time for the game-over freeze, or null
-    this.diveLastAt = null; // dive scheduler base time (see pickDiveCandidates)
-    this.diveFirst = false; // next dive uses the short first delay
+    this.diveNextAt = null; // scene time the next dive may start (see pickDiveCandidates)
+    // Deterministic replay seam for tests: one entry per dive that started,
+    // carrying the pure rng draws (gap + duration) that are identical for the
+    // same seed regardless of frame timing (timestamps are not).
+    this.diveLog = [];
     // Wave flow: 'active' while a formation fights, 'card' while the WAVE N
     // intro card is up (world frozen), 'gap' briefly after a clear.
     this.waveNumber = 0;
@@ -265,6 +275,10 @@ export default class Game extends Phaser.Scene {
     this.player.startX = px;
     this.player.startY = py;
     if (!this.player.dead) this.player.sprite.setPosition(px, py);
+
+    // Formation enemies hold their slots in base coordinates: re-place them
+    // for the new base rect so a mid-wave resize doesn't leave them off-base.
+    this.enemies.relayout();
 
     // Transient overlays follow the base centre too.
     if (this.waveCardText) {
@@ -374,7 +388,7 @@ export default class Game extends Phaser.Scene {
     const targets = [
       { obj: this, keys: [
         'waveCardStart', 'respawnAt', 'stoppingAt', 'invulnUntil',
-        'respawnSince', 'diveLastAt', 'autoPauseAt',
+        'respawnSince', 'diveNextAt', 'autoPauseAt',
       ] },
       { obj: this.player, keys: ['nextFireAt', 'lastFlipAt'] },
     ];
@@ -467,8 +481,7 @@ export default class Game extends Phaser.Scene {
       });
       return;
     }
-    this.diveLastAt = time;
-    this.diveFirst = true;
+    this.diveNextAt = time + this.waveCfg.dive.firstDelayMs;
   }
 
   /**
@@ -585,26 +598,32 @@ export default class Game extends Phaser.Scene {
   }
 
   /** Ask the pure scheduler whether some formation enemy dives this frame.
-   * Gap/delay knobs flow from the current wave config. */
+   * Gap knobs flow from the current wave config. Draws come from the
+   * scheduler's own rng channel and happen only when a dive starts, so the
+   * consumed sequence is a pure function of the seed (not the frame rate). */
   maybeStartDive(time) {
     const alive = this.enemies.group.getChildren().filter((e) => e.active);
     const result = pickDiveCandidates(
       alive.map((e, i) => ({ index: i, state: e.state })),
       time,
-      this.diveLastAt,
+      this.diveNextAt,
       {
-        first: this.diveFirst,
-        firstDelayMs: this.waveCfg.dive.firstDelayMs,
         minGapMs: this.waveCfg.dive.minGapMs,
         maxGapMs: this.waveCfg.dive.maxGapMs,
-        rng: this.rng,
+        rng: this.diveRng,
       },
     );
     if (result.diveIndex !== null) {
-      const started = this.enemies.beginDive(alive[result.diveIndex], this.player.sprite.x);
+      const enemy = alive[result.diveIndex];
+      const started = this.enemies.beginDive(enemy, this.player.sprite.x);
       if (started) {
-        this.diveLastAt = result.lastDiveAt;
-        this.diveFirst = false;
+        this.diveNextAt = result.nextDiveAt;
+        // gapMs/durationMs are the raw scheduler/visual rng draws scaled to
+        // ms: identical across boots with the same seed (unlike timestamps).
+        this.diveLog.push({
+          gapMs: result.nextDiveAt - time,
+          durationMs: enemy.dive ? enemy.dive.duration : null,
+        });
       }
     }
   }

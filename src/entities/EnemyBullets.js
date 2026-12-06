@@ -1,5 +1,7 @@
 // Enemy bullets: small white glowing dots fired by divers (M3). They hurt the
-// player regardless of hue and are destroyed once they leave the screen.
+// player regardless of hue and are destroyed once they leave the base area.
+import { baseOf } from '../ui/viewport.js';
+
 const BULLET_R = 4;
 const SPEED = 250;
 
@@ -44,13 +46,16 @@ export default class EnemyBullets {
     return this.fire(x, y, (dx / len) * speed, (dy / len) * speed);
   }
 
-  /** Remove bullets that have flown off any edge of the screen. */
+  /** Remove bullets that have flown off any edge of the BASE area. */
   update() {
-    const { width, height } = this.scene.scale;
+    // Clamp despawn to the base rect (with a small grace past each edge): the
+    // starfield-only margin around the base is not play space.
+    const base = baseOf(this.scene);
     // Iterate a copy: destroy() can mutate the group mid-iteration.
     for (const b of [...this.group.getChildren()]) {
       if (!b.active) continue;
-      if (b.y > height + 16 || b.y < -16 || b.x < -16 || b.x > width + 16) {
+      if (b.y > base.bottom + 16 || b.y < base.y - 16
+        || b.x < base.x - 16 || b.x > base.right + 16) {
         b.destroy();
       }
     }

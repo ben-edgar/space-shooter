@@ -43,10 +43,10 @@ Then open <http://localhost:8080>.
 - `?scene=<Key>` — start directly in a scene: `Title`, `Game` or `GameOver`
   (case-insensitive).
 - `?pauseat=<ms>` — debug seam: auto-pause the Game once at that scene time.
-- `?wave=N` — start the Game at wave N (clamped to at least 1).
+- `?wave=N` — start the Game at wave N (clamped to 1..999).
 - `?seed=N` — deterministic randomness: gameplay randomness (enemy hue
-  assignment, dive swings, durations and scheduling) comes from a seeded PRNG,
-  so the same seed replays the same run.
+  assignment, dive swings, durations and scheduling) comes from seeded PRNG
+  channels, so the same seed replays the same run at any frame rate.
 - Options combine, e.g. `?demo=1&scene=Title`.
 
 ## Development
