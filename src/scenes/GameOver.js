@@ -102,11 +102,9 @@ export default class GameOver extends Phaser.Scene {
       // this text, so it can't use the multi-layer helper.
       this.flourish = this.add.text(0, 0, 'NEW HIGH SCORE!', {
         fontFamily: 'monospace',
-        fontSize: '18px',
+        fontSize: '20px',
         fontStyle: 'bold',
         color: '#ffd23f',
-        stroke: '#ffd23f',
-        strokeThickness: 3,
       }).setOrigin(0.5);
       this.tweens.add({
         targets: this.flourish,

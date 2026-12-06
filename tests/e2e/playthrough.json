@@ -1,0 +1,658 @@
+[
+ {
+  "name": "playthrough (desktop): seeded 0-shard save -> Title Space -> ShipSelect (locked Wasp flashes, Whisper confirmed) -> Game with real keys + wave clears -> shards drop/collect (seed=42 drops 2) -> both card-pick key paths -> end run -> GameOver earned/total -> Hangar buys Magnetism t1 -> reload -> purchase persists in save AND Hangar UI",
+  "viewport": "desktop",
+  "query": "scene=Title&seed=42&wave=1&god=1",
+  "storage": {
+   "huebreaker.save.v2": "{\"version\":2,\"shards\":0,\"highScore\":0,\"equippedShip\":\"whisper\",\"unlockedShips\":[\"whisper\"],\"perm\":{\"hull\":0,\"precision\":0,\"magnetism\":0,\"scavenger\":0},\"ownedCosmetics\":[\"color.neon\",\"trail.dot\",\"boom.burst\"],\"equippedCosmetics\":{\"color\":\"color.neon\",\"trail\":\"trail.dot\",\"boom\":\"boom.burst\"},\"settings\":{\"volume\":0.8,\"screenShake\":true}}"
+  },
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "expectScene": "Title"
+   },
+   {
+    "name": "Title: Space opens ship select",
+    "press": "Space"
+   },
+   {
+    "waitForScene": "ShipSelect",
+    "timeout": 3000
+   },
+   {
+    "expectScene": "ShipSelect"
+   },
+   {
+    "name": "Whisper (equipped) is the starting highlight",
+    "eval": "window.game.scene.getScene('ShipSelect').highlightIndex",
+    "expect": {
+     "equals": 0
+    }
+   },
+   {
+    "name": "right arrow highlights the locked Wasp",
+    "press": "ArrowRight"
+   },
+   {
+    "eval": "window.game.scene.getScene('ShipSelect').highlightIndex",
+    "expect": {
+     "equals": 1
+    }
+   },
+   {
+    "name": "confirming a locked ship flashes and does NOT start the run",
+    "press": "Space"
+   },
+   {
+    "eval": "[window.game.scene.isActive('ShipSelect'), window.game.scene.getScene('ShipSelect').lockedFlash.visible]",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "back to Whisper and confirm",
+    "press": "ArrowLeft"
+   },
+   {
+    "press": "Space"
+   },
+   {
+    "waitForScene": "Game",
+    "timeout": 3000
+   },
+   {
+    "expectScene": "Game"
+   },
+   {
+    "name": "wave 1 formation is up (8 divers)",
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 8",
+    "timeout": 8000
+   },
+   {
+    "name": "real keys: arrows steer the ship",
+    "eval": "window.__x0 = window.game.scene.getScene('Game').player.sprite.x; true",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "hold": "ArrowLeft",
+    "ms": 350
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').player.sprite.x < window.__x0 - 20",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "real keys: Space fires",
+    "press": "Space",
+    "ms": 120
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').bullets.group.countActive(true) > 0",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "real keys: X flips the hue",
+    "eval": "window.__hue0 = window.game.scene.getScene('Game').player.hue; true",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "press": "X"
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').player.hue !== window.__hue0",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "clear wave 1 through the real kill pipeline (seed=42 drops 2 shards)",
+    "eval": "window.game.scene.getScene('Game').debugHitType('diver', 9)",
+    "expect": {
+     "equals": 8
+    }
+   },
+   {
+    "name": "the wave-end sweep collects both drops and the card screen rises",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.shardPickups.count() === 0 && g.upgradeScreen !== null; })()",
+    "timeout": 10000
+   },
+   {
+    "name": "HUD counter matches the run counter (2 shards earned)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.shardsEarned, g.shardText.text]; })()",
+    "expect": {
+     "equals": [
+      2,
+      "2"
+     ]
+    }
+   },
+   {
+    "name": "kills scored",
+    "eval": "window.game.scene.getScene('Game').score >= 80",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "shot": "shots/m11-desktop-cards.png"
+   },
+   {
+    "name": "card path 1: number key picks card 1",
+    "press": "1"
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [Object.values(g.runStacks).filter((v) => v > 0).length, g.waveNumber]; })()",
+    "expect": {
+     "equals": [
+      1,
+      2
+     ]
+    }
+   },
+   {
+    "name": "wave 2 forms, then clear it too",
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 12",
+    "timeout": 25000
+   },
+   {
+    "name": "nuke wave 2 (mixed types)",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); if (!g.upgradeScreen && g.waveCardStart === null) { const ts = [...new Set(g.enemies.group.getChildren().filter((e) => e.active).map((e) => e.type))]; for (const t of ts) g.debugHitType(t, 9); } return !!g.upgradeScreen; })()",
+    "timeout": 30000
+   },
+   {
+    "name": "wave 2 also dropped: the sweep collected them and the HUD tracks the counter",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.shardsEarned >= 2, g.shardText.text === String(g.shardsEarned)]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "card path 2: arrows move the highlight, Space confirms",
+    "press": "ArrowDown"
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').upgradeScreen.highlight",
+    "expect": {
+     "equals": 1
+    }
+   },
+   {
+    "press": "Space"
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [Object.values(g.runStacks).filter((v) => v > 0).length, g.waveNumber]; })()",
+    "expect": {
+     "equals": [
+      2,
+      3
+     ]
+    }
+   },
+   {
+    "name": "wave 3 launches",
+    "waitFor": "window.game.scene.getScene('Game').waveCardStart !== null",
+    "timeout": 6000
+   },
+   {
+    "name": "seed a big-haul moment (stands in for a long session): top the real drops up to 250",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); g.shardsEarned += 250 - g.shardsEarned; return g.shardsEarned; })()",
+    "expect": {
+     "equals": 250
+    }
+   },
+   {
+    "name": "debugEndRun ends the run even under god mode",
+    "eval": "window.game.scene.getScene('Game').debugEndRun()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "waitForScene": "GameOver",
+    "timeout": 6000
+   },
+   {
+    "name": "GameOver shows earned + total (fresh save: total equals this run)",
+    "eval": "(() => { const go = window.game.scene.getScene('GameOver'); return [go.shardText.text, go.shardTotalText.text]; })()",
+    "expect": {
+     "equals": [
+      "SHARDS EARNED +250",
+      "TOTAL: 250"
+     ]
+    }
+   },
+   {
+    "shot": "shots/m11-desktop-gameover.png"
+   },
+   {
+    "name": "the save on disk carries the run's shards",
+    "eval": "JSON.parse(localStorage.getItem('huebreaker.save.v2')).shards",
+    "expect": {
+     "equals": 250
+    }
+   },
+   {
+    "name": "H routes to the Hangar",
+    "press": "H"
+   },
+   {
+    "waitForScene": "Hangar",
+    "timeout": 3000
+   },
+   {
+    "eval": "window.game.scene.getScene('Hangar').balanceText.text",
+    "expect": {
+     "equals": "\u25c6 250"
+    }
+   },
+   {
+    "name": "upgrades tab, cursor onto Magnetism (row 3), SPACE buys tier 1 (75)",
+    "press": "2"
+   },
+   {
+    "press": "ArrowDown"
+   },
+   {
+    "press": "ArrowDown"
+   },
+   {
+    "eval": "window.game.scene.getScene('Hangar').currentEntry().track.id",
+    "expect": {
+     "equals": "magnetism"
+    }
+   },
+   {
+    "press": "Space"
+   },
+   {
+    "eval": "(() => { const s = window.game.scene.getScene('Hangar').save; return [s.shards, s.perm.magnetism]; })()",
+    "expect": {
+     "equals": [
+      175,
+      1
+     ]
+    }
+   },
+   {
+    "expectStorage": {
+     "key": "huebreaker.save.v2",
+     "contains": "\"magnetism\":1"
+    }
+   },
+   {
+    "name": "reload: the purchase must survive in localStorage AND the Hangar UI",
+    "reload": true
+   },
+   {
+    "wait": 800
+   },
+   {
+    "expectScene": "Title"
+   },
+   {
+    "press": "H"
+   },
+   {
+    "waitForScene": "Hangar",
+    "timeout": 3000
+   },
+   {
+    "press": "2"
+   },
+   {
+    "eval": "(() => { const h = window.game.scene.getScene('Hangar'); const row = h.rows[2]; return [h.save.shards, h.save.perm.magnetism, row.pips.text, row.status.text]; })()",
+    "expect": {
+     "equals": [
+      175,
+      1,
+      "\u25cf\u25cb\u25cb",
+      "BUY 175 \u25c6"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "playthrough (phone, 390x844 touch): tap Title -> ShipSelect tap-select (locked flashes) -> START -> drag/tap-flip/hold-fire -> clear 2 waves (drop collection, tap-pick cards) -> pause via touch button -> QUIT TO HANGAR banks -> buy Hull t1 by tap -> LAUNCH flies with hull lives -> reload -> purchase persists",
+  "viewport": "phone",
+  "query": "scene=Title&touch=1&seed=42&wave=1&god=1",
+  "storage": {
+   "huebreaker.save.v2": "{\"version\":2,\"shards\":500,\"highScore\":0,\"equippedShip\":\"whisper\",\"unlockedShips\":[\"whisper\"],\"perm\":{\"hull\":0,\"precision\":0,\"magnetism\":0,\"scavenger\":0},\"ownedCosmetics\":[\"color.neon\",\"trail.dot\",\"boom.burst\"],\"equippedCosmetics\":{\"color\":\"color.neon\",\"trail\":\"trail.dot\",\"boom\":\"boom.burst\"},\"settings\":{\"volume\":0.8,\"screenShake\":true}}"
+  },
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "expectScene": "Title"
+   },
+   {
+    "eval": "window.game.scene.getScene('Title').prompt.text",
+    "expect": {
+     "equals": "TAP TO START"
+    }
+   },
+   {
+    "shot": "shots/m11-phone-title.png"
+   },
+   {
+    "name": "tap opens ship select",
+    "tap": {
+     "gx": 270,
+     "gy": 300
+    }
+   },
+   {
+    "waitForScene": "ShipSelect",
+    "timeout": 3000
+   },
+   {
+    "expectScene": "ShipSelect"
+   },
+   {
+    "shot": "shots/m11-phone-shipselect.png"
+   },
+   {
+    "name": "tap-select the locked Wasp and try to start: flashes, stays put",
+    "tapObject": "window.game.scene.getScene('ShipSelect').cards[1].sprite"
+   },
+   {
+    "eval": "window.game.scene.getScene('ShipSelect').highlightIndex",
+    "expect": {
+     "equals": 1
+    }
+   },
+   {
+    "tapObject": "window.game.scene.getScene('ShipSelect').startHit"
+   },
+   {
+    "eval": "[window.game.scene.isActive('ShipSelect'), window.game.scene.getScene('ShipSelect').lockedFlash.visible]",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "tap-select Whisper and START",
+    "tapObject": "window.game.scene.getScene('ShipSelect').cards[0].sprite"
+   },
+   {
+    "tapObject": "window.game.scene.getScene('ShipSelect').startHit"
+   },
+   {
+    "waitForScene": "Game",
+    "timeout": 3000
+   },
+   {
+    "expectScene": "Game"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 8",
+    "timeout": 8000
+   },
+   {
+    "name": "drag steers the ship",
+    "eval": "window.__x0 = window.game.scene.getScene('Game').player.sprite.x; true",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "drag": {
+     "gfrom": [
+      420,
+      800
+     ],
+     "gto": [
+      150,
+      800
+     ],
+     "ms": 400
+    }
+   },
+   {
+    "wait": 200
+   },
+   {
+    "eval": "Math.round(window.game.scene.getScene('Game').player.sprite.x)",
+    "expect": {
+     "equals": 150
+    }
+   },
+   {
+    "name": "tap \u25c6 flips the hue",
+    "tapObject": "window.game.scene.getScene('Game').flipButton"
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').player.hue === 2287359",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "hold-drag auto-fires",
+    "drag": {
+     "gfrom": [
+      150,
+      800
+     ],
+     "gto": [
+      300,
+      800
+     ],
+     "ms": 300,
+     "holdMs": 700
+    }
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').bullets.group.countActive(true) > 0",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "clear wave 1 (the auto-fire already killed some; nuke the rest through the real kill pipeline)",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); if (!g.upgradeScreen && g.waveCardStart === null) { const ts = [...new Set(g.enemies.group.getChildren().filter((e) => e.active).map((e) => e.type))]; for (const t of ts) g.debugHitType(t, 9); } return !!g.upgradeScreen; })()",
+    "timeout": 30000
+   },
+   {
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.shardPickups.count() === 0 && g.upgradeScreen !== null; })()",
+    "timeout": 10000
+   },
+   {
+    "name": "real drops were collected and the HUD tracks the counter",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.shardsEarned >= 1, g.shardText.text === String(g.shardsEarned)]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "shot": "shots/m11-phone-cards.png"
+   },
+   {
+    "name": "tap-pick card 1",
+    "tapObject": "window.game.scene.getScene('Game').upgradeScreen.hitAreas[0]",
+    "ms": 80
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [Object.values(g.runStacks).filter((v) => v > 0).length, g.waveNumber]; })()",
+    "expect": {
+     "equals": [
+      1,
+      2
+     ]
+    }
+   },
+   {
+    "name": "wave 2 forms, then clear it",
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 12",
+    "timeout": 25000
+   },
+   {
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); if (!g.upgradeScreen && g.waveCardStart === null) { const ts = [...new Set(g.enemies.group.getChildren().filter((e) => e.active).map((e) => e.type))]; for (const t of ts) g.debugHitType(t, 9); } return !!g.upgradeScreen; })()",
+    "timeout": 30000
+   },
+   {
+    "name": "wait for the cards to finish fading in",
+    "waitFor": "(() => { const s = window.game.scene.getScene('Game').upgradeScreen; return s !== null && s.hitAreas[1].alpha > 0.9; })()",
+    "timeout": 3000
+   },
+   {
+    "name": "tap-pick card 2 (a different row)",
+    "tapObject": "window.game.scene.getScene('Game').upgradeScreen.hitAreas[1]",
+    "ms": 80
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [Object.values(g.runStacks).filter((v) => v > 0).length, g.waveNumber]; })()",
+    "expect": {
+     "equals": [
+      2,
+      3
+     ]
+    }
+   },
+   {
+    "name": "remember the run's earned total for the banking math",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); window.__earned = g.shardsEarned; localStorage.setItem('m11.earned', String(g.shardsEarned)); return g.shardsEarned >= 2; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "pause via the touch button",
+    "tapObject": "window.game.scene.getScene('Game').pauseButton"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').gamePaused === true",
+    "timeout": 1500
+   },
+   {
+    "shot": "shots/m11-phone-pause.png"
+   },
+   {
+    "name": "tap QUIT TO HANGAR banks the run",
+    "tapObject": "window.game.scene.getScene('Game').pauseOverlay.rows[2].hit"
+   },
+   {
+    "waitForScene": "Hangar",
+    "timeout": 3000
+   },
+   {
+    "name": "banked: the 500 seeded shards + exactly what the run earned",
+    "eval": "(() => { const s = JSON.parse(localStorage.getItem('huebreaker.save.v2')); return [s.shards === 500 + window.__earned, s.highScore >= 80]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "eval": "window.game.scene.getScene('Hangar').balanceText.text === '\u25c6 ' + (500 + window.__earned)",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "shot": "shots/m11-phone-hangar.png"
+   },
+   {
+    "name": "tap the UPGRADES tab, tap the Hull row: buys tier 1 (150)",
+    "tapObject": "window.game.scene.getScene('Hangar').tabHits[1]"
+   },
+   {
+    "eval": "window.game.scene.getScene('Hangar').tab",
+    "expect": {
+     "equals": 1
+    }
+   },
+   {
+    "tapObject": "window.game.scene.getScene('Hangar').rows[0].hit"
+   },
+   {
+    "eval": "(() => { const s = window.game.scene.getScene('Hangar').save; return [s.perm.hull, s.shards === 500 + window.__earned - 150]; })()",
+    "expect": {
+     "equals": [
+      1,
+      true
+     ]
+    }
+   },
+   {
+    "expectStorage": {
+     "key": "huebreaker.save.v2",
+     "contains": "\"hull\":1"
+    }
+   },
+   {
+    "name": "LAUNCH flies the new settings: Hull tier 1 => 4 lives",
+    "tapObject": "window.game.scene.getScene('Hangar').launchHit"
+   },
+   {
+    "waitForScene": "Game",
+    "timeout": 3000
+   },
+   {
+    "eval": "[window.game.scene.getScene('Game').shipId, window.game.scene.getScene('Game').lives.lives]",
+    "expect": {
+     "equals": [
+      "whisper",
+      4
+     ]
+    }
+   },
+   {
+    "name": "reload: the purchase survives in the save AND the Hangar UI",
+    "reload": true
+   },
+   {
+    "wait": 800
+   },
+   {
+    "expectScene": "Title"
+   },
+   {
+    "tapObject": "window.game.scene.getScene('Title').hangarHit"
+   },
+   {
+    "waitForScene": "Hangar",
+    "timeout": 3000
+   },
+   {
+    "tapObject": "window.game.scene.getScene('Hangar').tabHits[1]"
+   },
+   {
+    "eval": "(() => { const h = window.game.scene.getScene('Hangar'); const row = h.rows[0]; const earned = Number(localStorage.getItem('m11.earned')); return [h.save.shards === earned + 350, h.save.perm.hull, row.pips.text, row.status.text]; })()",
+    "expect": {
+     "equals": [
+      true,
+      1,
+      "\u25cf\u25cb",
+      "BUY 400 \u25c6"
+     ]
+    }
+   }
+  ]
+ }
+]

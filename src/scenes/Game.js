@@ -554,6 +554,12 @@ export default class Game extends Phaser.Scene {
     // resume instead.
     this.time.paused = true;
     this.tweens.pauseAll();
+    // A WAVE N card caught mid-fade would shine through the translucent dim
+    // and collide with the menu rows (M11 QA): hide it while paused and let
+    // resumeFromPause bring it back (the card phase itself stays frozen).
+    if (this.waveCardText) {
+      for (const layer of this.waveCardText) layer.setVisible(false);
+    }
     this.physicsPausedByUser = true;
     this.syncPhysicsPause();
     // M10 pause MENU (was a bare label + hint): PAUSED over three items —
@@ -745,6 +751,9 @@ export default class Game extends Phaser.Scene {
       this.input.keyboard.off('keydown', this.onPauseMenuKey);
     }
     this.onPauseMenuKey = null;
+    if (this.waveCardText) {
+      for (const layer of this.waveCardText) layer.setVisible(true);
+    }
     this.pauseOverlay.dim.destroy();
     for (const layer of this.pauseOverlay.label) layer.destroy();
     for (const row of this.pauseOverlay.rows) {

@@ -110,7 +110,7 @@ export default class Settings extends Phaser.Scene {
     }).setOrigin(0.5).setDepth(DEPTH + 2);
 
     // Cursor highlight behind the active row (tall enough to wrap the row's
-    // label AND its control: 380..462 for volume, 540..612 for shake).
+    // label AND its control: ~365..477 for volume, ~504..616 for shake).
     this.cursorRing = this.add.rectangle(0, 0, TRACK_WIDTH + 56, 112)
       .setFillStyle(0x22e6ff, 0.08)
       .setStrokeStyle(2, 0x22e6ff, 0.9)
@@ -209,7 +209,9 @@ export default class Settings extends Phaser.Scene {
 
   /** Ride the cursor ring onto the active row. */
   placeCursorRing() {
-    const y = this.cursor === 0 ? this.volLabel.y + 32 : this.shakeLabel.y + 20;
+    // Volume row: centre between the label (380) and the percent readout
+    // (462) so the ring wraps BOTH without slicing through the text (M11 QA).
+    const y = this.cursor === 0 ? this.volLabel.y + 41 : this.shakeLabel.y + 20;
     this.cursorRing.setPosition(this.volLabel.x, y);
   }
 
