@@ -1,5 +1,6 @@
 // Game over screen (M6): GAME OVER + final score, the persisted high score
-// (src/logic/highscore.js, storage injected so the logic stays pure) with a
+// from the v2 save (src/logic/save.js, storage injected so the logic stays
+// pure; the v1 'huebreaker.highscore' key is folded in once on load) with a
 // NEW HIGH SCORE flourish, SPACE-to-retry and the shared M-mute toggle — all
 // over the same drifting starfield the Game uses.
 /* global Phaser */
@@ -9,7 +10,7 @@ import { wireMuteToggle } from '../audio/muteKey.js';
 import { wireFullscreen } from '../ui/fullscreen.js';
 import { isTouchDevice } from '../ui/touch.js';
 import { baseOf, onViewportResize } from '../ui/viewport.js';
-import { commitRun } from '../logic/highscore.js';
+import { loadSave, saveGame, recordRunResult } from '../logic/save.js';
 import { neonText } from '../ui/neonText.js';
 
 // Space-hold arming: a SPACE held during the final explosion must not skip
@@ -33,6 +34,8 @@ export default class GameOver extends Phaser.Scene {
 
   create(data) {
     const score = data && typeof data.score === 'number' ? data.score : 0;
+    // Shards are always 0 until M6 adds shard earning; the shape persists.
+    const shardsEarned = data && typeof data.shards === 'number' ? data.shards : 0;
     initSfx();
     // Touch devices get the touch retry hint and tap-to-retry (M2).
     this.touch = isTouchDevice();
@@ -40,8 +43,21 @@ export default class GameOver extends Phaser.Scene {
     wireMuteToggle(this);
     wireFullscreen(this);
 
-    // Persist (and maybe beat) the high score before rendering anything.
-    const result = commitRun(score, persistentStorage());
+    // Fold this run into the save and persist it (maybe beating the high
+    // score) before rendering anything. loadSave handles missing storage and
+    // the v1 high-score key; saveGame only stamps the current version.
+    const storage = persistentStorage();
+    const loaded = loadSave(storage);
+    const updated = recordRunResult(loaded, { score, shardsEarned });
+    saveGame(storage, updated);
+    // Exposed for e2e/debug: the save as persisted after this run.
+    this.saveData = updated;
+    const displayScore = Number.isFinite(score) && score > 0 ? Math.floor(score) : 0;
+    const result = {
+      score: displayScore,
+      highScore: updated.highScore,
+      isNewHighScore: updated.highScore > loaded.highScore && displayScore > 0,
+    };
 
     // M7: layered-stroke glow instead of a shadow blur (no box artifact).
     // All positions are re-applied against the base rect on every resize.
@@ -64,7 +80,7 @@ export default class GameOver extends Phaser.Scene {
       color: '#9aa0b4',
     }).setOrigin(0.5);
 
-    if (result.isNewHighScore && result.score > 0) {
+    if (result.isNewHighScore) {
       // New record: a gold pulse flourish.
       // Same-hue stroke glow on a single object: the pulse tween scales
       // this text, so it can't use the multi-layer helper.

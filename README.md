@@ -74,6 +74,18 @@ Then open <http://localhost:8080>.
   real touch devices are detected automatically.
 - Options combine, e.g. `?demo=1&scene=Title`.
 
+## Saving
+
+Progress is stored locally in one versioned JSON object under the
+localStorage key **`huebreaker.save.v2`** (format in `DESIGN.md`, code in
+`src/logic/save.js`): shards, high score, equipped/unlocked ships, permanent
+upgrade tiers, owned/equipped cosmetics, and settings (volume, screen shake).
+The save is stamped with a `version` number; saves from an older version are
+migrated on load (v1's `huebreaker.highscore` key is folded in once, then
+left untouched), and an unknown future version is never overwritten by a
+downgrade. Missing, corrupt or hostile data degrades to a fresh save — it
+never crashes or throws.
+
 ## Development
 
 - Tests (Node's built-in runner, no packages): `node --test tests/`

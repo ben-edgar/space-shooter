@@ -1,0 +1,383 @@
+// Tests for the v2 save system (load/save/migrate/sanitize), milestone 3.
+// Storage is a pure mock — Node never touches localStorage.
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  SAVE_KEY, V1_HIGH_SCORE_KEY, SAVE_VERSION,
+  defaultSave, loadSave, saveGame, recordRunResult,
+} from '../src/logic/save.js';
+import { STARTER_SHIP_ID, SHIPS } from '../src/logic/ships.js';
+import {
+  DEFAULT_COSMETICS, COSMETICS, PERM_TRACKS,
+} from '../src/logic/shop.js';
+
+/** Minimal in-memory storage double. */
+function mockStorage(initial = {}) {
+  const map = new Map(Object.entries(initial));
+  return {
+    getItem: (k) => (map.has(k) ? map.get(k) : null),
+    setItem: (k, v) => { map.set(k, String(v)); },
+    removeItem: (k) => { map.delete(k); },
+    _map: map,
+  };
+}
+
+/** Write a save (already a JSON string's worth of object) under SAVE_KEY. */
+function stored(obj) {
+  return JSON.stringify(obj);
+}
+
+// --- keys and shape -----------------------------------------------------------
+
+test('keys are stable and the version is stamped', () => {
+  assert.equal(SAVE_KEY, 'huebreaker.save.v2');
+  assert.equal(V1_HIGH_SCORE_KEY, 'huebreaker.highscore');
+  assert.equal(SAVE_VERSION, 2);
+});
+
+test('fresh load: missing key gives a default save, v1 folded', () => {
+  const save = loadSave(mockStorage());
+  assert.deepEqual(save, defaultSave());
+});
+
+test('fresh load folds a higher v1 high score in', () => {
+  const save = loadSave(mockStorage({ [V1_HIGH_SCORE_KEY]: '4321' }));
+  assert.equal(save.highScore, 4321);
+  assert.equal(save.shards, 0);
+  // The v1 key itself is never touched by loading.
+});
+
+test('round-trip: saveGame then loadSave returns the same save', () => {
+  const storage = mockStorage();
+  const save = {
+    ...defaultSave(),
+    shards: 275,
+    highScore: 990,
+    equippedShip: 'wasp',
+    unlockedShips: ['whisper', 'wasp'],
+    perm: { hull: 1, precision: 2, magnetism: 0, scavenger: 3 },
+    ownedCosmetics: [...DEFAULT_COSMETICS, 'color.amber', 'trail.plasma'],
+    equippedCosmetics: { color: 'color.amber', trail: 'trail.plasma', boom: 'boom.ring' },
+    settings: { volume: 0.35, screenShake: false },
+  };
+  save.ownedCosmetics.push('boom.ring'); // owned so the equipped id is valid
+  assert.equal(saveGame(storage, save), true);
+  assert.deepEqual(loadSave(storage), save);
+});
+
+test('saveGame stamps the current version and returns false on failure', () => {
+  const storage = mockStorage();
+  const legacy = { ...defaultSave(), version: 1 };
+  assert.equal(saveGame(storage, legacy), true);
+  assert.equal(JSON.parse(storage.getItem(SAVE_KEY)).version, SAVE_VERSION);
+  assert.equal(saveGame(null, defaultSave()), false);
+  assert.equal(saveGame({}, defaultSave()), false);
+  const thrower = {
+    getItem() { throw new Error('nope'); },
+    setItem() { throw new Error('quota'); },
+  };
+  assert.equal(saveGame(thrower, defaultSave()), false); // never throws
+});
+
+// --- corrupt and hostile storage ------------------------------------------------
+
+test('corrupt JSON degrades to a fresh save (v1 folded), never throws', () => {
+  const save = loadSave(mockStorage({
+    [SAVE_KEY]: '{{{not json',
+    [V1_HIGH_SCORE_KEY]: '77',
+  }));
+  assert.deepEqual(save, { ...defaultSave(), highScore: 77 });
+});
+
+test('non-object JSON (array, string, number, null literal) is not a save', () => {
+  for (const raw of ['[1,2,3]', '"hello"', '42', 'null', 'true']) {
+    const save = loadSave(mockStorage({ [SAVE_KEY]: raw }));
+    assert.deepEqual(save, defaultSave(), `raw ${raw}`);
+  }
+});
+
+test('missing or throwing storage still yields a usable in-memory save', () => {
+  assert.deepEqual(loadSave(null), defaultSave());
+  assert.deepEqual(loadSave({}), defaultSave());
+  const thrower = {
+    getItem() { throw new Error('private mode'); },
+    setItem() { throw new Error('private mode'); },
+  };
+  assert.deepEqual(loadSave(thrower), defaultSave());
+});
+
+test('missing fields fall back to defaults, the rest of the save survives', () => {
+  const partial = { version: SAVE_VERSION, shards: 50, highScore: 800 };
+  const save = loadSave(mockStorage({ [SAVE_KEY]: stored(partial) }));
+  const d = defaultSave();
+  assert.equal(save.shards, 50);
+  assert.equal(save.highScore, 800);
+  assert.equal(save.equippedShip, d.equippedShip);
+  assert.deepEqual(save.unlockedShips, d.unlockedShips);
+  assert.deepEqual(save.perm, d.perm);
+  assert.deepEqual(save.ownedCosmetics, d.ownedCosmetics);
+  assert.deepEqual(save.equippedCosmetics, d.equippedCosmetics);
+  assert.deepEqual(save.settings, d.settings);
+});
+
+// --- per-field sanitization ------------------------------------------------------
+
+test('shards and highScore sanitize to non-negative integers', () => {
+  const bad = loadSave(mockStorage({
+    [SAVE_KEY]: stored({
+      version: SAVE_VERSION, shards: -5, highScore: 'oops', perm: {}, // bad types
+    }),
+  }));
+  assert.equal(bad.shards, 0);
+  assert.equal(bad.highScore, 0);
+
+  const floaty = loadSave(mockStorage({
+    [SAVE_KEY]: stored({ version: SAVE_VERSION, shards: 12.9, highScore: 99.7 }),
+  }));
+  assert.equal(floaty.shards, 12);
+  assert.equal(floaty.highScore, 99);
+
+  const huge = loadSave(mockStorage({
+    [SAVE_KEY]: stored({ version: SAVE_VERSION, shards: 1e30, highScore: Infinity }),
+  }));
+  assert.equal(huge.shards, Number.MAX_SAFE_INTEGER);
+  assert.equal(huge.highScore, 0); // Infinity is not a number we trust
+});
+
+test('equippedShip must be a real, unlocked ship id', () => {
+  const notUnlocked = loadSave(mockStorage({
+    [SAVE_KEY]: stored({
+      version: SAVE_VERSION,
+      equippedShip: 'prism',
+      unlockedShips: [STARTER_SHIP_ID],
+    }),
+  }));
+  assert.equal(notUnlocked.equippedShip, STARTER_SHIP_ID);
+
+  const bogus = loadSave(mockStorage({
+    [SAVE_KEY]: stored({ version: SAVE_VERSION, equippedShip: 'ghost-ship' }),
+  }));
+  assert.equal(bogus.equippedShip, STARTER_SHIP_ID);
+
+  const legit = loadSave(mockStorage({
+    [SAVE_KEY]: stored({
+      version: SAVE_VERSION,
+      equippedShip: 'wasp',
+      unlockedShips: [STARTER_SHIP_ID, 'wasp'],
+    }),
+  }));
+  assert.equal(legit.equippedShip, 'wasp');
+});
+
+test('unlockedShips are deduped, filtered and always include the starter', () => {
+  const save = loadSave(mockStorage({
+    [SAVE_KEY]: stored({
+      version: SAVE_VERSION,
+      unlockedShips: ['wasp', 'wasp', 'fake', 42, 'prism'],
+    }),
+  }));
+  assert.deepEqual(save.unlockedShips, [STARTER_SHIP_ID, 'wasp', 'prism']);
+  const notArray = loadSave(mockStorage({
+    [SAVE_KEY]: stored({ version: SAVE_VERSION, unlockedShips: 'wasp' }),
+  }));
+  assert.deepEqual(notArray.unlockedShips, [STARTER_SHIP_ID]);
+  // every real id survives
+  const all = loadSave(mockStorage({
+    [SAVE_KEY]: stored({
+      version: SAVE_VERSION,
+      unlockedShips: SHIPS.map((s) => s.id),
+    }),
+  }));
+  assert.deepEqual(all.unlockedShips, SHIPS.map((s) => s.id));
+});
+
+test('perm tiers clamp to 0..maxTier per track; unknown tracks dropped', () => {
+  const raw = { version: SAVE_VERSION, perm: { bogus: 99 } };
+  for (const track of PERM_TRACKS) raw.perm[track.id] = track.maxTier + 5;
+  const save = loadSave(mockStorage({ [SAVE_KEY]: stored(raw) }));
+  for (const track of PERM_TRACKS) assert.equal(save.perm[track.id], track.maxTier);
+  assert.equal(save.perm.bogus, undefined);
+
+  const nasty = loadSave(mockStorage({
+    [SAVE_KEY]: stored({
+      version: SAVE_VERSION,
+      perm: { hull: -3, precision: 1.9, magnetism: 'x', scavenger: null },
+    }),
+  }));
+  assert.deepEqual(nasty.perm, { hull: 0, precision: 1, magnetism: 0, scavenger: 0 });
+
+  const noPerm = loadSave(mockStorage({
+    [SAVE_KEY]: stored({ version: SAVE_VERSION, perm: 'nope' }),
+  }));
+  assert.deepEqual(noPerm.perm, defaultSave().perm);
+});
+
+test('ownedCosmetics filter to real ids; defaults always owned', () => {
+  const save = loadSave(mockStorage({
+    [SAVE_KEY]: stored({
+      version: SAVE_VERSION,
+      ownedCosmetics: ['color.amber', 'color.amber', 'bogus.item', 7, 'trail.dot'],
+    }),
+  }));
+  for (const id of DEFAULT_COSMETICS) {
+    assert.ok(save.ownedCosmetics.includes(id), `missing default ${id}`);
+  }
+  assert.ok(save.ownedCosmetics.includes('color.amber'));
+  assert.ok(!save.ownedCosmetics.includes('bogus.item'));
+  // deduped
+  assert.equal(new Set(save.ownedCosmetics).size, save.ownedCosmetics.length);
+
+  const wiped = loadSave(mockStorage({
+    [SAVE_KEY]: stored({ version: SAVE_VERSION, ownedCosmetics: [] }),
+  }));
+  for (const id of DEFAULT_COSMETICS) {
+    assert.ok(wiped.ownedCosmetics.includes(id));
+  }
+  // every catalog id is a valid real id
+  const allReal = COSMETICS.map((c) => c.id);
+  assert.ok(allReal.every((id) => save.ownedCosmetics.includes(id) === (id === 'color.amber' || DEFAULT_COSMETICS.includes(id))));
+});
+
+test('equippedCosmetics must be owned AND the right category', () => {
+  const base = loadSave(mockStorage({
+    [SAVE_KEY]: stored({
+      version: SAVE_VERSION,
+      ownedCosmetics: ['color.amber', 'trail.sparks'],
+      equippedCosmetics: { color: 'color.amber', trail: 'trail.sparks', boom: 'boom.burst' },
+    }),
+  }));
+  assert.deepEqual(base.equippedCosmetics, { color: 'color.amber', trail: 'trail.sparks', boom: 'boom.burst' });
+
+  // unowned equipped id falls back to default
+  const unowned = loadSave(mockStorage({
+    [SAVE_KEY]: stored({
+      version: SAVE_VERSION,
+      ownedCosmetics: [...DEFAULT_COSMETICS],
+      equippedCosmetics: { color: 'color.void', trail: 'trail.dot', boom: 'boom.burst' },
+    }),
+  }));
+  assert.equal(unowned.equippedCosmetics.color, 'color.neon');
+
+  // right id but wrong category falls back too
+  const wrongCat = loadSave(mockStorage({
+    [SAVE_KEY]: stored({
+      version: SAVE_VERSION,
+      ownedCosmetics: [...DEFAULT_COSMETICS, 'color.amber'],
+      equippedCosmetics: { color: 'trail.dot' },
+    }),
+  }));
+  assert.equal(wrongCat.equippedCosmetics.color, 'color.neon');
+});
+
+test('settings: volume clamps to 0..1, screenShake must be boolean', () => {
+  const save = loadSave(mockStorage({
+    [SAVE_KEY]: stored({
+      version: SAVE_VERSION,
+      settings: { volume: 5, screenShake: 'yes' },
+    }),
+  }));
+  assert.equal(save.settings.volume, 1);
+  assert.equal(save.settings.screenShake, true); // bad type → default
+
+  const neg = loadSave(mockStorage({
+    [SAVE_KEY]: stored({ version: SAVE_VERSION, settings: { volume: -2, screenShake: false } }),
+  }));
+  assert.equal(neg.settings.volume, 0);
+  assert.equal(neg.settings.screenShake, false);
+
+  const junk = loadSave(mockStorage({
+    [SAVE_KEY]: stored({ version: SAVE_VERSION, settings: 12 }),
+  }));
+  assert.deepEqual(junk.settings, defaultSave().settings);
+});
+
+// --- version migration ---------------------------------------------------------
+
+test('version 1 is treated as fresh, with the v1 high score folded in', () => {
+  const save = loadSave(mockStorage({
+    [SAVE_KEY]: stored({ version: 1, shards: 500 }),
+    [V1_HIGH_SCORE_KEY]: '1500',
+  }));
+  assert.deepEqual(save, { ...defaultSave(), highScore: 1500 });
+});
+
+test('missing or non-numeric version is an old save, not a crash', () => {
+  const noVersion = loadSave(mockStorage({
+    [SAVE_KEY]: stored({ shards: 10 }),
+  }));
+  assert.equal(noVersion.shards, 0);
+  assert.deepEqual(noVersion, defaultSave());
+  const stringVersion = loadSave(mockStorage({
+    [SAVE_KEY]: stored({ version: '2', shards: 10 }),
+  }));
+  assert.deepEqual(stringVersion, defaultSave());
+});
+
+test('a current save folds a HIGHER v1 high score but never lowers it', () => {
+  const higherV1 = loadSave(mockStorage({
+    [SAVE_KEY]: stored({ version: SAVE_VERSION, highScore: 100 }),
+    [V1_HIGH_SCORE_KEY]: '900',
+  }));
+  assert.equal(higherV1.highScore, 900);
+
+  const saveBetter = loadSave(mockStorage({
+    [SAVE_KEY]: stored({ version: SAVE_VERSION, highScore: 5000 }),
+    [V1_HIGH_SCORE_KEY]: '900',
+  }));
+  assert.equal(saveBetter.highScore, 5000);
+
+  // loading never rewrites or deletes either key
+  const storage = mockStorage({
+    [SAVE_KEY]: stored({ version: SAVE_VERSION, highScore: 100 }),
+    [V1_HIGH_SCORE_KEY]: '900',
+  });
+  loadSave(storage);
+  assert.equal(storage.getItem(V1_HIGH_SCORE_KEY), '900');
+});
+
+test('future version: default save returned, stored data left untouched', () => {
+  const future = { version: 99, shards: 12345, highScore: 4242, equippedShip: 'prism' };
+  const raw = stored(future);
+  const storage = mockStorage({ [SAVE_KEY]: raw, [V1_HIGH_SCORE_KEY]: '7' });
+  const save = loadSave(storage);
+  assert.deepEqual(save, defaultSave());
+  assert.equal(storage.getItem(SAVE_KEY), raw); // not overwritten, not deleted
+});
+
+// --- recordRunResult -------------------------------------------------------------
+
+test('recordRunResult is pure: raises highScore, adds shards', () => {
+  const save = defaultSave();
+  const next = recordRunResult(save, { score: 250, shardsEarned: 27 });
+  assert.equal(save.highScore, 0); // original untouched
+  assert.equal(save.shards, 0);
+  assert.equal(next.highScore, 250);
+  assert.equal(next.shards, 27);
+
+  const lower = recordRunResult(next, { score: 100, shardsEarned: 3 });
+  assert.equal(lower.highScore, 250); // high score never drops
+  assert.equal(lower.shards, 30);
+});
+
+test('recordRunResult sanitises hostile run results', () => {
+  const save = defaultSave();
+  assert.deepEqual(
+    recordRunResult(save, { score: NaN, shardsEarned: -10 }),
+    save,
+  );
+  const floaty = recordRunResult(save, { score: 99.9, shardsEarned: 2.7 });
+  assert.equal(floaty.score === undefined, true);
+  assert.equal(floaty.highScore, 99);
+  assert.equal(floaty.shards, 2);
+  assert.deepEqual(recordRunResult(save, undefined), save);
+  assert.deepEqual(recordRunResult(save, null), save);
+});
+
+test('recordRunResult output survives a full save/load round-trip', () => {
+  const storage = mockStorage();
+  const updated = recordRunResult(loadSave(storage), { score: 640, shardsEarned: 31 });
+  assert.equal(saveGame(storage, updated), true);
+  assert.deepEqual(loadSave(storage), updated);
+});

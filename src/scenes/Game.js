@@ -674,7 +674,9 @@ export default class Game extends Phaser.Scene {
         if (this.demo) {
           this.scene.restart(); // attract mode loops silently
         } else {
-          this.scene.start('GameOver', { score: this.score });
+          // shards: always 0 until M6 adds shard earning; the shape is
+          // persisted so GameOver can fold both into the v2 save.
+          this.scene.start('GameOver', { score: this.score, shards: 0 });
         }
       }
       return;
