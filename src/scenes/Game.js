@@ -68,11 +68,15 @@ export default class Game extends Phaser.Scene {
     this.score = 0;
     // Gameplay randomness: ?seed=N installs deterministic generator channels
     // so the same seed replays the same hues, dive schedule and dive swings.
-    // Four INDEPENDENT streams (one per domain) so draws consumed in one
-    // domain never shift another's sequence — together with the dive
-    // scheduler consuming draws only when a dive actually starts
-    // (src/logic/dive.js), ?seed=N is reproducible across frame rates.
-    // Visual-only randomness like camera shake stays on Math.random.
+    // One stream per domain so draws consumed in one domain never shift
+    // another's sequence — together with the dive scheduler consuming draws
+    // only when a dive actually starts (src/logic/dive.js), ?seed=N is
+    // reproducible across frame rates. Within a domain, streams stay
+    // deterministic as long as every draw is event-fixed (a fixed count per
+    // event, e.g. one stagger draw per kamikaze spawn), never frame-coupled;
+    // the dive-visuals channel (2) is shared by dive swing/duration draws and
+    // kamikaze/splitling draws for that reason. Visual-only randomness like
+    // camera shake stays on Math.random.
     const channels = seededRngChannels(4);
     this.rng = channels ? channels[0] : Math.random; // hue assignment etc.
     this.diveRng = channels ? channels[1] : Math.random; // dive scheduler

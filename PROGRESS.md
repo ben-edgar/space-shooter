@@ -85,7 +85,19 @@ Log of the overnight build. Most recent at the bottom (summary goes on top when 
   now refuses to clobber a newer-version save (downgrade guard, was reviewer's
   MEDIUM caveat — fixed before M6 made shards valuable). 171 unit tests, 36+ e2e
   specs pass.
-- Next: milestone 4 (enemy roster).
+- **M4 (enemy roster): DONE (reviewer verdict SHIP).** Five distinct types —
+  diver (triangle, v1 behavior), sniper (diamond, hovers top, aimed shots,
+  wave 2+), tank (hexagon, 4 hp, white hit-flash, enrages below half hp,
+  wave 3+), splitter (ring, spawns 2 splitling squares on death, wave 4+),
+  kamikaze (dart, skips sway, fast straight dive then parks, wave 5+). Pure
+  math in src/logic/roster.js; stats stay in enemyTypes.js; type picks on a
+  dedicated seeded rng channel so ?seed= determinism survives. New debug
+  options `?god=1` (+ `debugHitType` seam) documented in README. Post-review
+  additions: e2e now asserts the tank flash tint and sniper parking (was
+  named-but-untested). Known quirks: tank enrage applies from its next dive;
+  parked kamikazes don't re-place on mid-wave resize (cosmetic); splitlings
+  still fire on the wave's dive-shot schedule. 189 unit tests, 42 e2e specs.
+- Next: milestone 5 (upgrade choice every wave).
 
 ## Decisions
 
