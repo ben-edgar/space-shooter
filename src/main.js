@@ -29,8 +29,16 @@ if (requested) {
 // Exposed for debugging from the browser console (window.game.scene, etc.).
 window.game = new Phaser.Game({
   type: Phaser.AUTO,
-  width: 480,
-  height: 640,
+  width: 540,
+  height: 960,
+  scale: {
+    // EXPAND: the canvas fills the whole parent (letterbox-free); the
+    // 540x960 base area is the guaranteed-visible play region, centred in
+    // the canvas. Extra space shows starfield only (src/logic/layout.js).
+    mode: Phaser.Scale.EXPAND,
+    width: 540,
+    height: 960,
+  },
   backgroundColor: '#05010f',
   // Headless Chrome (scripts/shot.sh with --virtual-time-budget) does not
   // pump requestAnimationFrame under virtual time, so screenshots would

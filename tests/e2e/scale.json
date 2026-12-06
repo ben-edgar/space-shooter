@@ -1,0 +1,66 @@
+[
+  {
+    "name": "scale: small viewport — boot via Space, ship and HUD inside the 540x960 base",
+    "viewport": "small",
+    "steps": [
+      {"wait": 800},
+      {"expectScene": "Title"},
+      {"press": "Space"},
+      {"waitForNotScene": "Title", "timeout": 3000},
+      {"expectScene": "Game"},
+      {"eval": "[window.game.scale.width >= 540, window.game.scale.height >= 960]", "expect": {"equals": [true, true]}},
+      {"eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width, h = window.game.scale.height; const bx = Math.floor(Math.max(0, (w - 540) / 2)), by = Math.floor(Math.max(0, (h - 960) / 2)); const p = s.player.sprite; return [p.x >= bx && p.x <= bx + 540, p.y >= by && p.y <= by + 960]; })()", "expect": {"equals": [true, true]}},
+      {"eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width, h = window.game.scale.height; const bx = Math.floor(Math.max(0, (w - 540) / 2)), by = Math.floor(Math.max(0, (h - 960) / 2)); const inBase = (o) => { const b = o.getBounds(); return b.left >= bx - 1 && b.top >= by - 1 && b.right <= bx + 541 && b.bottom <= by + 961; }; return [inBase(s.scoreText), inBase(s.livesText), inBase(s.waveText), inBase(s.hueSwatch)]; })()", "expect": {"equals": [true, true, true, true]}},
+      {"eval": "(() => { const s = window.game.scene.getScene('Game'); const btn = s.children.list.find((o) => o.texture && o.texture.key === 'fsIcon'); const b = btn.getBounds(); const lives = s.livesText.getBounds(); return [b.left >= 0 && b.right <= window.game.scale.width, b.bottom <= window.game.scale.height, b.top > lives.bottom]; })()", "expect": {"equals": [true, true, true]}},
+      {"shot": "shots/e2e-scale-small.png"}
+    ]
+  },
+  {
+    "name": "scale: desktop viewport — content centred, starfield fills the canvas, resize stays sane",
+    "viewport": "desktop",
+    "steps": [
+      {"wait": 800},
+      {"press": "Space"},
+      {"waitForNotScene": "Title", "timeout": 3000},
+      {"expectScene": "Game"},
+      {"eval": "[window.game.scale.width > 540, window.game.scale.height >= 960]", "expect": {"equals": [true, true]}},
+      {"eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width, h = window.game.scale.height; const bx = Math.floor((w - 540) / 2), by = Math.floor(Math.max(0, (h - 960) / 2)); const p = s.player.sprite; return [p.x >= bx && p.x <= bx + 540, p.y >= by && p.y <= by + 960]; })()", "expect": {"equals": [true, true]}},
+      {"eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width, h = window.game.scale.height; const bx = Math.floor((w - 540) / 2), by = Math.floor(Math.max(0, (h - 960) / 2)); const inBase = (o) => { const b = o.getBounds(); return b.left >= bx - 1 && b.top >= by - 1 && b.right <= bx + 541 && b.bottom <= by + 961; }; return [inBase(s.scoreText), inBase(s.livesText), inBase(s.waveText), inBase(s.hueSwatch)]; })()", "expect": {"equals": [true, true, true, true]}},
+      {"eval": "(() => { const s = window.game.scene.getScene('Game'); const covered = s.starfield.layers.every(({ ts }) => ts.width === window.game.scale.width && ts.height === window.game.scale.height); return covered; })()", "expect": {"equals": true}},
+      {"shot": "shots/e2e-scale-desktop.png"},
+      {"resize": "phone-landscape"},
+      {"wait": 400},
+      {"eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width, h = window.game.scale.height; const bx = Math.floor(Math.max(0, (w - 540) / 2)), by = Math.floor(Math.max(0, (h - 960) / 2)); const p = s.player.sprite; const inBase = (o) => { const b = o.getBounds(); return b.left >= bx - 1 && b.top >= by - 1 && b.right <= bx + 541 && b.bottom <= by + 961; }; return [p.x >= bx && p.x <= bx + 540, p.y >= by && p.y <= by + 960, inBase(s.scoreText), inBase(s.livesText)]; })()", "expect": {"equals": [true, true, true, true]}},
+      {"shot": "shots/e2e-scale-desktop-resized.png"}
+    ]
+  },
+  {
+    "name": "scale: phone viewport (portrait) — base fills the width, starfield extends past it",
+    "viewport": "phone",
+    "steps": [
+      {"wait": 800},
+      {"press": "Space"},
+      {"waitForNotScene": "Title", "timeout": 3000},
+      {"expectScene": "Game"},
+      {"eval": "[window.game.scale.width >= 540, window.game.scale.height > 960]", "expect": {"equals": [true, true]}},
+      {"eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width, h = window.game.scale.height; const bx = Math.floor(Math.max(0, (w - 540) / 2)), by = Math.floor((h - 960) / 2); const p = s.player.sprite; return [p.x >= bx && p.x <= bx + 540, p.y >= by && p.y <= by + 960]; })()", "expect": {"equals": [true, true]}},
+      {"eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width, h = window.game.scale.height; const bx = Math.floor(Math.max(0, (w - 540) / 2)), by = Math.floor((h - 960) / 2); const inBase = (o) => { const b = o.getBounds(); return b.left >= bx - 1 && b.top >= by - 1 && b.right <= bx + 541 && b.bottom <= by + 961; }; return [inBase(s.scoreText), inBase(s.livesText), inBase(s.waveText), inBase(s.hueSwatch)]; })()", "expect": {"equals": [true, true, true, true]}},
+      {"eval": "(() => { const s = window.game.scene.getScene('Game'); return s.starfield.layers.every(({ ts }) => ts.height === window.game.scale.height && ts.height > 960); })()", "expect": {"equals": true}},
+      {"shot": "shots/e2e-scale-phone.png"}
+    ]
+  },
+  {
+    "name": "scale: phone-landscape viewport — base centred in a very wide canvas",
+    "viewport": "phone-landscape",
+    "steps": [
+      {"wait": 800},
+      {"press": "Space"},
+      {"waitForNotScene": "Title", "timeout": 3000},
+      {"expectScene": "Game"},
+      {"eval": "[window.game.scale.width > 540, window.game.scale.height >= 960]", "expect": {"equals": [true, true]}},
+      {"eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width, h = window.game.scale.height; const bx = Math.floor((w - 540) / 2), by = Math.floor(Math.max(0, (h - 960) / 2)); const p = s.player.sprite; return [p.x >= bx && p.x <= bx + 540, p.y >= by && p.y <= by + 960]; })()", "expect": {"equals": [true, true]}},
+      {"eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width, h = window.game.scale.height; const bx = Math.floor((w - 540) / 2), by = Math.floor(Math.max(0, (h - 960) / 2)); const inBase = (o) => { const b = o.getBounds(); return b.left >= bx - 1 && b.top >= by - 1 && b.right <= bx + 541 && b.bottom <= by + 961; }; return [inBase(s.scoreText), inBase(s.livesText), inBase(s.waveText), inBase(s.hueSwatch)]; })()", "expect": {"equals": [true, true, true, true]}},
+      {"shot": "shots/e2e-scale-landscape.png"}
+    ]
+  }
+]

@@ -25,8 +25,8 @@ export function shouldRespawn(now, respawnSince, delayMs) {
 /** How long the "WAVE N" intro card stays up (ms). */
 export const WAVE_CARD_MS = 1400;
 
-// Formation caps: on a 480px screen 4 rows x 8 cols is the maximum that
-// still fits with margins; difficulty plateaus at WAVE_PLATEAU_WAVE.
+// Formation caps: on the 540px-wide base area 4 rows x 8 cols is the maximum
+// that still fits with margins; difficulty plateaus at WAVE_PLATEAU_WAVE.
 const MAX_ROWS = 4;
 const MAX_COLS = 8;
 const WAVE_PLATEAU_WAVE = 7;

@@ -4,10 +4,12 @@
 // whole background costs 3 sprites regardless of star count. Per-frame cost
 // is a single tilePositionY increment per layer.
 /* global Phaser */
+import { onViewportResize } from '../ui/viewport.js';
 
-// Canvas size the game runs at; star textures tile at this width and half
-// the height (wrap is seamless because stars are random dots, not art).
-const TILE_W = 480;
+// Canvas size the star textures tile at; the tile wraps seamlessly because
+// stars are random dots, not art. The TileSprites themselves cover the whole
+// (EXPAND-mode) canvas, whatever its size — see the constructor below.
+const TILE_W = 540;
 const TILE_H = 320;
 
 /**
@@ -72,16 +74,30 @@ export function buildStarTexture(scene, layer, rng = Math.random) {
 export default class Starfield {
   /** @param {Phaser.Scene} scene */
   constructor(scene) {
-    const { width, height } = scene.scale;
+    this.scene = scene;
     /** @type {Array<{ts: Phaser.GameObjects.TileSprite, speed: number}>} */
     this.layers = [];
     for (const cfg of STAR_LAYERS) {
       buildStarTexture(scene, cfg);
-      const ts = scene.add.tileSprite(width / 2, height / 2, width, height, cfg.key)
-        .setDepth(cfg.depth);
+      const ts = scene.add.tileSprite(0, 0, 1, 1, cfg.key)
+        .setOrigin(0).setDepth(cfg.depth);
       this.layers.push({ ts, speed: cfg.speed });
     }
     this.lastTime = null;
+    // Cover the ENTIRE canvas (EXPAND mode grows it past the 540x960 base on
+    // wide or tall screens): fit all layers to the current canvas size now,
+    // and re-fit on every scale-manager resize.
+    this.fit();
+    onViewportResize(scene, () => this.fit());
+  }
+
+  /** Resize and re-place every layer over the full current canvas. */
+  fit() {
+    const { width, height } = this.scene.scale;
+    for (const { ts } of this.layers) {
+      ts.setSize(width, height);
+      ts.setPosition(0, 0);
+    }
   }
 
   /**

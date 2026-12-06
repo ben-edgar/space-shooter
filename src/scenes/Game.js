@@ -14,9 +14,12 @@ import Bullets from '../entities/Bullets.js';
 import EnemyBullets from '../entities/EnemyBullets.js';
 import Enemies from '../entities/Enemies.js';
 import Starfield from '../entities/Starfield.js';
-import { isDemoMode, pauseAtMs } from '../urlOptions.js';
+import { isDemoMode, pauseAtMs, requestedWave, seededRng } from '../urlOptions.js';
 import { initSfx, playSfx } from '../audio/Sfx.js';
 import { wireMuteToggle } from '../audio/muteKey.js';
+import { wireFullscreen } from '../ui/fullscreen.js';
+import { baseOf, onViewportResize } from '../ui/viewport.js';
+import { clamp } from '../logic/layout.js';
 import {
   SCORE_PER_KILL, shouldRespawn, waveConfig, cardPhase, WAVE_CARD_MS,
 } from '../logic/waves.js';
@@ -59,6 +62,10 @@ export default class Game extends Phaser.Scene {
     this.attract = Boolean(data && data.attract);
     this.demo = this.attract || isDemoMode();
     this.score = 0;
+    // Gameplay randomness: ?seed=N installs a deterministic generator so the
+    // same seed replays the same hues, dive swings and gaps; otherwise plain
+    // Math.random (visual-only randomness like camera shake stays as is).
+    this.rng = seededRng() ?? Math.random;
 
     // M5 juice: parallax starfield behind everything (depth < 0) and audio
     // setup (gesture-gated; sounds render on the first play after a gesture,
@@ -66,33 +73,41 @@ export default class Game extends Phaser.Scene {
     this.starfield = new Starfield(this);
     initSfx();
 
-    this.scoreText = this.add.text(8, 8, 'SCORE 0', {
+    // HUD: everything is laid out against the 540x960 BASE rect (centred in
+    // the EXPAND canvas) with 16px margins, so nothing clips at any size.
+    // Positions are re-applied on every resize (see layoutViewport).
+    const base = baseOf(this);
+
+    this.scoreText = this.add.text(base.x + 16, base.y + 8, 'SCORE 0', {
       fontFamily: 'monospace',
       fontSize: '16px',
       color: '#ffffff',
     }).setOrigin(0, 0).setDepth(10);
 
     this.lives = createLivesState();
-    // 16px right margin (not 8): scripts/shot.sh captures a 480px window of
-    // a 500px layout viewport, so the flex-centred canvas lands 10px right
-    // and the outer 10px of the canvas is clipped in shots. This keeps the
-    // LIVES readout whole there (and just looks airier in real browsers).
-    this.livesText = this.add.text(this.scale.width - 16, 8, `LIVES ${this.lives.lives}`, {
+    this.livesText = this.add.text(base.right - 16, base.y + 8, `LIVES ${this.lives.lives}`, {
       fontFamily: 'monospace',
       fontSize: '16px',
       color: '#ffffff',
     }).setOrigin(1, 0).setDepth(10);
 
+    // Small persistent wave readout under LIVES (the WAVE N card is transient).
+    this.waveText = this.add.text(base.right - 16, base.y + 34, 'WAVE 1', {
+      fontFamily: 'monospace',
+      fontSize: '14px',
+      color: '#9aa0b4',
+    }).setOrigin(1, 0).setDepth(10);
+
     // HUD hue indicator: a "HUE" swatch top-center, filled with the
     // player's current hue (readable at a glance during the twist).
-    const hudY = 16;
-    const hueLabel = this.add.text(this.scale.width / 2 - 22, hudY, 'HUE', {
+    const hudY = base.y + 16;
+    this.hueLabel = this.add.text(base.cx - 22, hudY, 'HUE', {
       fontFamily: 'monospace',
       fontSize: '14px',
       color: '#ffffff',
     }).setOrigin(1, 0.5).setDepth(10);
     this.hueSwatch = this.add.rectangle(
-      this.scale.width / 2 - 10, hudY, 18, 18, 0xffffff)
+      base.cx - 10, hudY, 18, 18, 0xffffff)
       .setStrokeStyle(1, 0xffffff, 0.7)
       .setDepth(10);
     if (this.attract) {
@@ -100,7 +115,8 @@ export default class Game extends Phaser.Scene {
       // chrome. The Title layered on top owns the visible state.
       this.scoreText.setVisible(false);
       this.livesText.setVisible(false);
-      hueLabel.setVisible(false);
+      this.waveText.setVisible(false);
+      this.hueLabel.setVisible(false);
       this.hueSwatch.setVisible(false);
     }
 
@@ -111,10 +127,11 @@ export default class Game extends Phaser.Scene {
 
     this.bullets = new Bullets(this);
     this.enemyBullets = new EnemyBullets(this);
-    this.enemies = new Enemies(this, this.enemyBullets);
+    this.enemies = new Enemies(this, this.enemyBullets, { rng: this.rng });
     // The attract backdrop registers no player keys: the autopilot drives
     // the ship and the Title's SPACE handling stays uncontested.
-    this.player = new Player(this, this.scale.width / 2, this.scale.height - 50, {
+    // Ship home: centre-bottom of the BASE area (re-applied on resize).
+    this.player = new Player(this, base.cx, base.bottom - 50, {
       attract: this.attract,
     });
     this.updateHueHud();
@@ -210,7 +227,52 @@ export default class Game extends Phaser.Scene {
       });
     }
 
-    this.startWave(1, this.time.now);
+    // Fullscreen: F key + on-screen corner button. The attract backdrop
+    // skips it — the Title on top owns the F key exactly like M.
+    wireFullscreen(this, { skip: this.attract });
+
+    // Lay everything out against the base rect and keep it there through
+    // window resizes (EXPAND mode changes the canvas size live).
+    this.layoutViewport();
+    onViewportResize(this, () => this.layoutViewport());
+
+    this.startWave(requestedWave(), this.time.now);
+  }
+
+  /**
+   * Re-place every viewport-dependent thing against the current base rect:
+   * physics bounds, HUD, ship home, and any transient overlay (wave card,
+   * pause) that is up right now. Runs at create and on every resize.
+   */
+  layoutViewport() {
+    const base = baseOf(this);
+    // Gameplay is confined to the guaranteed-visible base area, wherever
+    // the canvas has expanded to.
+    this.physics.world.setBounds(base.x, base.y, base.width, base.height);
+
+    // HUD: 16px margins inside the base; the fullscreen button lives in the
+    // bottom-right corner, far below any of these.
+    this.scoreText.setPosition(base.x + 16, base.y + 8);
+    this.livesText.setPosition(base.right - 16, base.y + 8);
+    this.waveText.setPosition(base.right - 16, base.y + 34);
+    this.hueLabel.setPosition(base.cx - 22, base.y + 16);
+    this.hueSwatch.setPosition(base.cx - 10, base.y + 16);
+
+    // The ship's home follows the base; a mid-game resize keeps the ship's
+    // x (clamped into the new base) instead of teleporting it.
+    const px = clamp(this.player.sprite.x, base.x + 16, base.right - 16);
+    const py = base.bottom - 50;
+    this.player.startX = px;
+    this.player.startY = py;
+    if (!this.player.dead) this.player.sprite.setPosition(px, py);
+
+    // Transient overlays follow the base centre too.
+    if (this.waveCardText) {
+      const cx = base.cx;
+      const cy = base.y + base.height / 2 - 40;
+      for (const layer of this.waveCardText) layer.setPosition(cx, cy);
+    }
+    if (this.pauseOverlay) this.layoutPauseOverlay();
   }
 
   /** P: toggle pause (keydown events fire even while the world is frozen). */
@@ -233,24 +295,38 @@ export default class Game extends Phaser.Scene {
     this.tweens.pauseAll();
     this.physicsPausedByUser = true;
     this.syncPhysicsPause();
-    const { width, height } = this.scale;
-    const dim = this.add.rectangle(
-      width / 2, height / 2, width, height, 0x05010f, 0.6).setDepth(30);
     // M7: layered-stroke glow instead of a shadow blur (no box artifact).
-    // All three layers are destroyed together on resume.
-    const label = neonText(this, width / 2, height / 2 - 16, 'PAUSED', {
+    // The dim covers the WHOLE canvas (it darkens the starfield too); the
+    // label and hint sit in the base centre. All three are destroyed on
+    // resume and re-placed by layoutPauseOverlay on resize.
+    const { width, height } = this.scale;
+    const dim = this.add.rectangle(0, 0, width, height, 0x05010f, 0.6)
+      .setOrigin(0).setDepth(30);
+    const label = neonText(this, 0, 0, 'PAUSED', {
       fontSize: '40px',
       color: '#d9fbff',
       glow: '#22e6ff',
       outer: 8,
       depth: 31,
     });
-    const hint = this.add.text(width / 2, height / 2 + 32, 'PRESS P TO RESUME', {
+    const hint = this.add.text(0, 0, 'PRESS P TO RESUME', {
       fontFamily: 'monospace',
       fontSize: '14px',
       color: '#9aa0b4',
     }).setOrigin(0.5).setDepth(31);
-    this.pauseOverlay = [dim, ...label, hint];
+    this.pauseOverlay = { dim, label, hint };
+    this.layoutPauseOverlay();
+  }
+
+  /** Position the pause dim (whole canvas) and label/hint (base centre). */
+  layoutPauseOverlay() {
+    const { dim, label, hint } = this.pauseOverlay;
+    const base = baseOf(this);
+    dim.setPosition(0, 0).setSize(this.scale.width, this.scale.height);
+    for (const layer of label) {
+      layer.setPosition(base.cx, base.y + base.height / 2 - 16);
+    }
+    hint.setPosition(base.cx, base.y + base.height / 2 + 32);
   }
 
   /**
@@ -271,7 +347,9 @@ export default class Game extends Phaser.Scene {
     const delta = this.time.now - this.pausedAt;
     this.gamePaused = false;
     this.pausedAt = null;
-    for (const obj of this.pauseOverlay) obj.destroy();
+    this.pauseOverlay.dim.destroy();
+    for (const layer of this.pauseOverlay.label) layer.destroy();
+    this.pauseOverlay.hint.destroy();
     this.pauseOverlay = null;
     // Shift BEFORE unfreezing so the first resumed frame already sees the
     // shifted deadlines (dive gaps, respawns, wave card, cooldowns).
@@ -326,6 +404,7 @@ export default class Game extends Phaser.Scene {
   startWave(n, now) {
     this.waveNumber = n;
     this.waveCfg = waveConfig(n);
+    this.waveText.setText(`WAVE ${n}`);
     this.waveCardStart = now;
     this.physicsPausedByCard = true; // the world is frozen while the card is up
     this.syncPhysicsPause();
@@ -333,8 +412,9 @@ export default class Game extends Phaser.Scene {
     playSfx('waveStart');
     // M7: layered-stroke neon glow (same helper as PAUSED), no box artifact.
     const glow = hueHex(this.player.hue);
+    const base = baseOf(this);
     this.waveCardText = neonText(
-      this, this.scale.width / 2, this.scale.height / 2 - 40, `WAVE ${n}`, {
+      this, base.cx, base.y + base.height / 2 - 40, `WAVE ${n}`, {
         fontSize: '40px',
         color: glow,
         glow,
@@ -381,7 +461,7 @@ export default class Game extends Phaser.Scene {
   spawnFormation(time, cfg = this.waveCfg) {
     // Enemies.spawnFormation refuses (returns false) while a formation is
     // still alive. Rather than dropping the wave silently, retry shortly.
-    if (!this.enemies.spawnFormation(cfg)) {
+    if (!this.enemies.spawnFormation(cfg, this.rng)) {
       this.time.delayedCall(SPAWN_RETRY_MS, () => {
         this.spawnFormation(this.time.now, cfg);
       });
@@ -517,6 +597,7 @@ export default class Game extends Phaser.Scene {
         firstDelayMs: this.waveCfg.dive.firstDelayMs,
         minGapMs: this.waveCfg.dive.minGapMs,
         maxGapMs: this.waveCfg.dive.maxGapMs,
+        rng: this.rng,
       },
     );
     if (result.diveIndex !== null) {

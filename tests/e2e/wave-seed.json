@@ -1,0 +1,58 @@
+[
+  {
+    "name": "wave: ?wave=5 starts the Game at wave 5 (HUD and state agree)",
+    "viewport": "small",
+    "query": "scene=Game&wave=5",
+    "steps": [
+      {"wait": 800},
+      {"expectScene": "Game"},
+      {"eval": "window.game.scene.getScene('Game').waveNumber", "expect": {"equals": 5}},
+      {"eval": "window.game.scene.getScene('Game').waveText.text", "expect": {"contains": "5"}},
+      {"eval": "window.game.scene.getScene('Game').waveCfg.wave", "expect": {"equals": 5}},
+      {"waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) > 0", "timeout": 5000},
+      {"eval": "[window.game.scene.getScene('Game').waveNumber, window.game.scene.getScene('Game').enemies.group.countActive(true)]", "expect": {"equals": [5, 24]}},
+      {"eval": "window.game.scene.getScene('Game').waveText.text", "expect": {"contains": "WAVE 5"}}
+    ]
+  },
+  {
+    "name": "wave: ?wave=0 and garbage clamp to wave 1",
+    "viewport": "small",
+    "query": "scene=Game&wave=0",
+    "steps": [
+      {"wait": 800},
+      {"eval": "window.game.scene.getScene('Game').waveNumber", "expect": {"equals": 1}},
+      {"eval": "window.game.scene.getScene('Game').waveText.text", "expect": {"contains": "WAVE 1"}}
+    ]
+  },
+  {
+    "name": "seed: ?seed=123 two boots produce identical enemy hue sequences",
+    "viewport": "small",
+    "query": "scene=Game&wave=3&seed=123",
+    "steps": [
+      {"wait": 500},
+      {"waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) > 0", "timeout": 6000},
+      {"eval": "window.localStorage.setItem('__hues1', window.game.scene.getScene('Game').enemies.aliveTargets().map((t) => t.hue).join(',')); window.localStorage.getItem('__hues1')", "expect": {"truthy": true}},
+      {"reload": true},
+      {"wait": 500},
+      {"waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) > 0", "timeout": 6000},
+      {"eval": "window.game.scene.getScene('Game').enemies.aliveTargets().map((t) => t.hue).join(',') === window.localStorage.getItem('__hues1')", "expect": {"equals": true}},
+      {"eval": "window.localStorage.getItem('__hues1').split(',').length", "expect": {"equals": 15}},
+      {"clearStorage": true}
+    ]
+  },
+  {
+    "name": "seed: same seed replays identical dive swings (deterministic rng path)",
+    "viewport": "small",
+    "query": "scene=Game&wave=2&seed=777",
+    "steps": [
+      {"wait": 500},
+      {"waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) > 0", "timeout": 6000},
+      {"eval": "(() => { const s = window.game.scene.getScene('Game'); window.localStorage.setItem('__d1', JSON.stringify([s.rng(), s.rng(), s.rng()])); return true; })()", "expect": {"equals": true}},
+      {"reload": true},
+      {"wait": 500},
+      {"waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) > 0", "timeout": 6000},
+      {"eval": "(() => { const s = window.game.scene.getScene('Game'); return JSON.stringify([s.rng(), s.rng(), s.rng()]) === window.localStorage.getItem('__d1'); })()", "expect": {"equals": true}},
+      {"clearStorage": true}
+    ]
+  }
+]

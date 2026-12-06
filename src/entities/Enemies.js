@@ -15,6 +15,7 @@ import {
 import { divePath, diveShotsDue, chooseDiveSide } from '../logic/dive.js';
 import { assignWaveHues, HUE_MAGENTA, HUE_CYAN } from '../logic/hues.js';
 import { waveConfig } from '../logic/waves.js';
+import { baseOf } from '../ui/viewport.js';
 import { buildRingTexture } from './Player.js';
 import { playSfxInScene } from '../audio/Sfx.js';
 
@@ -29,9 +30,12 @@ const ENEMY_W = 22;
 const ENEMY_H = 22;
 
 // Formation tuning. Rows/cols come from the wave config; these are the caps.
+// Sizes are tuned against the 540-wide BASE area (src/logic/layout.js), not
+// the (possibly wider/taller) EXPAND canvas: 4 rows x 8 cols at spacing 64
+// still leaves double-digit margins on each side after the sway amplitude.
 const MAX_SPACING_X = 64;
 const SPACING_Y = 46;
-const TOP_Y = 96; // y of the first row once settled
+const TOP_Y = 110; // y of the first row once settled (relative to base top)
 
 // Sway tuning (seconds / px).
 const SWAY_AMPLITUDE = 34;
@@ -44,10 +48,11 @@ const FLY_IN_DURATION = 900;
 const FLY_IN_STAGGER = 110;
 
 // Dive tuning (ms / px). The duration/gap numbers come from the wave config;
-// these are the non-scaling bits. Durations get per-dive jitter in beginDive().
+// these are the non-scaling bits. Durations get per-dive jitter in beginDive()
+// (via this.rng, so ?seed=N makes dives reproducible).
 const DIVE_SWING_MIN = 80;
 const DIVE_SWING_JITTER = 60;
-const DIVE_MARGIN = 16; // keep dive paths this far inside the screen edges
+const DIVE_MARGIN = 16; // keep dive paths this far inside the base edges
 const RETURN_SPEED = 380; // px/s back to the formation slot
 
 function buildEnemyHueTexture(scene, hue) {
@@ -99,12 +104,18 @@ export default class Enemies {
   /**
    * @param {Phaser.Scene} scene
    * @param {import('./EnemyBullets.js').default} enemyBullets
+   * @param {object} [opts]
+   * @param {() => number} [opts.rng=Math.random] gameplay randomness source
+   *        (dive swing/duration jitter); the Game injects the seeded ?seed=N
+   *        generator here so runs are reproducible
    */
-  constructor(scene, enemyBullets) {
+  constructor(scene, enemyBullets, opts = {}) {
     buildEnemyTexture(scene);
     buildSparkTexture(scene);
     this.scene = scene;
     this.enemyBullets = enemyBullets;
+    /** Gameplay randomness (seeded via ?seed=N, else Math.random). */
+    this.rng = opts.rng ?? Math.random;
     /** @type {Phaser.Physics.Arcade.Group} */
     this.group = scene.physics.add.group();
     // True while any enemy is still flying IN (state 'entering', i.e. its
@@ -155,13 +166,15 @@ export default class Enemies {
     // Guard against stacking: refuse requests while a formation is alive.
     if (this.group.countActive(true) > 0) return false;
     this.waveCfg = cfg;
-    const { width } = this.scene.scale;
-    const centerX = width / 2;
+    // Layout against the BASE area (540x960 centred in the canvas), not the
+    // raw canvas: the formation must sit in the guaranteed-visible region.
+    const base = baseOf(this.scene);
+    const centerX = base.cx;
     const { rows, cols } = cfg;
     // Widen the grid up to MAX_SPACING_X, but squeeze it on screen when many
-    // columns are asked for (4x8 on a 480px canvas still leaves margins).
+    // columns are asked for (4x8 on the 540px base still leaves margins).
     const spacingX = cols > 1
-      ? Math.min(MAX_SPACING_X, (width - 64) / (cols - 1))
+      ? Math.min(MAX_SPACING_X, (base.width - 64) / (cols - 1))
       : MAX_SPACING_X;
     const slots = formationSlots(rows, cols, spacingX, SPACING_Y);
     const hues = assignWaveHues(rows * cols, cfg.cyanRatio, rng);
@@ -169,7 +182,7 @@ export default class Enemies {
 
     slots.forEach((slot, i) => {
       const targetX = centerX + slot.x - ((cols - 1) * spacingX) / 2;
-      const targetY = TOP_Y + slot.y;
+      const targetY = base.y + TOP_Y + slot.y;
       const start = flyInStart(i, { x: targetX, y: targetY }, {
         above: TOP_Y + 40, // start above the top of the screen
         scatter: 26,
@@ -186,10 +199,10 @@ export default class Enemies {
       enemy.state = 'entering';
       enemy.swayPhase = slot.col * SWAY_PHASE_STEP;
       // Sway room shrinks as the formation widens so edge drones (and their
-      // sway) stay on screen.
+      // sway) stay inside the base area.
       const formW = (cols - 1) * spacingX + ENEMY_W;
       enemy.swayAmplitude = Math.max(0, Math.min(
-        SWAY_AMPLITUDE, (width - 24 - formW) / 2));
+        SWAY_AMPLITUDE, (base.width - 24 - formW) / 2));
 
       enemy.flyInTween = this.scene.tweens.add({
         targets: enemy,
@@ -218,20 +231,22 @@ export default class Enemies {
    */
   beginDive(enemy, playerX) {
     if (!enemy || !enemy.active || enemy.state !== 'formation') return false;
-    const { width, height } = this.scene.scale;
-    // Swing outward where there's room; near the screen edges the side is
+    const base = baseOf(this.scene);
+    // Swing outward where there's room; near the base edges the side is
     // flipped inward so the path can't bulge off-screen (src/logic/dive.js).
-    const swing = DIVE_SWING_MIN + Math.random() * DIVE_SWING_JITTER;
-    const side = chooseDiveSide(enemy.x, width, swing);
+    const swing = DIVE_SWING_MIN + this.rng() * DIVE_SWING_JITTER;
+    // Side choice works in base-relative x (the canvas may be wider, so the
+    // enemy's canvas x isn't comparable to the base width directly).
+    const side = chooseDiveSide(enemy.x - base.x, base.width, swing);
     // Dive length scales with the wave (src/logic/waves.js waveConfig).
     const { durationMinMs, durationJitterMs } = this.waveCfg.dive;
-    const duration = durationMinMs + Math.random() * durationJitterMs;
-    const endY = height - 70; // just above the player's row
+    const duration = durationMinMs + this.rng() * durationJitterMs;
+    const endY = base.bottom - 70; // just above the player's row
     const path = divePath(enemy.x, enemy.y, playerX, endY, {
       swing,
       side,
-      minX: DIVE_MARGIN,
-      maxX: width - DIVE_MARGIN,
+      minX: base.x + DIVE_MARGIN,
+      maxX: base.right - DIVE_MARGIN,
     });
     enemy.state = 'diving';
     enemy.dive = {

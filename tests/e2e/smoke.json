@@ -22,11 +22,11 @@
     "steps": [
       {"wait": 800},
       {"expectScene": "Game"},
-      {"eval": "Math.round(window.game.scene.getScene('Game').player.sprite.x)", "expect": {"equals": 240}},
+      {"eval": "Math.round(window.game.scene.getScene('Game').player.sprite.x)", "expect": {"equals": 360}},
       {"hold": "ArrowLeft", "ms": 400},
-      {"eval": "Math.round(window.game.scene.getScene('Game').player.sprite.x)", "expect": {"lt": 200}},
+      {"eval": "Math.round(window.game.scene.getScene('Game').player.sprite.x)", "expect": {"lt": 320}},
       {"hold": "ArrowRight", "ms": 800},
-      {"eval": "Math.round(window.game.scene.getScene('Game').player.sprite.x)", "expect": {"gt": 280}},
+      {"eval": "Math.round(window.game.scene.getScene('Game').player.sprite.x)", "expect": {"gt": 400}},
       {"press": "A", "ms": 200},
       {"eval": "window.__xAfterA = window.game.scene.getScene('Game').player.sprite.x; true"},
       {"hold": "D", "ms": 300},
@@ -43,11 +43,11 @@
       {"press": "P"},
       {"waitFor": "window.game.scene.getScene('Game').gamePaused === true", "timeout": 1500},
       {"hold": "ArrowLeft", "ms": 300},
-      {"eval": "Math.round(window.game.scene.getScene('Game').player.sprite.x)", "expect": {"equals": 240}},
+      {"eval": "Math.round(window.game.scene.getScene('Game').player.sprite.x)", "expect": {"equals": 360}},
       {"press": "P"},
       {"waitFor": "window.game.scene.getScene('Game').gamePaused === false", "timeout": 1500},
       {"hold": "ArrowLeft", "ms": 300},
-      {"eval": "window.game.scene.getScene('Game').player.sprite.x", "expect": {"lt": 230}}
+      {"eval": "window.game.scene.getScene('Game').player.sprite.x", "expect": {"lt": 350}}
     ]
   },
   {

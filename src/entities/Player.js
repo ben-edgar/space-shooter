@@ -7,6 +7,7 @@
 import { autopilotDecide } from '../logic/autopilot.js';
 import { HUE_MAGENTA, flipHue } from '../logic/hues.js';
 import { playSfxInScene } from '../audio/Sfx.js';
+import { baseOf } from '../ui/viewport.js';
 
 const SHIP_W = 32;
 const SHIP_H = 32;
@@ -166,10 +167,14 @@ export default class Player {
    * @param {Array<{x: number, y: number}>} [threats] enemy bullet positions
    */
   autopilotUpdate(time, bullets, targets, threats = []) {
+    const base = baseOf(this.scene);
     const decision = autopilotDecide(this.sprite.x, targets, {
       threats,
       shipY: this.sprite.y,
-      worldWidth: this.scene.scale.width,
+      // The dodge band clamps against the BASE area (540 wide, centred in
+      // the EXPAND canvas), so the clamp uses base.x .. base.x + base.width.
+      worldWidth: base.width,
+      worldLeft: base.x,
       bandHalfWidth: AUTO_DODGE_BAND,
       currentHue: this.hue,
       now: time,

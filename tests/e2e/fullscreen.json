@@ -1,0 +1,57 @@
+[
+  {
+    "name": "fullscreen: F key toggles fullscreen intent (Game scene)",
+    "viewport": "small",
+    "query": "scene=Game",
+    "steps": [
+      {"wait": 800},
+      {"expectScene": "Game"},
+      {"eval": "window.__fullscreen ? window.__fullscreen.toggles : -1", "expect": {"equals": 0}},
+      {"press": "F"},
+      {"waitFor": "window.__fullscreen.toggles >= 1", "timeout": 1500},
+      {"eval": "typeof window.__fullscreen.active === 'boolean'", "expect": {"equals": true}},
+      {"press": "F"},
+      {"waitFor": "window.__fullscreen.toggles >= 2", "timeout": 1500},
+      {"eval": "window.game.scene.isActive('Game')", "expect": {"equals": true}}
+    ]
+  },
+  {
+    "name": "fullscreen: on-screen button taps toggle too (mouse and touch)",
+    "viewport": "small",
+    "query": "scene=Game",
+    "steps": [
+      {"wait": 800},
+      {"eval": "window.__fullscreen.toggles", "expect": {"equals": 0}},
+      {"tapObject": "window.game.scene.getScene('Game').children.list.find((o) => o.texture && o.texture.key === 'fsIcon')"},
+      {"waitFor": "window.__fullscreen.toggles >= 1", "timeout": 1500},
+      {"eval": "window.game.scene.isActive('Game')", "expect": {"equals": true}}
+    ]
+  },
+  {
+    "name": "fullscreen: phone touch on the button works as well",
+    "viewport": "phone",
+    "query": "scene=Game",
+    "steps": [
+      {"wait": 800},
+      {"eval": "window.__fullscreen.toggles", "expect": {"equals": 0}},
+      {"tapObject": "window.game.scene.getScene('Game').children.list.find((o) => o.texture && o.texture.key === 'fsIcon')"},
+      {"waitFor": "window.__fullscreen.toggles >= 1", "timeout": 1500}
+    ]
+  },
+  {
+    "name": "fullscreen: F works on the Title too, and ?scene= boot is untouched",
+    "viewport": "small",
+    "query": "scene=Title",
+    "steps": [
+      {"wait": 800},
+      {"expectScene": "Title"},
+      {"eval": "window.__fullscreen.toggles", "expect": {"equals": 0}},
+      {"press": "F"},
+      {"waitFor": "window.__fullscreen.toggles >= 1", "timeout": 1500},
+      {"expectScene": "Title"},
+      {"press": "Space"},
+      {"waitForNotScene": "Title", "timeout": 3000},
+      {"expectScene": "Game"}
+    ]
+  }
+]

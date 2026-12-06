@@ -23,6 +23,7 @@ locally.
 | `X` or `Shift` | Flip hue (magenta ⇄ cyan) |
 | `P` | Pause |
 | `M` | Mute |
+| `F` | Toggle fullscreen (or tap the corner button) |
 
 ## Run it
 
@@ -42,7 +43,11 @@ Then open <http://localhost:8080>.
 - `?scene=<Key>` — start directly in a scene: `Title`, `Game` or `GameOver`
   (case-insensitive).
 - `?pauseat=<ms>` — debug seam: auto-pause the Game once at that scene time.
-  Options combine, e.g. `?demo=1&scene=Title`.
+- `?wave=N` — start the Game at wave N (clamped to at least 1).
+- `?seed=N` — deterministic randomness: gameplay randomness (enemy hue
+  assignment, dive swings, durations and scheduling) comes from a seeded PRNG,
+  so the same seed replays the same run.
+- Options combine, e.g. `?demo=1&scene=Title`.
 
 ## Development
 

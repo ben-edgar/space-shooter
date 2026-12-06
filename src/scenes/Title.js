@@ -8,6 +8,8 @@
 import { initSfx } from '../audio/Sfx.js';
 import { wireMuteToggle } from '../audio/muteKey.js';
 import { neonText } from '../ui/neonText.js';
+import { wireFullscreen } from '../ui/fullscreen.js';
+import { baseOf, onViewportResize } from '../ui/viewport.js';
 
 // Space-hold arming: a SPACE held into the Title (e.g. right after a retry)
 // must not skip the screen instantly.
@@ -23,7 +25,6 @@ export default class Title extends Phaser.Scene {
   constructor() { super('Title'); }
 
   create() {
-    const { width, height } = this.scale;
     initSfx();
 
     // Attract-mode backdrop: the actual Game scene machinery (starfield,
@@ -35,19 +36,19 @@ export default class Title extends Phaser.Scene {
     this.scene.moveDown('Game');
 
     // Dim the backdrop so the foreground text stays readable, but keep the
-    // attract-mode action clearly visible behind it. The dim sits ABOVE every
-    // backdrop depth the Game scene uses (particles 5, ring pulses 6, WAVE
-    // card 20 — which attract mode also suppresses now) and BELOW the Title
-    // foreground (26), so no effect can ever punch through at full
-    // brightness.
-    this.add.rectangle(width / 2, height / 2, width, height, 0x05010f, 0.45)
-      .setDepth(25);
+    // attract-mode action clearly visible behind it. The dim covers the
+    // WHOLE canvas (EXPAND mode can grow it past the base) and sits ABOVE
+    // every backdrop depth the Game scene uses (particles 5, ring pulses 6,
+    // fullscreen button 12, WAVE card 20) and BELOW the Title foreground
+    // (26), so no effect can ever punch through at full brightness.
+    const { width, height } = this.scale;
+    this.dim = this.add.rectangle(0, 0, width, height, 0x05010f, 0.45)
+      .setOrigin(0).setDepth(25);
 
     // Neon logo: layered-stroke magenta halo under a bright core with a
     // thin cyan edge (M7: replaces shadow-blur layers, which Chromium's
     // software rasterizer boxed — see src/ui/neonText.js).
-    const titleY = 150;
-    neonText(this, width / 2, titleY, 'HUEBREAKER', {
+    this.logo = neonText(this, 0, 0, 'HUEBREAKER', {
       fontSize: '50px',
       color: '#eafeff',
       glow: '#ff2bd6',
@@ -56,38 +57,58 @@ export default class Title extends Phaser.Scene {
       depth: 26,
     });
 
-    this.add.text(width / 2, titleY + 54, 'HUE-MATCHING ARCADE SHOOTER', {
+    this.subtitle = this.add.text(0, 0, 'HUE-MATCHING ARCADE SHOOTER', {
       fontFamily: 'monospace',
       fontSize: '14px',
       color: '#ff2bd6',
     }).setOrigin(0.5).setAlpha(0.9).setDepth(26);
 
-    const prompt = this.add.text(width / 2, 380, 'PRESS SPACE', {
+    this.prompt = this.add.text(0, 0, 'PRESS SPACE', {
       fontFamily: 'monospace',
       fontSize: '22px',
       color: '#22e6ff',
     }).setOrigin(0.5).setDepth(26);
     this.tweens.add({
-      targets: prompt,
+      targets: this.prompt,
       alpha: 0.2,
       duration: 500,
       yoyo: true,
       repeat: -1,
     });
 
-    // Controls hint (the DESIGN.md controls table, two readable lines).
-    this.add.text(width / 2, 448, 'ARROWS / A D  MOVE      SPACE  FIRE', HINT_STYLE)
+    // Controls hint (the DESIGN.md controls table, three readable lines).
+    this.hint1 = this.add.text(0, 0, 'ARROWS / A D  MOVE      SPACE  FIRE', HINT_STYLE)
       .setOrigin(0.5).setDepth(26);
-    this.add.text(width / 2, 472, 'X  FLIP HUE      P  PAUSE      M  MUTE', HINT_STYLE)
+    this.hint2 = this.add.text(0, 0, 'X  FLIP HUE      P  PAUSE      M  MUTE      F  FULLSCREEN', HINT_STYLE)
       .setOrigin(0.5).setDepth(26);
+
+    // F toggles fullscreen here too (the attract backdrop skips its own
+    // wiring, so a single press can never toggle twice).
+    wireFullscreen(this);
 
     // M works here too (the attract backdrop deliberately doesn't wire it,
     // so a press can't toggle twice). Lift the tag above the dim rect.
     const muteTag = wireMuteToggle(this);
     if (muteTag) muteTag.setDepth(26);
 
+    // Lay everything out against the base rect; re-lay-out on resize.
+    this.layoutViewport();
+    onViewportResize(this, () => this.layoutViewport());
+
     this.spaceKey = this.input.keyboard.addKey('SPACE');
     this.armedAt = this.time.now + ARM_DELAY_MS;
+  }
+
+  /** Place every element against the base rect / full canvas. */
+  layoutViewport() {
+    const base = baseOf(this);
+    this.dim.setPosition(0, 0).setSize(this.scale.width, this.scale.height);
+    const titleY = base.y + 220;
+    for (const layer of this.logo) layer.setPosition(base.cx, titleY);
+    this.subtitle.setPosition(base.cx, titleY + 54);
+    this.prompt.setPosition(base.cx, base.y + 570);
+    this.hint1.setPosition(base.cx, base.y + 648);
+    this.hint2.setPosition(base.cx, base.y + 676);
   }
 
   update(time) {
