@@ -14,7 +14,16 @@ import Bullets from '../entities/Bullets.js';
 import EnemyBullets from '../entities/EnemyBullets.js';
 import Enemies from '../entities/Enemies.js';
 import Starfield from '../entities/Starfield.js';
-import { isDemoMode, pauseAtMs, requestedWave, seededRngChannels, godMode, forcedUpgrade } from '../urlOptions.js';
+import {
+  isDemoMode, pauseAtMs, requestedWave, seededRngChannels, godMode,
+  forcedUpgrade, shardSpawnCount,
+} from '../urlOptions.js';
+import ShardPickups from '../entities/ShardPickups.js';
+import { rollDrop } from '../logic/economy.js';
+import { loadSave } from '../logic/save.js';
+import {
+  permDropMods, mergeDropMods, effectivePickupRadius, SHARD_SWEEP_MS,
+} from '../logic/shards.js';
 import { initSfx, playSfx } from '../audio/Sfx.js';
 import { wireMuteToggle } from '../audio/muteKey.js';
 import { wireFullscreen } from '../ui/fullscreen.js';
@@ -69,6 +78,18 @@ const DEMO_PICK_DELAY_MS = 900;
 // The Aegis ring sits around the ship at this scale of the 28px ring texture.
 const AEGIS_RING_SCALE = 2.1;
 
+/** window.localStorage when usable, else null (headless, private mode). */
+function browserStorage() {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      return window.localStorage;
+    }
+  } catch {
+    // Touching localStorage can throw in some privacy modes.
+  }
+  return null;
+}
+
 export default class Game extends Phaser.Scene {
   constructor() { super('Game'); }
 
@@ -90,7 +111,7 @@ export default class Game extends Phaser.Scene {
     // the dive-visuals channel (2) is shared by dive swing/duration draws and
     // kamikaze/splitling draws for that reason. Visual-only randomness like
     // camera shake stays on Math.random.
-    const channels = seededRngChannels(5);
+    const channels = seededRngChannels(6);
     this.rng = channels ? channels[0] : Math.random; // hue assignment etc.
     this.diveRng = channels ? channels[1] : Math.random; // dive scheduler
     const enemyRng = channels ? channels[2] : Math.random; // dive visuals
@@ -101,6 +122,11 @@ export default class Game extends Phaser.Scene {
     // channel: ?seed=N pins the whole card sequence, picks included, without
     // touching any gameplay stream. No ?seed= → Math.random.
     this.cardRng = channels ? channels[4] : Math.random;
+    // Shard DROP rolls (economy.rollDrop) get a sixth channel (M6): exactly
+    // one draw per enemy kill, so the drop sequence is a pure function of the
+    // kill order under ?seed=N — and drop rolls never shift the hue/dive/
+    // type/card streams above.
+    this.dropRng = channels ? channels[5] : Math.random;
 
     // Run upgrades (M5): stacks reset on every fresh Game start (a scene
     // restart — the demo loop and every new run — builds freshStacks()), and
@@ -128,11 +154,35 @@ export default class Game extends Phaser.Scene {
     // Positions are re-applied on every resize (see layoutViewport).
     const base = baseOf(this);
 
+    // Shards (M6): the run's permanent bonuses come from the SAVE (perm
+    // Scavenger adds drop chance, perm Magnetism adds pickup radius); loaded
+    // once at run start. localStorage is best-effort (private mode → a fresh
+    // save → no perm bonuses).
+    const runSave = loadSave(browserStorage());
+    this.permDropMods = permDropMods(runSave.perm);
+    this.permMagnetismTier = runSave.perm.magnetism;
+    /** Shards collected this run (the HUD counter; handed to GameOver). */
+    this.shardsEarned = 0;
+    this.shardPickups = new ShardPickups(this, {
+      onCollect: () => this.updateShardHud(),
+    });
+
     this.scoreText = this.add.text(base.x + 16, base.y + 8, 'SCORE 0', {
       fontFamily: 'monospace',
       fontSize: '16px',
       color: '#ffffff',
     }).setOrigin(0, 0).setDepth(10);
+
+    // Shard counter under WAVE on the right: a small gold diamond + the run
+    // count. Right side, not the left: on exact-fit screens the fullscreen
+    // button lives top-left inside the base (src/ui/fullscreen.js).
+    this.shardIcon = this.add.image(base.right - 60, base.y + 67, 'shard')
+      .setDepth(10);
+    this.shardText = this.add.text(base.right - 16, base.y + 60, '0', {
+      fontFamily: 'monospace',
+      fontSize: '14px',
+      color: '#ffd23f',
+    }).setOrigin(1, 0).setDepth(10);
 
     this.lives = createLivesState();
     this.livesText = this.add.text(base.right - 16, base.y + 8, `LIVES ${this.lives.lives}`, {
@@ -168,6 +218,8 @@ export default class Game extends Phaser.Scene {
       this.waveText.setVisible(false);
       this.hueLabel.setVisible(false);
       this.hueSwatch.setVisible(false);
+      this.shardIcon.setVisible(false);
+      this.shardText.setVisible(false);
     }
 
     // M toggles mute (shared helper, M6). The attract backdrop deliberately
@@ -254,6 +306,7 @@ export default class Game extends Phaser.Scene {
     }).setDepth(5);
 
     this.respawnSince = null; // scene time the formation was cleared, or null
+    this.sweepUntil = null; // scene time the wave-end shard sweep ends, or null
     this.invulnUntil = 0; // hits ignored until this scene time
     this.respawnAt = null; // scene time to bring the wrecked ship back
     this.stoppingAt = null; // scene time for the game-over freeze, or null
@@ -326,6 +379,19 @@ export default class Game extends Phaser.Scene {
     this.layoutViewport();
     onViewportResize(this, () => this.layoutViewport());
 
+    // ?shards=N debug seam: scatter N shard pickups across the mid-screen so
+    // shard visuals can be screenshotted without killing anything.
+    const debugShards = shardSpawnCount();
+    if (debugShards > 0) {
+      const rowY = base.y + base.height * 0.45;
+      for (let i = 0; i < debugShards; i++) {
+        const x = clamp(
+          base.cx + (i - (debugShards - 1) / 2) * 48,
+          base.x + 24, base.right - 24);
+        this.shardPickups.spawn(x, rowY);
+      }
+    }
+
     this.startWave(requestedWave(), this.time.now);
   }
 
@@ -343,6 +409,8 @@ export default class Game extends Phaser.Scene {
     // HUD: 16px margins inside the base; the fullscreen button lives in the
     // bottom-right corner, far below any of these.
     this.scoreText.setPosition(base.x + 16, base.y + 8);
+    this.shardIcon.setPosition(base.right - 60, base.y + 67);
+    this.shardText.setPosition(base.right - 16, base.y + 60);
     this.livesText.setPosition(base.right - 16, base.y + 8);
     this.waveText.setPosition(base.right - 16, base.y + 34);
     this.hueLabel.setPosition(base.cx - 22, base.y + 16);
@@ -475,7 +543,7 @@ export default class Game extends Phaser.Scene {
       { obj: this, keys: [
         'waveCardStart', 'respawnAt', 'stoppingAt', 'invulnUntil',
         'respawnSince', 'diveNextAt', 'autoPauseAt',
-        'novaReadyAt', 'droneNextShotAt',
+        'novaReadyAt', 'droneNextShotAt', 'sweepUntil',
       ] },
       { obj: this.player, keys: ['nextFireAt', 'lastFlipAt'] },
     ];
@@ -618,6 +686,30 @@ export default class Game extends Phaser.Scene {
     }
   }
 
+  /** Repaint the HUD shard count from the run counter. */
+  updateShardHud() {
+    this.shardsEarned = this.shardPickups.collected;
+    this.shardText.setText(String(this.shardsEarned));
+  }
+
+  /**
+   * Debug seam for the e2e shard tests: end the run immediately (bypasses
+   * lives and ?god=1) so a spec can reach GameOver deterministically and
+   * check the save was written. Returns false in attract/demo (those never
+   * reach GameOver) or while the run is already ending / a card is up.
+   * @returns {boolean} whether the run was ended
+   */
+  debugEndRun() {
+    if (this.demo || this.attract) return false;
+    if (this.stoppingAt !== null || this.upgradeScreen || this.player.dead) {
+      return false;
+    }
+    this.lives = { lives: 1 };
+    this.invulnUntil = 0;
+    this.hitPlayer();
+    return true;
+  }
+
   /**
    * A hit landed: `dmg` hp of damage (1 base, +1 per Overcharge stack; Nova
    * Flips and Phase Rounds always chip 1). Non-fatal hits (the tank has 4)
@@ -639,7 +731,17 @@ export default class Game extends Phaser.Scene {
         < SHAKE_DIVER_KILL_RADIUS) {
       this.cameras.main.shake(SHAKE_DIVER_KILL_MS, SHAKE_DIVER_KILL_INTENSITY);
     }
+    // Captured BEFORE the kill destroys the sprite (M6 drop position/type).
+    const dropX = enemy.x;
+    const dropY = enemy.y;
+    const dropType = enemy.type;
     this.enemies.kill(enemy);
+    // Shard drop (M6): one roll on the dedicated drop-rng channel with the
+    // run + permanent Scavenger/Wealth/Magnetism-free mods merged in. The
+    // enemy is already destroyed, so the position/type were captured above.
+    const amount = rollDrop(
+      dropType, this.dropRng, mergeDropMods(this.runEffects, this.permDropMods));
+    if (amount > 0) this.shardPickups.spawn(dropX, dropY);
     // Kills award the type's points (diver 10, splitling 5, sniper 25, ... —
     // src/logic/enemyTypes.js; wave 1 divers score exactly the v1 10).
     this.score += statsFor(enemy.type).points;
@@ -818,7 +920,7 @@ export default class Game extends Phaser.Scene {
     }
   }
 
-  update(time) {
+  update(time, delta) {
     // Paused: everything below is frozen. P resumes (keydown event) and M
     // still toggles mute (shared helper listens independently).
     if (this.gamePaused) return;
@@ -846,9 +948,12 @@ export default class Game extends Phaser.Scene {
         if (this.demo) {
           this.scene.restart(); // attract mode loops silently
         } else {
-          // shards: always 0 until M6 adds shard earning; the shape is
-          // persisted so GameOver can fold both into the v2 save.
-          this.scene.start('GameOver', { score: this.score, shards: 0 });
+          // The run's earned shards ride along with the score so GameOver
+          // folds them into the v2 save (recordRunResult shardsEarned).
+          this.scene.start('GameOver', {
+            score: this.score,
+            shards: this.shardsEarned,
+          });
         }
       }
       return;
@@ -898,6 +1003,13 @@ export default class Game extends Phaser.Scene {
     this.enemies.update(time, this.player.dead ? null : this.player.sprite);
     this.maybeStartDive(time);
     this.updateDrone(time);
+    // Shards (M6): spin, magnet drift and collection. The pickup radius is
+    // the run's (Magnet stacks) times the SAVE's permanent Magnetism track.
+    this.shardPickups.update(
+      delta,
+      { x: this.player.sprite.x, y: this.player.sprite.y },
+      effectivePickupRadius(this.runEffects.pickupRadius, this.permMagnetismTier),
+    );
     // The Aegis ring rides along with the ship (hidden while wrecked).
     this.aegisRing.setVisible(this.aegisCharges > 0 && !this.player.dead);
     if (this.aegisRing.visible) {
@@ -917,9 +1029,17 @@ export default class Game extends Phaser.Scene {
       for (const b of [...this.enemyBullets.group.getChildren()]) {
         if (b.active) b.destroy();
       }
+      // Shard sweep (M6): anything left on screen flies to the player over
+      // ~600ms and collects there; the upgrade screen waits for the sweep
+      // (sweepUntil below), so no shard is ever stranded under the cards.
+      const swept = this.shardPickups.sweep(
+        this.player.sprite.x, this.player.sprite.y);
+      this.sweepUntil = swept > 0 ? time + SHARD_SWEEP_MS : null;
     }
-    if (shouldRespawn(time, this.respawnSince, PRE_CARD_DELAY_MS)) {
+    if (shouldRespawn(time, this.respawnSince, PRE_CARD_DELAY_MS)
+      && (this.sweepUntil === null || time >= this.sweepUntil)) {
       this.respawnSince = null;
+      this.sweepUntil = null;
       this.showUpgradeScreen();
     }
   }

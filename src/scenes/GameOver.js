@@ -34,8 +34,11 @@ export default class GameOver extends Phaser.Scene {
 
   create(data) {
     const score = data && typeof data.score === 'number' ? data.score : 0;
-    // Shards are always 0 until M6 adds shard earning; the shape persists.
-    const shardsEarned = data && typeof data.shards === 'number' ? data.shards : 0;
+    // Shards earned this run (M6): the Game hands over its real counter;
+    // absent/hostile values degrade to 0.
+    const shardsEarned = data && typeof data.shards === 'number'
+      && Number.isFinite(data.shards) && data.shards > 0
+      ? Math.floor(data.shards) : 0;
     initSfx();
     // Touch devices get the touch retry hint and tap-to-retry (M2).
     this.touch = isTouchDevice();
@@ -75,6 +78,19 @@ export default class GameOver extends Phaser.Scene {
     }).setOrigin(0.5);
 
     this.highText = this.add.text(0, 0, `HIGH SCORE ${result.highScore}`, {
+      fontFamily: 'monospace',
+      fontSize: '16px',
+      color: '#9aa0b4',
+    }).setOrigin(0.5);
+
+    // M6 currency lines: what THIS run earned and the running total after
+    // the fold-in above (gold, matching the pickup color).
+    this.shardText = this.add.text(0, 0, `SHARDS EARNED +${shardsEarned}`, {
+      fontFamily: 'monospace',
+      fontSize: '18px',
+      color: '#ffd23f',
+    }).setOrigin(0.5);
+    this.shardTotalText = this.add.text(0, 0, `TOTAL: ${updated.shards}`, {
       fontFamily: 'monospace',
       fontSize: '16px',
       color: '#9aa0b4',
@@ -146,7 +162,9 @@ export default class GameOver extends Phaser.Scene {
     for (const layer of this.title) layer.setPosition(base.cx, base.y + 300);
     this.scoreText.setPosition(base.cx, base.y + 435);
     this.highText.setPosition(base.cx, base.y + 489);
-    if (this.flourish) this.flourish.setPosition(base.cx, base.y + 564);
+    this.shardText.setPosition(base.cx, base.y + 537);
+    this.shardTotalText.setPosition(base.cx, base.y + 566);
+    if (this.flourish) this.flourish.setPosition(base.cx, base.y + 612);
     this.prompt.setPosition(base.cx, base.y + 690);
   }
 

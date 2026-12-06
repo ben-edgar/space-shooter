@@ -19,6 +19,9 @@ export const SFX = {
   waveStart: { algorithm: 'blipSelect', vol: 0.4 }, // WAVE N card
   hueFlip: { algorithm: 'tone', vol: 0.25 }, // short distinct blip
   upgradePick: { algorithm: 'blipSelect', vol: 0.35 }, // upgrade card chosen
+  // M6: shard collected — a bright coin chime, deliberately distinct from
+  // the enemy-hit explosion (currency feedback never reads as combat).
+  shardPickup: { algorithm: 'pickupCoin', vol: 0.3 },
 };
 
 // name -> jsfxr audio object (from sfxr.toWave(...).getAudio()), or null.

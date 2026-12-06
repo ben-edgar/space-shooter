@@ -89,16 +89,21 @@ Then open <http://localhost:8080>.
 - `?pauseat=<ms>` — debug seam: auto-pause the Game once at that scene time.
 - `?wave=N` — start the Game at wave N (clamped to 1..999).
 - `?seed=N` — deterministic randomness: gameplay randomness (enemy hue
-  assignment, enemy type picks, dive swings, durations, scheduling and the
-  upgrade card drafts) comes from seeded PRNG channels, so the same seed
-  replays the same run at any frame rate.
+  assignment, enemy type picks, dive swings, durations, scheduling, shard
+  drop rolls and the upgrade card drafts) comes from seeded PRNG channels,
+  so the same seed replays the same run at any frame rate.
 - `?upgrade=<id>` — debug seam: the next upgrade screen offers the pool
   upgrade with that id as its FIRST card (unknown ids are ignored), so tests
   and screenshots can pick a known effect, e.g. `?upgrade=spread`.
 - `?god=1` (or `god=true`) — debug seam: the player ignores all enemy damage
   (bullets and dives). Used by the e2e roster tests to check tough waves;
   combined with the in-scene `debugHitType(type, hits)` helper the tests can
-  damage or kill specific enemy types without shooting them.
+  damage or kill specific enemy types without shooting them. The in-scene
+  `debugEndRun()` method ends the run immediately (bypasses lives and god
+  mode) so specs can reach GameOver deterministically.
+- `?shards=N` — debug seam: spawn N shard pickups (clamped to 1..40) in a row
+  across the mid-screen at Game start, for shard screenshots without killing
+  anything.
 - `?touch=1` (or `?touch=true`) — force touch mode (touch UI, drag controls
   and touch hints) on any device. Used by the e2e specs and screenshots;
   real touch devices are detected automatically.

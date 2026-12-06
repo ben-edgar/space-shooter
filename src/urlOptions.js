@@ -9,6 +9,8 @@
 // ?touch=1        force touch mode (touch UI + drag controls) on any device
 // ?upgrade=<id>    debug seam: the next upgrade screen's FIRST card is that
 //                  upgrade (must be a pool id; unknown ids are ignored)
+// ?shards=N        debug seam: spawn N shard pickups mid-screen at Game
+//                  start (for shard screenshots; clamped to 1..40)
 import { makeRng, makeRngChannels } from './logic/rng.js';
 
 function getParams() {
@@ -100,6 +102,20 @@ export function seededRngChannels(count = 2) {
  */
 export function forcedUpgrade() {
   return getParams().get('upgrade');
+}
+
+/**
+ * The ?shards=N value as a positive integer, or 0 when absent/invalid: the
+ * debug seam that scatters N shard pickups across the mid-screen at Game
+ * start, so shard visuals can be screenshotted without killing anything.
+ * @returns {number} 0 when absent, else clamped to 1..40
+ */
+export function shardSpawnCount() {
+  const raw = getParams().get('shards');
+  if (raw === null) return 0;
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return 0;
+  return Math.min(40, Math.max(1, Math.floor(n)));
 }
 
 /**
