@@ -48,6 +48,19 @@ Log of the overnight build. Most recent at the bottom (summary goes on top when 
 - Working on branch `overnight-v1`, not main.
 - Canvas fixed at 480×640 to match `scripts/shot.sh` window size.
 
+## Bugfixes
+
+- **SPACE didn't start the game (or retry from GameOver)** — reported by the user the
+  morning after the run. Root cause: `Title.js` and `GameOver.js` checked
+  `key.justDown`, but Phaser 3.90 removed the `justDown` *property* from `Key` (only
+  the `Phaser.Input.Keyboard.JustDown(key)` function remains — the player's hue flip
+  used the function, the menus didn't). `justDown` was always `undefined`, so the
+  check never fired. Fixed both scenes to use `JustDown(this.spaceKey)`; verified end
+  to end with real synthesized key events over CDP (Title→Game, movement, hue flip,
+  pause, GameOver→retry all pass; earlier "failures" in testing were the WAVE-card
+  freeze and same-frame key taps in the harness, not game bugs). Also exposed
+  `window.game` in main.js for console debugging.
+
 ## Milestones
 
 ### M7 — Polish pass ✅ (commits b7a75a5, 698763b)

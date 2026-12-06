@@ -101,8 +101,11 @@ export default class GameOver extends Phaser.Scene {
 
   update(time) {
     this.starfield.update(time);
-    if (time >= this.armedAt && this.spaceKey.justDown) {
-      this.scene.start('Game');
+    // Phaser 3.90 removed the Key.justDown property; the JustDown() function
+    // is the supported one-shot press check (consumed on read).
+    if (time >= this.armedAt && Phaser.Input.Keyboard.JustDown(this.spaceKey)) {
+      // Explicit {} so a previous start payload never lingers.
+      this.scene.start('Game', {});
     }
   }
 }

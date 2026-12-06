@@ -91,7 +91,9 @@ export default class Title extends Phaser.Scene {
   }
 
   update(time) {
-    if (time >= this.armedAt && this.spaceKey.justDown) {
+    // Phaser 3.90 removed the Key.justDown property; the JustDown() function
+    // is the supported one-shot press check (consumed on read).
+    if (time >= this.armedAt && Phaser.Input.Keyboard.JustDown(this.spaceKey)) {
       // Fresh, non-attract run. The explicit {} matters: Phaser keeps a
       // scene's previous start data across (re)starts unless new truthy data
       // is passed, so this clears the attract flag the backdrop was launched

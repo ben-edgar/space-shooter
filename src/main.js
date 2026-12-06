@@ -26,7 +26,8 @@ if (requested) {
   sceneList = [Game, ...allScenes.filter((s) => s !== Game)];
 }
 
-new Phaser.Game({
+// Exposed for debugging from the browser console (window.game.scene, etc.).
+window.game = new Phaser.Game({
   type: Phaser.AUTO,
   width: 480,
   height: 640,
