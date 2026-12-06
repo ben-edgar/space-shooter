@@ -213,6 +213,22 @@ export function saveGame(storage, save) {
     return false;
   }
   try {
+    // Never clobber a NEWER-version save (e.g. an older build opened on a
+    // machine that has since run a newer one): load already refuses to read
+    // it, so writing would destroy data this build can't understand.
+    const existing = storage.getItem(SAVE_KEY);
+    if (existing !== null && existing !== undefined) {
+      let parsed;
+      try {
+        parsed = JSON.parse(existing);
+      } catch {
+        parsed = null; // corrupt stored value: not newer, safe to overwrite
+      }
+      if (isPlainObject(parsed) &&
+          typeof parsed.version === 'number' && parsed.version > SAVE_VERSION) {
+        return false;
+      }
+    }
     storage.setItem(SAVE_KEY, JSON.stringify({ ...save, version: SAVE_VERSION }));
     return true;
   } catch {

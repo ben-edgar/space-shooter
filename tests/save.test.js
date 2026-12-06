@@ -381,3 +381,28 @@ test('recordRunResult output survives a full save/load round-trip', () => {
   assert.equal(saveGame(storage, updated), true);
   assert.deepEqual(loadSave(storage), updated);
 });
+test('saveGame refuses to clobber a newer-version save (downgrade guard)', () => {
+  const store = new Map([[SAVE_KEY, JSON.stringify({ version: 99, shards: 50000 })]]);
+  const storage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, v),
+  };
+  assert.equal(saveGame(storage, defaultSave()), false);
+  // the newer data is untouched
+  assert.equal(JSON.parse(store.get(SAVE_KEY)).version, 99);
+  // same-version writes still work
+  const store2 = new Map([[SAVE_KEY, JSON.stringify({ version: SAVE_VERSION, shards: 5 })]]);
+  const storage2 = {
+    getItem: (k) => (store2.has(k) ? store2.get(k) : null),
+    setItem: (k, v) => store2.set(k, v),
+  };
+  assert.equal(saveGame(storage2, { ...defaultSave(), shards: 7 }), true);
+  assert.equal(JSON.parse(store2.get(SAVE_KEY)).shards, 7);
+  // corrupt stored value doesn't block writes
+  const store3 = new Map([[SAVE_KEY, '{{{not json']]);
+  const storage3 = {
+    getItem: (k) => (store3.has(k) ? store3.get(k) : null),
+    setItem: (k, v) => store3.set(k, v),
+  };
+  assert.equal(saveGame(storage3, defaultSave()), true);
+});

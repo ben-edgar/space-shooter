@@ -77,7 +77,15 @@ Log of the overnight build. Most recent at the bottom (summary goes on top when 
   point and scripts/ is off-limits, so "first finger owns movement" is
   code-verified only; steering stops if the owning finger lifts while a second
   stays down (no finger promotion yet).
-- Next: milestone 3 (save system).
+- **M3 (save system): DONE (reviewer verdict SHIP).** src/logic/save.js:
+  loadSave/saveGame/recordRunResult, storage injected, per-field sanitization,
+  v1 high-score fold-in (max, never lower, old key never touched), future
+  versions load as default. tests/save.test.js (24 cases incl. hostile inputs),
+  e2e tests/e2e/save.json does real reloads. Post-review hardening: saveGame
+  now refuses to clobber a newer-version save (downgrade guard, was reviewer's
+  MEDIUM caveat — fixed before M6 made shards valuable). 171 unit tests, 36+ e2e
+  specs pass.
+- Next: milestone 4 (enemy roster).
 
 ## Decisions
 
