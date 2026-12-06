@@ -9,6 +9,7 @@ import { initSfx } from '../audio/Sfx.js';
 import { wireMuteToggle } from '../audio/muteKey.js';
 import { neonText } from '../ui/neonText.js';
 import { wireFullscreen } from '../ui/fullscreen.js';
+import { isTouchDevice } from '../ui/touch.js';
 import { baseOf, onViewportResize } from '../ui/viewport.js';
 
 // Space-hold arming: a SPACE held into the Title (e.g. right after a retry)
@@ -26,6 +27,9 @@ export default class Title extends Phaser.Scene {
 
   create() {
     initSfx();
+    // Touch devices get touch hints instead of the keyboard table (M2); the
+    // ?touch=1 flag forces this mode anywhere for testing/screenshots.
+    this.touch = isTouchDevice();
 
     // Attract-mode backdrop: the actual Game scene machinery (starfield,
     // formation, autopilot ship) running behind this screen.
@@ -63,7 +67,7 @@ export default class Title extends Phaser.Scene {
       color: '#ff2bd6',
     }).setOrigin(0.5).setAlpha(0.9).setDepth(26);
 
-    this.prompt = this.add.text(0, 0, 'PRESS SPACE', {
+    this.prompt = this.add.text(0, 0, this.touch ? 'TAP TO START' : 'PRESS SPACE', {
       fontFamily: 'monospace',
       fontSize: '22px',
       color: '#22e6ff',
@@ -76,11 +80,14 @@ export default class Title extends Phaser.Scene {
       repeat: -1,
     });
 
-    // Controls hint (the DESIGN.md controls table, three readable lines).
-    this.hint1 = this.add.text(0, 0, 'ARROWS / A D  MOVE      SPACE  FIRE', HINT_STYLE)
-      .setOrigin(0.5).setDepth(26);
-    this.hint2 = this.add.text(0, 0, 'X  FLIP HUE      P  PAUSE      M  MUTE      F  FULLSCREEN', HINT_STYLE)
-      .setOrigin(0.5).setDepth(26);
+    // Controls hint: the touch-device hints, or the DESIGN.md controls
+    // table (three readable lines) on keyboard devices.
+    this.hint1 = this.add.text(0, 0,
+      this.touch ? 'DRAG LOWER SCREEN TO MOVE      HOLD TO FIRE' : 'ARROWS / A D  MOVE      SPACE  FIRE',
+      HINT_STYLE).setOrigin(0.5).setDepth(26);
+    this.hint2 = this.add.text(0, 0,
+      this.touch ? 'TAP ◆ TO FLIP HUE      TAP ❚❚ TO PAUSE' : 'X  FLIP HUE      P  PAUSE      M  MUTE      F  FULLSCREEN',
+      HINT_STYLE).setOrigin(0.5).setDepth(26);
 
     // F toggles fullscreen here too (the attract backdrop skips its own
     // wiring, so a single press can never toggle twice).
@@ -97,6 +104,21 @@ export default class Title extends Phaser.Scene {
 
     this.spaceKey = this.input.keyboard.addKey('SPACE');
     this.armedAt = this.time.now + ARM_DELAY_MS;
+
+    // Touch (M2): tapping anywhere outside the buttons starts the game, the
+    // same job SPACE does for keyboard players. The arm delay keeps a stray
+    // tap from a previous screen from skipping the Title instantly.
+    if (this.touch) {
+      this.onTapStart = (pointer) => {
+        if (this.time.now < this.armedAt) return;
+        if (this.input.hitTestPointer(pointer).length > 0) return; // a button
+        this.scene.start('Game', {});
+      };
+      this.input.on('pointerdown', this.onTapStart);
+      this.events.once('shutdown', () => {
+        this.input.off('pointerdown', this.onTapStart);
+      });
+    }
   }
 
   /** Place every element against the base rect / full canvas. */

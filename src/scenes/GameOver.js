@@ -7,6 +7,7 @@ import Starfield from '../entities/Starfield.js';
 import { initSfx } from '../audio/Sfx.js';
 import { wireMuteToggle } from '../audio/muteKey.js';
 import { wireFullscreen } from '../ui/fullscreen.js';
+import { isTouchDevice } from '../ui/touch.js';
 import { baseOf, onViewportResize } from '../ui/viewport.js';
 import { commitRun } from '../logic/highscore.js';
 import { neonText } from '../ui/neonText.js';
@@ -33,6 +34,8 @@ export default class GameOver extends Phaser.Scene {
   create(data) {
     const score = data && typeof data.score === 'number' ? data.score : 0;
     initSfx();
+    // Touch devices get the touch retry hint and tap-to-retry (M2).
+    this.touch = isTouchDevice();
     this.starfield = new Starfield(this); // keep the neon-night consistency
     wireMuteToggle(this);
     wireFullscreen(this);
@@ -83,11 +86,12 @@ export default class GameOver extends Phaser.Scene {
       });
     }
 
-    this.prompt = this.add.text(0, 0, 'PRESS SPACE TO RETRY', {
-      fontFamily: 'monospace',
-      fontSize: '16px',
-      color: '#22e6ff',
-    }).setOrigin(0.5);
+    this.prompt = this.add.text(0, 0,
+      this.touch ? 'TAP TO RETRY' : 'PRESS SPACE TO RETRY', {
+        fontFamily: 'monospace',
+        fontSize: '16px',
+        color: '#22e6ff',
+      }).setOrigin(0.5);
     this.tweens.add({
       targets: this.prompt,
       alpha: 0.25,
@@ -103,6 +107,21 @@ export default class GameOver extends Phaser.Scene {
     // JustDown on the Key object avoids a second Phaser reference; the armed
     // timestamp keeps a held Space from skipping this screen.
     this.armedAt = this.time.now + ARM_DELAY_MS;
+
+    // Touch (M2): tapping anywhere outside the buttons retries, the same
+    // job SPACE does for keyboard players. The arm delay also absorbs a
+    // finger that was still down when the run ended.
+    if (this.touch) {
+      this.onTapRetry = (pointer) => {
+        if (this.time.now < this.armedAt) return;
+        if (this.input.hitTestPointer(pointer).length > 0) return; // a button
+        this.scene.start('Game', {});
+      };
+      this.input.on('pointerdown', this.onTapRetry);
+      this.events.once('shutdown', () => {
+        this.input.off('pointerdown', this.onTapRetry);
+      });
+    }
   }
 
   /** Place every element against the base rect (centred in the canvas). */

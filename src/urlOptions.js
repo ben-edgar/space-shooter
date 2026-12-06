@@ -4,6 +4,7 @@
 // ?pauseat=<ms>  debug seam: auto-pause the Game once at that scene time
 // ?wave=N        debug seam: the Game starts at wave N (clamped to 1..999)
 // ?seed=N        debug seam: deterministic seeded RNG for gameplay randomness
+// ?touch=1        force touch mode (touch UI + drag controls) on any device
 import { makeRng, makeRngChannels } from './logic/rng.js';
 
 function getParams() {
@@ -15,6 +16,12 @@ function getParams() {
 export function isDemoMode() {
   const demo = getParams().get('demo');
   return demo === '1' || demo === 'true';
+}
+
+/** True when ?touch=1 (or touch=true) forces touch mode on. */
+export function forceTouch() {
+  const touch = getParams().get('touch');
+  return touch === '1' || touch === 'true';
 }
 
 /** The raw ?scene= value, or null when absent. */

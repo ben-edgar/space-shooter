@@ -65,6 +65,27 @@
     ]
   },
   {
+    "name": "keyboard unchanged on non-touch: Space fires, X flips, no touch UI",
+    "viewport": "small",
+    "query": "scene=Game",
+    "steps": [
+      {"wait": 800},
+      {"expectScene": "Game"},
+      {"eval": "'ontouchstart' in window || navigator.maxTouchPoints > 0", "expect": {"equals": false}},
+      {"eval": "[window.game.scene.getScene('Game').flipButton === null, window.game.scene.getScene('Game').pauseButton === null, window.game.scene.getScene('Game').player.touchFiring === false, window.game.scene.getScene('Game').player.touchTargetX === null]", "expect": {"equals": [true, true, true, true]}},
+      {"waitFor": "window.game.scene.getScene('Game').waveCardStart === null", "timeout": 10000},
+      {"eval": "window.game.scene.getScene('Game').bullets.group.countActive(true)", "expect": {"equals": 0}},
+      {"press": "Space", "ms": 500},
+      {"eval": "window.game.scene.getScene('Game').bullets.group.countActive(true) > 0", "expect": {"equals": true}},
+      {"eval": "window.__hue0 = window.game.scene.getScene('Game').player.hue; true"},
+      {"press": "X"},
+      {"eval": "window.game.scene.getScene('Game').player.hue !== window.__hue0", "expect": {"equals": true}},
+      {"eval": "window.__x0 = window.game.scene.getScene('Game').player.sprite.x; true"},
+      {"hold": "ArrowLeft", "ms": 300},
+      {"eval": "window.game.scene.getScene('Game').player.sprite.x < window.__x0", "expect": {"equals": true}}
+    ]
+  },
+  {
     "name": "high score persists in localStorage",
     "viewport": "small",
     "query": "scene=GameOver",

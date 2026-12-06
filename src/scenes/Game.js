@@ -18,6 +18,8 @@ import { isDemoMode, pauseAtMs, requestedWave, seededRngChannels } from '../urlO
 import { initSfx, playSfx } from '../audio/Sfx.js';
 import { wireMuteToggle } from '../audio/muteKey.js';
 import { wireFullscreen } from '../ui/fullscreen.js';
+import { isTouchDevice } from '../ui/touch.js';
+import { wireTouchControls } from '../ui/touchControls.js';
 import { baseOf, onViewportResize } from '../ui/viewport.js';
 import { clamp } from '../logic/layout.js';
 import {
@@ -241,6 +243,27 @@ export default class Game extends Phaser.Scene {
     // skips it — the Title on top owns the F key exactly like M.
     wireFullscreen(this, { skip: this.attract });
 
+    // Touch controls (v2 M2): drag-to-move + hold-to-fire in the lower base,
+    // hue-flip button bottom-right, pause button top-right. Wired ONLY on
+    // touch devices and never for the attract/demo autopilot — keyboard play
+    // is bit-for-bit unchanged everywhere else.
+    this.flipButton = null;
+    this.pauseButton = null;
+    if (isTouchDevice() && !this.demo) {
+      const touch = wireTouchControls(this, {
+        onFlip: () => {
+          // A held drag can't flip (the button hit-test excludes it from
+          // steering); a dead or paused ship ignores the tap.
+          if (this.gamePaused || this.player.dead) return;
+          this.player.flipHue();
+          this.updateHueHud();
+        },
+        onPause: () => this.togglePause(),
+      });
+      this.flipButton = touch.flipButton;
+      this.pauseButton = touch.pauseButton;
+    }
+
     // Lay everything out against the base rect and keep it there through
     // window resizes (EXPAND mode changes the canvas size live).
     this.layoutViewport();
@@ -323,11 +346,12 @@ export default class Game extends Phaser.Scene {
       outer: 8,
       depth: 31,
     });
-    const hint = this.add.text(0, 0, 'PRESS P TO RESUME', {
-      fontFamily: 'monospace',
-      fontSize: '14px',
-      color: '#9aa0b4',
-    }).setOrigin(0.5).setDepth(31);
+    const hint = this.add.text(0, 0,
+      isTouchDevice() ? 'TAP THE PAUSE BUTTON TO RESUME' : 'PRESS P TO RESUME', {
+        fontFamily: 'monospace',
+        fontSize: '14px',
+        color: '#9aa0b4',
+      }).setOrigin(0.5).setDepth(31);
     this.pauseOverlay = { dim, label, hint };
     this.layoutPauseOverlay();
   }

@@ -2,12 +2,17 @@
 // current hue (magenta or cyan — the M4 twist). Moves along the bottom with
 // ArrowLeft/ArrowRight or A/D and fires upward with Space (cooldown).
 // X or Shift flips the hue (instant recolor + a small ring pulse).
+// Touch (v2 M2): the scene's drag wiring sets touchTargetX (direct
+// positioning toward the finger, clamped to the base) and touchFiring
+// (auto-fire on the same cooldown as Space); both stay null/false on
+// non-touch devices, so keyboard play is unchanged.
 // In demo mode (?demo=1) the decisions come from src/logic/autopilot.js.
 /* global Phaser */
 import { autopilotDecide } from '../logic/autopilot.js';
 import { HUE_MAGENTA, flipHue } from '../logic/hues.js';
 import { playSfxInScene } from '../audio/Sfx.js';
 import { baseOf } from '../ui/viewport.js';
+import { clamp } from '../logic/layout.js';
 
 const SHIP_W = 32;
 const SHIP_H = 32;
@@ -88,6 +93,10 @@ export default class Player {
     this.lastFlipAt = null;
     /** Hue the autopilot is committed to (anti-strobe), or null. */
     this.commitHue = null;
+    /** Touch steering (v2 M2): finger x to follow, or null when not dragging. */
+    this.touchTargetX = null;
+    /** True while a touch is held in the drag zone (auto-fire). */
+    this.touchFiring = false;
 
     if (opts.attract) {
       // No keyboard registration at all: the autopilot never reads keys, and
@@ -151,7 +160,18 @@ export default class Player {
       this.flipHue();
     }
 
-    if (this.keys.space.isDown && time >= this.nextFireAt) {
+    // Touch steering (v2 M2): while a finger drags, the ship follows it
+    // horizontally (direct positioning, clamped into the base). touchTargetX
+    // stays null on non-touch devices, so this never runs for keyboard play.
+    if (this.touchTargetX !== null && !this.dead) {
+      const base = baseOf(this.scene);
+      this.sprite.setPosition(
+        clamp(this.touchTargetX, base.x + 16, base.right - 16), this.sprite.y);
+    }
+
+    // Fire: Space (keyboard) or a held touch in the drag zone — the same
+    // cooldown and hue rules either way.
+    if ((this.keys.space.isDown || this.touchFiring) && time >= this.nextFireAt) {
       this.nextFireAt = time + this.fireDelayMs;
       bullets.fire(this.sprite.x, this.sprite.y - SHIP_H / 2, this.hue);
     }

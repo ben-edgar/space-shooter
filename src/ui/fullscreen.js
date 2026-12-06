@@ -7,11 +7,12 @@
 // (window.__fullscreen.toggles) so tests can verify the input reached the
 // game even when the browser refuses the request.
 //
-// Placement (M1 review): the button lives in the starfield margin right of
-// the base rect whenever one exists — outside the play area, so it can never
-// swallow taps meant for the ship. On exact-fit screens (no margin) it falls
-// back to the base rect's bottom-right corner, hugging the corner BELOW the
-// ship's travel lane, with a hit circle much smaller than the icon.
+// Placement (M1 review + M2 move): the button lives in the starfield margin
+// right of the base rect whenever one exists — outside the play area, so it
+// can never swallow taps meant for the ship. On exact-fit screens (no
+// margin) it falls back to the TOP-LEFT of the base, just under the SCORE
+// text: the bottom corners belong to the touch flip button (M2) and the
+// ship's travel lane, and the hit circle stays much smaller than the icon.
 /* global Phaser */
 import { baseOf, onViewportResize } from './viewport.js';
 
@@ -19,7 +20,8 @@ import { baseOf, onViewportResize } from './viewport.js';
 // smaller so an in-base fallback can't eat gameplay taps near the corner.
 const BTN_SIZE = 48; // icon texture size
 const BTN_HIT_R = 12; // touch hit radius (in-base fallback safety)
-const BTN_INSET = 24; // px from the base rect's corner in the fallback spot
+const BTN_INSET_X = 16 + BTN_SIZE / 2; // clear of the SCORE text's left edge
+const BTN_INSET_Y = 64; // below SCORE (16px text at base.y + 8)
 const BTN_ALPHA = 0.55;
 const BTN_DEPTH = 12; // above HUD text (10), below overlays
 
@@ -119,10 +121,10 @@ export function wireFullscreen(scene, opts = {}) {
     if (room >= BTN_SIZE + 8) {
       btn.setPosition(b.right + room / 2, b.bottom - BTN_SIZE / 2 - 8);
     } else {
-      // Exact-fit screen: hug the bottom-right corner, with the hit circle
-      // (radius BTN_HIT_R) kept below the ship's travel lane (the ship is a
-      // 32px sprite whose centre is clamped to base.bottom - 50).
-      btn.setPosition(b.right - BTN_INSET, b.bottom - BTN_INSET);
+      // Exact-fit screen: top-left inside the base, under the SCORE text —
+      // the bottom corners belong to the touch controls (M2) and the ship's
+      // travel lane. The hit circle (radius BTN_HIT_R) stays small.
+      btn.setPosition(b.x + BTN_INSET_X, b.y + BTN_INSET_Y);
     }
   };
   place();

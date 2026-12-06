@@ -25,6 +25,28 @@ locally.
 | `M` | Mute |
 | `F` | Toggle fullscreen (or tap the corner button) |
 
+### Touch controls
+
+On touch devices (or with `?touch=1`) the keyboard controls keep working and
+these are added:
+
+- **Drag anywhere in the lower ~45% of the play area** to steer: the ship
+  follows your finger horizontally. The first finger to touch down owns the
+  movement; extra fingers are ignored for steering.
+- **Hold** that finger down to auto-fire (same cooldown as Space); releasing
+  stops.
+- **◆ button** (bottom-right) flips the hue — works while another finger
+  drags.
+- **Pause button** (top-right) pauses and resumes.
+- **Tap anywhere** (outside the buttons) to start on the Title and to retry
+  on Game Over.
+- Touch devices see touch hints ("DRAG TO MOVE", "HOLD TO FIRE", "TAP ◆ TO
+  FLIP") instead of the keyboard table.
+
+The fullscreen button lives in the starfield margin right of the play area on
+wide screens, and falls back to the top-left of the play area (under the score)
+on exact-fit screens, so it never collides with the flip button.
+
 ## Run it
 
 No build step, no dependencies — it's plain ES modules. From the repo root:
@@ -47,6 +69,9 @@ Then open <http://localhost:8080>.
 - `?seed=N` — deterministic randomness: gameplay randomness (enemy hue
   assignment, dive swings, durations and scheduling) comes from seeded PRNG
   channels, so the same seed replays the same run at any frame rate.
+- `?touch=1` (or `?touch=true`) — force touch mode (touch UI, drag controls
+  and touch hints) on any device. Used by the e2e specs and screenshots;
+  real touch devices are detected automatically.
 - Options combine, e.g. `?demo=1&scene=Title`.
 
 ## Development
