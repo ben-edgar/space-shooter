@@ -6,8 +6,10 @@
 // the attract mode silently instead of showing GameOver. Launched with
 // { attract: true } (by the Title) it doubles as the Title's dimmed backdrop:
 // no HUD, no keyboard, no mute/pause keys (those scenes own them).
-// P toggles pause: physics, timer events and tweens freeze, and every
-// timestamp this scene keeps on the loop clock is shifted forward on resume
+// P toggles pause: physics, timer events and tweens freeze and the M10 pause
+// MENU (RESUME / SETTINGS / QUIT TO HANGAR) comes up — quitting still banks
+// the run's shards and score into the save. Every timestamp this scene keeps
+// on the loop clock is shifted forward on resume
 // (src/logic/pause.js) so nothing fires stale after unpause.
 import Player from '../entities/Player.js';
 import Bullets from '../entities/Bullets.js';
@@ -23,11 +25,15 @@ import { shipById, isShipId, startLives, STARTER_SHIP_ID } from '../logic/ships.
 import { cosmeticById } from '../logic/shop.js';
 import ShardPickups from '../entities/ShardPickups.js';
 import { rollDrop } from '../logic/economy.js';
-import { loadSave } from '../logic/save.js';
+import { loadSave, saveGame, recordRunResult } from '../logic/save.js';
 import {
   permDropMods, mergeDropMods, effectivePickupRadius, SHARD_SWEEP_MS,
 } from '../logic/shards.js';
-import { initSfx, playSfx } from '../audio/Sfx.js';
+import { initSfx, playSfx, setVolume } from '../audio/Sfx.js';
+import { volumeFor } from '../logic/settings.js';
+import {
+  PAUSE_ITEMS, cyclePauseIndex, quickPauseAction,
+} from '../logic/pauseMenu.js';
 import { wireMuteToggle } from '../audio/muteKey.js';
 import { wireFullscreen } from '../ui/fullscreen.js';
 import { isTouchDevice } from '../ui/touch.js';
@@ -172,9 +178,13 @@ export default class Game extends Phaser.Scene {
     this.permDropMods = permDropMods(runSave.perm);
     this.permMagnetismTier = runSave.perm.magnetism;
     // M9: settings.screenShake gates EVERY camera shake in the game (player
-    // hit, near kills, tank kills, supernova, wave clear). The settings UI
-    // itself is M10; until then the flag comes from the save.
+    // hit, near kills, tank kills, supernova, wave clear). The M10 settings
+    // screen writes the flag; this read at create means a change applies to
+    // the NEXT run (noted on the settings screen itself).
     this.screenShakeEnabled = runSave.settings.screenShake;
+    // M10: the saved volume scales the jsfxr-generated sound bank (Sfx
+    // re-renders it on the next play if the level changed elsewhere).
+    setVolume(volumeFor(runSave));
     /** e2e seam: count of camera shakes ACTUALLY applied (0 while disabled). */
     this.shakeCount = 0;
     /** e2e seam: live score popups (bounded by SCORE_POPUP_MAX). */
@@ -399,7 +409,14 @@ export default class Game extends Phaser.Scene {
     // deadline fires stale (see src/logic/pause.js).
     this.gamePaused = false;
     this.pausedAt = null; // loop time the pause began, or null
-    this.pauseOverlay = null; // [dim, ...neon label, hint] game objects while paused
+    this.pauseOverlay = null; // dim + PAUSED label + menu rows + hint
+    this.pauseMenuIndex = 0; // cursor into PAUSE_ITEMS while the menu is up
+    this.onPauseMenuKey = null; // keydown listener, live only while paused
+    // M10: QUIT TO HANGAR banks the run (shards + score via recordRunResult,
+    // the same path GameOver uses) exactly ONCE per run. Leaving the scene
+    // makes a later double-count impossible (GameOver can never fire after a
+    // quit), and the flag guards the quit path itself.
+    this.runBanked = false;
     // Physics is frozen by up to three independent holders; the world only
     // runs again when the LAST holder lets go (see syncPhysicsPause), so
     // e.g. resuming the user pause must not stomp the wave-card freeze.
@@ -516,14 +533,16 @@ export default class Game extends Phaser.Scene {
   /** P: toggle pause (keydown events fire even while the world is frozen).
    * Ignored while the upgrade card screen is up: the world is already frozen
    * for the pick, and stacking PAUSED over the cards would need a second
-   * overlay teardown path for zero benefit (documented decision, M5). */
+   * overlay teardown path for zero benefit (documented decision, M5). Also
+   * ignored while the Settings overlay owns the screen (M10). */
   togglePause() {
     if (this.upgradeScreen) return;
+    if (this.scene.isActive('Settings')) return;
     if (this.gamePaused) this.resumeFromPause();
     else this.pauseGame();
   }
 
-  /** Freeze physics, timer events and tweens; raise the PAUSED overlay. */
+  /** Freeze physics, timer events and tweens; raise the PAUSED pause menu. */
   pauseGame() {
     if (this.gamePaused) return;
     this.gamePaused = true;
@@ -537,10 +556,12 @@ export default class Game extends Phaser.Scene {
     this.tweens.pauseAll();
     this.physicsPausedByUser = true;
     this.syncPhysicsPause();
-    // M7: layered-stroke glow instead of a shadow blur (no box artifact).
-    // The dim covers the WHOLE canvas (it darkens the starfield too); the
-    // label and hint sit in the base centre. All three are destroyed on
-    // resume and re-placed by layoutPauseOverlay on resize.
+    // M10 pause MENU (was a bare label + hint): PAUSED over three items —
+    // RESUME / SETTINGS / QUIT TO HANGAR. Up/down + Space/Enter walk and
+    // confirm, R/Q are direct keys (src/logic/pauseMenu.js), and every row
+    // is a ≥44px tap target on touch. The dim covers the WHOLE canvas; the
+    // menu sits in the base centre. Everything here is destroyed on resume
+    // and re-placed by layoutPauseOverlay on resize.
     const { width, height } = this.scale;
     const dim = this.add.rectangle(0, 0, width, height, 0x05010f, 0.6)
       .setOrigin(0).setDepth(30);
@@ -551,25 +572,155 @@ export default class Game extends Phaser.Scene {
       outer: 8,
       depth: 31,
     });
+    const highlight = this.add.rectangle(0, 0, 340, 52)
+      .setFillStyle(0x22e6ff, 0.1)
+      .setStrokeStyle(2, 0x22e6ff, 0.9)
+      .setDepth(31);
+    const rows = PAUSE_ITEMS.map((item, i) => {
+      const text = this.add.text(0, 0, item.label, {
+        fontFamily: 'monospace',
+        fontSize: '18px',
+        fontStyle: 'bold',
+        color: '#eafeff',
+      }).setOrigin(0.5).setDepth(32);
+      const hit = this.add.zone(0, 0, 340, 52).setDepth(33)
+        .setInteractive({ useHandCursor: true });
+      hit.on('pointerdown', () => {
+        this.pauseMenuIndex = i;
+        this.refreshPauseMenu();
+        this.confirmPauseItem(item.id);
+      });
+      return { item, text, hit };
+    });
     const hint = this.add.text(0, 0,
       isTouchDevice() ? 'TAP THE PAUSE BUTTON TO RESUME' : 'PRESS P TO RESUME', {
         fontFamily: 'monospace',
         fontSize: '14px',
         color: '#9aa0b4',
       }).setOrigin(0.5).setDepth(31);
-    this.pauseOverlay = { dim, label, hint };
+    this.pauseOverlay = { dim, label, hint, rows, highlight };
+    this.pauseMenuIndex = 0;
+    // Menu keys live only while the menu is up (removed on resume): up/down
+    // move, Space/Enter confirm, R/Q act directly (src/logic/pauseMenu.js).
+    this.onPauseMenuKey = (event) => this.onPauseMenuKeydown(event);
+    this.input.keyboard.on('keydown', this.onPauseMenuKey);
     this.layoutPauseOverlay();
+    this.refreshPauseMenu();
   }
 
-  /** Position the pause dim (whole canvas) and label/hint (base centre). */
+  /**
+   * Key routing while the pause menu is up. The Settings overlay owns the
+   * screen when it is active (a key press there must never resume the run
+   * underneath), and so does the touch pause button's own toggle.
+   */
+  onPauseMenuKeydown(event) {
+    if (!this.gamePaused || !this.pauseOverlay) return;
+    if (this.scene.isActive('Settings')) return;
+    const k = event.keyCode;
+    if (k === 38 || k === 87) { // ↑ / W
+      this.movePauseMenu(-1);
+      return;
+    }
+    if (k === 40 || k === 83) { // ↓ / S
+      this.movePauseMenu(1);
+      return;
+    }
+    if (k === 32 || k === 13) { // Space / Enter: confirm the cursor
+      event.preventDefault?.();
+      this.confirmPauseItem(PAUSE_ITEMS[this.pauseMenuIndex].id);
+      return;
+    }
+    // R / Q: direct keys (documented in the README controls table).
+    const letter = k === 82 ? 'r' : k === 81 ? 'q' : null;
+    const action = letter ? quickPauseAction(letter) : null;
+    if (action) this.confirmPauseItem(action);
+  }
+
+  /** Move the pause cursor (wrap-around) and repaint. */
+  movePauseMenu(delta) {
+    this.pauseMenuIndex = cyclePauseIndex(this.pauseMenuIndex, delta);
+    playSfx('waveStart');
+    this.refreshPauseMenu();
+  }
+
+  /** Light up the cursored row and ride the highlight onto it. */
+  refreshPauseMenu() {
+    if (!this.pauseOverlay) return;
+    const { rows, highlight } = this.pauseOverlay;
+    rows.forEach((row, i) => {
+      row.text.setColor(i === this.pauseMenuIndex ? '#22e6ff' : '#eafeff');
+    });
+    const row = rows[this.pauseMenuIndex];
+    highlight.setPosition(row.text.x, row.text.y);
+  }
+
+  /** Do what a pause-menu item says. */
+  confirmPauseItem(id) {
+    if (id === 'resume') this.resumeFromPause();
+    else if (id === 'settings') this.openSettingsFromPause();
+    else if (id === 'quit') this.quitToHangar();
+  }
+
+  /**
+   * M10: launch the Settings overlay OVER the frozen run (scene.launch keeps
+   * this scene alive underneath, still paused; the overlay's dim swallows
+   * input and its BACK stops the overlay to reveal this menu again).
+   */
+  openSettingsFromPause() {
+    playSfx('waveStart');
+    this.scene.launch('Settings');
+  }
+
+  /**
+   * M10 decision: quitting mid-run still BANKS the run — the shards earned
+   * so far and the score fold into the save through the SAME recordRunResult
+   * path GameOver uses (friendlier, consistent with "currency you keep").
+   * Leaving the scene right after makes a GameOver double-count impossible;
+   * the runBanked flag guards the quit path itself (one bank per run, reset
+   * by create() on the next run).
+   */
+  quitToHangar() {
+    if (this.runBanked) {
+      // Guard: never bank twice; just leave.
+      this.scene.start('Hangar');
+      return;
+    }
+    this.runBanked = true;
+    // Unfreeze cleanly first: destroys the menu, shifts the timestamps and
+    // releases the paused clock/physics before the scene goes away.
+    this.resumeFromPause();
+    if (!this.attract) {
+      const storage = browserStorage();
+      const updated = recordRunResult(loadSave(storage), {
+        score: this.score,
+        shardsEarned: this.shardsEarned,
+      });
+      saveGame(storage, updated);
+      // e2e seam: the save as persisted by this quit.
+      this.bankedSave = updated;
+    }
+    playSfx('purchase');
+    this.scene.start('Hangar');
+  }
+
+  /** Position the pause dim (whole canvas) and the menu (base centre). */
   layoutPauseOverlay() {
-    const { dim, label, hint } = this.pauseOverlay;
+    const { dim, label, hint, rows, highlight } = this.pauseOverlay;
     const base = baseOf(this);
+    const cy = base.y + base.height / 2;
     dim.setPosition(0, 0).setSize(this.scale.width, this.scale.height);
     for (const layer of label) {
-      layer.setPosition(base.cx, base.y + base.height / 2 - 16);
+      layer.setPosition(base.cx, cy - 150);
     }
-    hint.setPosition(base.cx, base.y + base.height / 2 + 32);
+    rows.forEach((row, i) => {
+      const y = cy - 70 + i * 56;
+      row.text.setPosition(base.cx, y);
+      row.hit.setPosition(base.cx, y).setSize(340, 52);
+    });
+    hint.setPosition(base.cx, cy + 110);
+    // The highlight rides the cursor (refreshPauseMenu keeps it in sync).
+    const row = rows[this.pauseMenuIndex] ?? rows[0];
+    highlight.setPosition(row.text.x, row.text.y);
   }
 
   /**
@@ -590,8 +741,17 @@ export default class Game extends Phaser.Scene {
     const delta = this.time.now - this.pausedAt;
     this.gamePaused = false;
     this.pausedAt = null;
+    if (this.onPauseMenuKey && this.input && this.input.keyboard) {
+      this.input.keyboard.off('keydown', this.onPauseMenuKey);
+    }
+    this.onPauseMenuKey = null;
     this.pauseOverlay.dim.destroy();
     for (const layer of this.pauseOverlay.label) layer.destroy();
+    for (const row of this.pauseOverlay.rows) {
+      row.text.destroy();
+      row.hit.destroy();
+    }
+    this.pauseOverlay.highlight.destroy();
     this.pauseOverlay.hint.destroy();
     this.pauseOverlay = null;
     // Shift BEFORE unfreezing so the first resumed frame already sees the
@@ -1087,6 +1247,8 @@ export default class Game extends Phaser.Scene {
         } else {
           // The run's earned shards ride along with the score so GameOver
           // folds them into the v2 save (recordRunResult shardsEarned).
+          // (A quit-to-Hangar run already banked itself and left the scene —
+          // see quitToHangar/runBanked — so this path can't double-count.)
           this.scene.start('GameOver', {
             score: this.score,
             shards: this.shardsEarned,

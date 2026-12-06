@@ -10,6 +10,8 @@
 // nextButton / startButton / backButton, and lockedFlash (the message obj).
 /* global Phaser */
 import { initSfx, playSfx } from '../audio/Sfx.js';
+import { setVolume } from '../audio/Sfx.js';
+import { volumeFor } from '../logic/settings.js';
 import { wireMuteToggle } from '../audio/muteKey.js';
 import { wireFullscreen } from '../ui/fullscreen.js';
 import { isTouchDevice } from '../ui/touch.js';
@@ -50,6 +52,9 @@ export default class ShipSelect extends Phaser.Scene {
     this.touch = isTouchDevice();
     this.storage = browserStorage();
     this.save = loadSave(this.storage);
+    // M10: the saved volume scales the sound bank (applies to this screen's
+    // blips and everything after).
+    setVolume(volumeFor(this.save));
     this.unlocked = normalizeUnlocked(this.save.unlockedShips);
 
     // The Title's attract backdrop may still be running underneath: stop it

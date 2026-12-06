@@ -1,0 +1,150 @@
+[
+  {
+    "name": "menus: full desktop flow walk — Title → Hangar → Game → pause → QUIT banks the run → Hangar → Title → settings persist → ? opens how-to with keyboard hints",
+    "viewport": "small",
+    "query": "scene=Title",
+    "storage": {
+      "huebreaker.save.v2": "{\"version\":2,\"shards\":100,\"highScore\":0,\"equippedShip\":\"whisper\",\"unlockedShips\":[\"whisper\"],\"perm\":{\"hull\":0,\"precision\":0,\"magnetism\":0,\"scavenger\":0},\"ownedCosmetics\":[\"color.neon\",\"trail.dot\",\"boom.burst\"],\"equippedCosmetics\":{\"color\":\"color.neon\",\"trail\":\"trail.dot\",\"boom\":\"boom.burst\"},\"settings\":{\"volume\":0.5,\"screenShake\":true}}"
+    },
+    "steps": [
+      { "wait": 700 },
+      { "expectScene": "Title" },
+      { "press": "H" },
+      { "waitForScene": "Hangar", "timeout": 3000 },
+      { "eval": "window.game.scene.getScene('Hangar').balanceText.text", "expect": { "contains": "100" } },
+      { "press": "Enter" },
+      { "waitForScene": "Game", "timeout": 3000 },
+      { "wait": 900 },
+      { "eval": "(() => { const g = window.game.scene.getScene('Game'); g.score = 320; g.shardsEarned = 12; return true; })()", "expect": { "equals": true } },
+      { "press": "P" },
+      { "waitFor": "window.game.scene.getScene('Game').pauseOverlay !== null", "timeout": 1500 },
+      { "eval": "window.game.scene.getScene('Game').pauseOverlay.rows.map((r) => r.item.id)", "expect": { "equals": ["resume", "settings", "quit"] } },
+      { "shot": "shots/e2e-menus-pause.png" },
+      { "press": "Q" },
+      { "waitForScene": "Hangar", "timeout": 3000 },
+      { "eval": "(() => { const s = JSON.parse(localStorage.getItem('huebreaker.save.v2')); return [s.shards, s.highScore]; })()", "expect": { "equals": [112, 320] } },
+      { "eval": "window.game.scene.getScene('Hangar').balanceText.text", "expect": { "contains": "112" } },
+      { "press": "H" },
+      { "waitForScene": "Title", "timeout": 3000 },
+      { "press": "S" },
+      { "waitFor": "window.game.scene.isActive('Settings')", "timeout": 2000 },
+      { "eval": "window.game.scene.getScene('Settings').cursor", "expect": { "equals": 0 } },
+      { "press": "ArrowRight" },
+      { "press": "ArrowRight" },
+      { "eval": "JSON.parse(localStorage.getItem('huebreaker.save.v2')).settings.volume", "expect": { "equals": 0.7 } },
+      { "eval": "window.game.scene.getScene('Settings').volumePercentText.text", "expect": { "contains": "70" } },
+      { "press": "ArrowDown" },
+      { "press": "Space" },
+      { "eval": "JSON.parse(localStorage.getItem('huebreaker.save.v2')).settings.screenShake", "expect": { "equals": false } },
+      { "eval": "window.game.scene.getScene('Settings').shakeText.text", "expect": { "equals": "OFF" } },
+      { "shot": "shots/e2e-menus-settings.png" },
+      { "press": "Escape" },
+      { "waitFor": "!window.game.scene.isActive('Settings')", "timeout": 2000 },
+      { "eval": "window.game.scene.isActive('Title')", "expect": { "equals": true } },
+      { "reload": true },
+      { "wait": 700 },
+      { "expectScene": "Title" },
+      { "eval": "(() => { const s = JSON.parse(localStorage.getItem('huebreaker.save.v2')); return [s.settings.volume, s.settings.screenShake]; })()", "expect": { "equals": [0.7, false] } },
+      { "keyDown": "Shift" },
+      { "eval": "(() => { window.dispatchEvent(new KeyboardEvent('keydown', { key: '?', shiftKey: true })); return true; })()", "expect": { "equals": true } },
+      { "keyUp": "Shift" },
+      { "waitFor": "window.game.scene.isActive('HowTo')", "timeout": 2000 },
+      { "eval": "window.game.scene.getScene('HowTo').controlsTexts.map((t) => t.text).join('|')", "expect": { "contains": "SPACE" } },
+      { "eval": "window.game.scene.getScene('HowTo').controlsTexts.map((t) => t.text).join('|').includes('DRAG')", "expect": { "equals": false } },
+      { "shot": "shots/e2e-menus-howto.png" },
+      { "press": "Escape" },
+      { "waitFor": "!window.game.scene.isActive('HowTo')", "timeout": 2000 },
+      { "eval": "window.game.scene.isActive('Title')", "expect": { "equals": true } }
+    ]
+  },
+  {
+    "name": "menus: touch — pause button opens the menu, tap QUIT TO HANGAR banks the run",
+    "viewport": "phone",
+    "query": "scene=Game&touch=1",
+    "storage": {
+      "huebreaker.save.v2": "{\"version\":2,\"shards\":40,\"highScore\":0,\"equippedShip\":\"whisper\",\"unlockedShips\":[\"whisper\"],\"perm\":{\"hull\":0,\"precision\":0,\"magnetism\":0,\"scavenger\":0},\"ownedCosmetics\":[\"color.neon\",\"trail.dot\",\"boom.burst\"],\"equippedCosmetics\":{\"color\":\"color.neon\",\"trail\":\"trail.dot\",\"boom\":\"boom.burst\"},\"settings\":{\"volume\":0.8,\"screenShake\":true}}"
+    },
+    "steps": [
+      { "wait": 900 },
+      { "waitFor": "window.game.scene.getScene('Game').waveCardStart === null", "timeout": 10000 },
+      { "eval": "(() => { const g = window.game.scene.getScene('Game'); g.score = 210; g.shardsEarned = 6; return true; })()", "expect": { "equals": true } },
+      { "tapObject": "window.game.scene.getScene('Game').pauseButton" },
+      { "waitFor": "window.game.scene.getScene('Game').gamePaused === true", "timeout": 1500 },
+      { "eval": "window.game.scene.getScene('Game').pauseOverlay.hint.text", "expect": { "equals": "TAP THE PAUSE BUTTON TO RESUME" } },
+      { "shot": "shots/e2e-menus-pause-phone.png" },
+      { "tapObject": "window.game.scene.getScene('Game').pauseOverlay.rows[2].hit" },
+      { "waitForScene": "Hangar", "timeout": 3000 },
+      { "eval": "(() => { const s = JSON.parse(localStorage.getItem('huebreaker.save.v2')); return [s.shards, s.highScore]; })()", "expect": { "equals": [46, 210] } },
+      { "eval": "window.game.scene.getScene('Hangar').balanceText.text", "expect": { "contains": "46" } }
+    ]
+  },
+  {
+    "name": "menus: touch settings — tap toggles screen shake, tap on the slider sets the volume, BACK returns to Title",
+    "viewport": "phone",
+    "query": "scene=Title&touch=1",
+    "storage": {
+      "huebreaker.save.v2": "{\"version\":2,\"shards\":0,\"highScore\":0,\"equippedShip\":\"whisper\",\"unlockedShips\":[\"whisper\"],\"perm\":{\"hull\":0,\"precision\":0,\"magnetism\":0,\"scavenger\":0},\"ownedCosmetics\":[\"color.neon\",\"trail.dot\",\"boom.burst\"],\"equippedCosmetics\":{\"color\":\"color.neon\",\"trail\":\"trail.dot\",\"boom\":\"boom.burst\"},\"settings\":{\"volume\":0.8,\"screenShake\":true}}"
+    },
+    "steps": [
+      { "wait": 800 },
+      { "expectScene": "Title" },
+      { "tapObject": "window.game.scene.getScene('Title').settingsHit" },
+      { "waitFor": "window.game.scene.isActive('Settings')", "timeout": 2000 },
+      { "tapObject": "window.game.scene.getScene('Settings').shakeHit" },
+      { "eval": "JSON.parse(localStorage.getItem('huebreaker.save.v2')).settings.screenShake", "expect": { "equals": false } },
+      { "tapObject": "window.game.scene.getScene('Settings').volumeHit" },
+      { "eval": "JSON.parse(localStorage.getItem('huebreaker.save.v2')).settings.volume", "expect": { "equals": 0.5 } },
+      { "eval": "window.game.scene.getScene('Settings').volumePercentText.text", "expect": { "contains": "50" } },
+      { "shot": "shots/e2e-menus-settings-phone.png" },
+      { "tapObject": "window.game.scene.getScene('Settings').backHit" },
+      { "waitFor": "!window.game.scene.isActive('Settings')", "timeout": 2000 },
+      { "eval": "window.game.scene.isActive('Title')", "expect": { "equals": true } }
+    ]
+  },
+  {
+    "name": "menus: touch how-to shows touch hints (not the keyboard table) and BACK closes it",
+    "viewport": "phone",
+    "query": "scene=Title&touch=1",
+    "steps": [
+      { "wait": 800 },
+      { "expectScene": "Title" },
+      { "tapObject": "window.game.scene.getScene('Title').howToHit" },
+      { "waitFor": "window.game.scene.isActive('HowTo')", "timeout": 2000 },
+      { "eval": "window.game.scene.getScene('HowTo').controlsTexts.map((t) => t.text).join('|')", "expect": { "contains": "DRAG" } },
+      { "eval": "window.game.scene.getScene('HowTo').controlsTexts.map((t) => t.text).join('|').includes('ARROWS')", "expect": { "equals": false } },
+      { "eval": "window.game.scene.getScene('HowTo').rulesTexts.map((t) => t.text).join('|').toUpperCase().includes('MAGENTA')", "expect": { "equals": true } },
+      { "shot": "shots/e2e-menus-howto-phone.png" },
+      { "tapObject": "window.game.scene.getScene('HowTo').backHit" },
+      { "waitFor": "!window.game.scene.isActive('HowTo')", "timeout": 2000 },
+      { "eval": "window.game.scene.isActive('Title')", "expect": { "equals": true } }
+    ]
+  },
+  {
+    "name": "menus: pause → SETTINGS overlay leaves the run paused underneath and BACK returns to the pause menu",
+    "viewport": "small",
+    "query": "scene=Game",
+    "steps": [
+      { "wait": 900 },
+      { "press": "P" },
+      { "waitFor": "window.game.scene.getScene('Game').pauseOverlay !== null", "timeout": 1500 },
+      { "eval": "window.game.scene.getScene('Game').pauseMenuIndex", "expect": { "equals": 0 } },
+      { "press": "ArrowDown" },
+      { "press": "ArrowDown" },
+      { "eval": "window.game.scene.getScene('Game').pauseMenuIndex", "expect": { "equals": 2 } },
+      { "press": "ArrowDown" },
+      { "eval": "window.game.scene.getScene('Game').pauseMenuIndex", "expect": { "equals": 0 } },
+      { "press": "ArrowDown" },
+      { "eval": "window.game.scene.getScene('Game').pauseMenuIndex", "expect": { "equals": 1 } },
+      { "press": "Space" },
+      { "waitFor": "window.game.scene.isActive('Settings')", "timeout": 2000 },
+      { "eval": "window.game.scene.getScene('Game').gamePaused", "expect": { "equals": true } },
+      { "eval": "window.game.scene.getScene('Game').pauseOverlay !== null", "expect": { "equals": true } },
+      { "eval": "window.game.scene.getScene('Settings').save.settings.volume", "expect": { "equals": 0.8 } },
+      { "press": "Escape" },
+      { "waitFor": "!window.game.scene.isActive('Settings')", "timeout": 2000 },
+      { "eval": "window.game.scene.getScene('Game').gamePaused", "expect": { "equals": true } },
+      { "press": "P" },
+      { "waitFor": "window.game.scene.getScene('Game').gamePaused === false", "timeout": 1500 }
+    ]
+  }
+]

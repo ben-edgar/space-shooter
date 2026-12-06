@@ -15,6 +15,66 @@ flip your hue at the same time. Enemy bullets are white and hurt either way.
 You have lives (3 on the starter ship — see Ships below); clearing a formation
 starts the next (bigger, faster, more mixed-hue) wave.
 
+### The flow
+
+Every screen leads somewhere; there are no dead ends.
+
+```
+Title ──Space / tap──▶ Ship Select ──START──▶ Game ──run ends──▶ Game Over
+  │                        │ Esc/P/BACK ◀───────────────────────    │ │
+  │                        └──────────▶ Title              retry ──┘ └──H/tap──▶ Hangar
+  ├──H──▶ Hangar ──LAUNCH / Enter──▶ Game                            ▲
+  ├──S──▶ Settings (BACK returns to the Title)                      │
+  └──?──▶ How to Play (Esc/H returns to the Title)          paused run:
+                            Game ──P / ▮▮──▶ Pause menu ──QUIT──▶ Hangar ──H──▶ Title
+```
+
+- **Title**: `Space`/tap → ship select; `H`/HANGAR → Hangar; `S`/SETTINGS →
+  settings; `?`/HOW TO PLAY → the rules screen. The attract-mode game plays
+  behind it all.
+- **Ship Select**: `←→`/`AD` or tap picks a ship, `Space`/`Enter`/START
+  equips and flies it; `Esc`/`P`/BACK returns to the Title.
+- **Game**: `P` (or the touch ▮▮ button) opens the **pause menu**.
+- **Game Over**: `Space`/tap retries with the SAME ship (straight into a
+  run — ship select is the Title's job); `H`/HANGAR spends the loot.
+- **Hangar**: `Enter`/LAUNCH flies the equipped ship; `H`/`Esc`/BACK returns
+  to the Title.
+
+### Pause menu
+
+`P` (or the touch pause button) freezes the world and raises a menu:
+**RESUME**, **SETTINGS** and **QUIT TO HANGAR**. Keyboard: `↑`/`↓` (`W`/`S`)
+move the cursor, `Space`/`Enter` confirms, or use the direct keys **`R`
+(resume)** and **`Q` (quit)**; `P` still toggles. On touch, every row is a
+≥44 px tap target. **Quitting mid-run still banks the run**: the shards
+collected so far and the score (as a possible high score) fold into the save
+through the same path Game Over uses — currency you keep even if you walk
+away — and the run is banked exactly once per run.
+
+### Settings
+
+From the Title press **`S`** (or tap SETTINGS), or pick **SETTINGS** in the
+pause menu. Two rows, both keyboard- and touch-operable:
+
+- **SOUND VOLUME (0–100 %)** — `←`/`→` steps by 10 %, or tap the slider to
+  set it; a test chime plays on every change so the level is audible. The
+  volume scales the jsfxr-generated sound bank (it re-renders at the new
+  level on the next sound) and persists immediately.
+- **SCREEN SHAKE ON/OFF** — `←`/`→`/`Space` or tap toggles it. The Game reads
+  the flag when a run is created, so a change applies to the **next run**
+  (noted on screen).
+
+BACK (`Esc`/`H` or the button) returns to whatever opened the screen.
+
+### How to play screen
+
+Press **`?`** (Shift + `/` — it collides with no other key) or tap **HOW TO
+PLAY** on the Title. One screen, drawn in code: the rules (hue matching
+first) plus the controls for your device — the keyboard table
+(`←→`/`AD`, `Space`, `X`/`Shift`, `P`, `M`, `F`) on non-touch devices, the
+touch hints (drag, hold, ◆, ▮▮, tap) on touch devices (`?touch=1` counts as
+touch). `Esc`/`H` or a tap closes it.
+
 ### Choosing a ship
 
 Pressing **Space** (or tapping) on the Title opens the **ship select** screen
@@ -79,10 +139,17 @@ high score is kept locally.
 | `←` `→` or `A` `D` | Move |
 | `Space` | Fire (hold for auto-fire) |
 | `X` or `Shift` | Flip hue (magenta ⇄ cyan) |
-| `P` | Pause |
+| `P` | Pause (opens the pause menu; `P` again resumes) |
+| `R` / `Q` | While paused: resume / quit to the Hangar (banks the run) |
+| `↑` `↓` + `Space` | While paused: walk the pause menu and confirm |
 | `M` | Mute |
 | `F` | Toggle fullscreen (or tap the corner button) |
 | `H` | Open the Hangar (from the Title and Game Over) |
+| `S` | Settings (from the Title) |
+| `?` | How-to-play screen (from the Title) |
+
+In the pause menu and settings: `↑` `↓` move, `←` `→` adjust/toggle,
+`Space`/`Enter` act, `Esc` goes back.
 
 In the Hangar: `1` `2` `3` (or `Tab`) switch tabs, arrows move the cursor,
 `Space` buys/equips, `Enter` launches a run, `H`/`Esc` go back to the Title.
@@ -113,7 +180,8 @@ these are added:
   stops.
 - **◆ button** (bottom-right) flips the hue — works while another finger
   drags.
-- **Pause button** (top-right) pauses and resumes.
+- **Pause button** (top-right) opens the pause menu (tap RESUME, or the
+  button again, to carry on; tap QUIT TO HANGAR to bank and leave).
 - **Tap anywhere** (outside the buttons) to continue on the Title (it opens
   ship select) and to retry on Game Over.
 - Touch devices see touch hints ("DRAG TO MOVE", "HOLD TO FIRE", "TAP ◆ TO
@@ -139,7 +207,9 @@ Then open <http://localhost:8080>.
   playing itself on autopilot (used for screenshots). The Title screen runs
   its own attract-mode backdrop internally; it doesn't need this flag.
 - `?scene=<Key>` — start directly in a scene: `Title`, `ShipSelect`, `Hangar`,
-  `Game` or `GameOver` (case-insensitive).
+  `Game`, `GameOver`, `Settings` or `HowTo` (case-insensitive). Settings and
+  HowTo are overlay scenes normally reached from the Title or the pause menu;
+  booted directly, their BACK falls through to the Title.
 - `?pauseat=<ms>` — debug seam: auto-pause the Game once at that scene time.
 - `?wave=N` — start the Game at wave N (clamped to 1..999).
 - `?seed=N` — deterministic randomness: gameplay randomness (enemy hue
@@ -185,10 +255,10 @@ never crashes or throws.
 
 **Screen shake setting:** `settings.screenShake` (default `true`) gates every
 camera shake in the game — player hits, near misses on divers, tank kills,
-supernova booms and the wave-clear rumble. Set it to `false` in the save
-(for example the hangar settings UI will expose it) and the camera stays
-perfectly still; all other juice (bursts, popups, rings) is unaffected. Until
-the settings UI lands, the flag lives in the save object only.
+supernova booms and the wave-clear rumble. The **Settings screen** (Title `S`
+or the pause menu) toggles it and the volume; the Game reads both when a run
+is created, so screen-shake changes apply to the next run while the volume
+applies immediately (the sound bank re-renders at the new level).
 
 ## Development
 

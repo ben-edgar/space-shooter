@@ -1,0 +1,125 @@
+// How-to-play screen (v2 M10). A one-screen overlay showing the game's rules
+// (hue matching first — it IS the game) and the controls for the CURRENT
+// device: the keyboard table (src/logic/howto.js KEYBOARD_CONTROLS) on
+// non-touch devices, the touch hints (TOUCH_CONTROLS) when isTouchDevice()
+// (or ?touch=1) says touch. Content is pure data; this scene only renders.
+//
+// Reached from the Title with the '?' key (Shift+/ — it collides with nothing:
+// Title uses Space/H/S, Game uses arrows/Space/X/Shift/P/M/F, the Hangar
+// digits/tabs/Enter/H/Esc, ship select arrows/AD/Space/Enter/Esc/P) or by
+// tapping the HOW TO PLAY button. BACK: Esc, H, or tapping anywhere.
+// Standalone (?scene=HowTo) BACK falls through to the Title.
+//
+// e2e seams: this.rulesTexts, this.controlsTexts, backHit.
+/* global Phaser */
+import { initSfx, playSfx } from '../audio/Sfx.js';
+import { isTouchDevice } from '../ui/touch.js';
+import { baseOf, onViewportResize } from '../ui/viewport.js';
+import { neonText } from '../ui/neonText.js';
+import { howToLines } from '../logic/howto.js';
+import Starfield from '../entities/Starfield.js';
+
+const DEPTH = 40; // overlay scenes paint above every other scene
+
+const RULE_STYLE = {
+  fontFamily: 'monospace', fontSize: '15px', color: '#c9cede',
+};
+const CONTROL_STYLE = {
+  fontFamily: 'monospace', fontSize: '15px', color: '#eafeff',
+};
+
+export default class HowTo extends Phaser.Scene {
+  constructor() { super('HowTo'); }
+
+  create() {
+    initSfx();
+    this.touch = isTouchDevice();
+    this.starfield = new Starfield(this);
+
+    // Interactive dim: whole-canvas + swallows every tap (nothing under the
+    // overlay receives pointers), and a tap on it is also BACK.
+    this.dim = this.add.rectangle(0, 0, 10, 10, 0x05010f, 0.9)
+      .setOrigin(0).setDepth(DEPTH).setInteractive();
+    this.dim.on('pointerdown', () => this.goBack());
+
+    this.title = neonText(this, 0, 0, 'HOW TO PLAY', {
+      fontSize: '30px', color: '#eafeff', glow: '#ff2bd6', edge: '#22e6ff',
+      outer: 8, depth: DEPTH + 2,
+    });
+
+    const { rules, controls } = howToLines(this.touch);
+
+    this.rulesHeading = this.add.text(0, 0, '— THE RULES —', {
+      fontFamily: 'monospace', fontSize: '13px', fontStyle: 'bold',
+      color: '#ff2bd6',
+    }).setOrigin(0.5).setDepth(DEPTH + 2);
+    this.rulesTexts = rules.map((line) => this.add.text(0, 0, line, RULE_STYLE)
+      .setOrigin(0.5).setDepth(DEPTH + 2));
+
+    this.controlsHeading = this.add.text(0, 0,
+      this.touch ? '— TOUCH CONTROLS —' : '— KEYBOARD CONTROLS —', {
+        fontFamily: 'monospace', fontSize: '13px', fontStyle: 'bold',
+        color: '#22e6ff',
+      }).setOrigin(0.5).setDepth(DEPTH + 2);
+    this.controlsTexts = controls.map((line) => this.add.text(0, 0, line, CONTROL_STYLE)
+      .setOrigin(0.5).setDepth(DEPTH + 2));
+
+    this.backLabel = this.add.text(0, 0,
+      this.touch ? 'TAP ANYWHERE TO GO BACK' : 'PRESS ESC OR H TO GO BACK', {
+        fontFamily: 'monospace', fontSize: '13px', color: '#9aa0b4',
+      }).setOrigin(0.5).setDepth(DEPTH + 2);
+    this.backHit = this.add.zone(0, 0, 260, 48)
+      .setDepth(DEPTH + 4).setInteractive({ useHandCursor: true });
+    this.backHit.on('pointerdown', () => this.goBack());
+
+    this.keys = this.input.keyboard.addKeys({ esc: 'ESC', h: 'H' });
+
+    this.layoutViewport();
+    onViewportResize(this, () => this.layoutViewport());
+  }
+
+  /**
+   * Leave: stop the overlay and reveal the Title underneath; standalone
+   * (?scene=HowTo) boots the Title instead so BACK is never a dead end.
+   */
+  goBack() {
+    playSfx('waveStart');
+    if (this.scene.isActive('Title')) {
+      this.scene.stop();
+    } else {
+      this.scene.start('Title');
+    }
+  }
+
+  /** Stack every line against the base rect; re-run on every resize. */
+  layoutViewport() {
+    const base = baseOf(this);
+    this.dim.setPosition(0, 0).setSize(this.scale.width, this.scale.height);
+    for (const layer of this.title) layer.setPosition(base.cx, base.y + 90);
+    let y = base.y + 160;
+    this.rulesHeading.setPosition(base.cx, y);
+    y += 30;
+    for (const text of this.rulesTexts) {
+      text.setPosition(base.cx, y);
+      y += 26;
+    }
+    y += 18;
+    this.controlsHeading.setPosition(base.cx, y);
+    y += 34;
+    for (const text of this.controlsTexts) {
+      text.setPosition(base.cx, y);
+      y += 28;
+    }
+    this.backLabel.setPosition(base.cx, base.y + 800);
+    this.backHit.setPosition(base.cx, base.y + 800);
+  }
+
+  update() {
+    this.starfield.update(this.time.now);
+    const k = this.keys;
+    if (Phaser.Input.Keyboard.JustDown(k.esc)
+      || Phaser.Input.Keyboard.JustDown(k.h)) {
+      this.goBack();
+    }
+  }
+}

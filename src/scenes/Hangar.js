@@ -15,6 +15,8 @@
 // backHit, flashText.
 /* global Phaser */
 import { initSfx, playSfx } from '../audio/Sfx.js';
+import { setVolume } from '../audio/Sfx.js';
+import { volumeFor } from '../logic/settings.js';
 import { wireMuteToggle } from '../audio/muteKey.js';
 import { wireFullscreen } from '../ui/fullscreen.js';
 import { isTouchDevice } from '../ui/touch.js';
@@ -143,6 +145,9 @@ export default class Hangar extends Phaser.Scene {
     this.touch = isTouchDevice();
     this.storage = browserStorage();
     this.save = loadSave(this.storage);
+    // M10: the saved volume scales the sound bank (applies to this screen's
+    // blips/purchases and everything after).
+    setVolume(volumeFor(this.save));
 
     // The Title may still run the attract backdrop underneath: stop it now
     // so only the Hangar renders (same discipline as ShipSelect).

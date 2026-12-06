@@ -159,7 +159,7 @@
         "expect": {
           "equals": [
             360,
-            570
+            560
           ]
         }
       },
@@ -167,7 +167,7 @@
         "tapObject": "window.__prompt"
       },
       {
-        "eval": "Math.abs(window.game.input.activePointer.x-360)<=1 && Math.abs(window.game.input.activePointer.y-570)<=1",
+        "eval": "Math.abs(window.game.input.activePointer.x-360)<=1 && Math.abs(window.game.input.activePointer.y-560)<=1",
         "expect": {
           "equals": true
         }

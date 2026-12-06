@@ -6,10 +6,17 @@ import ShipSelect from './scenes/ShipSelect.js';
 import Hangar from './scenes/Hangar.js';
 import Game from './scenes/Game.js';
 import GameOver from './scenes/GameOver.js';
+import Settings from './scenes/Settings.js';
+import HowTo from './scenes/HowTo.js';
 import { isDemoMode, requestedScene } from './urlOptions.js';
 
-const allScenes = [Title, ShipSelect, Hangar, Game, GameOver];
-const SCENES_BY_KEY = { Title, ShipSelect, Hangar, Game, GameOver };
+// Settings and HowTo are OVERLAY scenes (M10): they launch above whatever
+// opened them (Title, or a paused Game), so they register LAST — the scene
+// list order is the paint order.
+const allScenes = [Title, ShipSelect, Hangar, Game, GameOver, Settings, HowTo];
+const SCENES_BY_KEY = {
+  Title, ShipSelect, Hangar, Game, GameOver, Settings, HowTo,
+};
 
 let sceneList = allScenes;
 const requested = requestedScene();

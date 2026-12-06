@@ -81,9 +81,10 @@ export default class Title extends Phaser.Scene {
       repeat: -1,
     });
 
-    // M8: the Hangar (shop) hangs right under the PRESS SPACE prompt — the
-    // H key or a tap opens it; the tap-anywhere handler below excludes it
-    // via its hit-test.
+    // M8: the Hangar (shop) hangs under the PRESS SPACE prompt; M10 adds
+    // SETTINGS and HOW TO PLAY below it. The tap-anywhere handler excludes
+    // every button via its hit-test, and the overlay guard below keeps a tap
+    // meant for Settings/HowTo from starting a run underneath.
     this.hangarButton = this.add.text(0, 0, 'HANGAR', {
       fontFamily: 'monospace',
       fontSize: '17px',
@@ -95,6 +96,32 @@ export default class Title extends Phaser.Scene {
     const openHangar = () => this.scene.start('Hangar');
     this.hangarButton.on('pointerdown', openHangar);
     this.hangarHit.on('pointerdown', openHangar);
+
+    // M10: SETTINGS opens the settings overlay (S key or tap).
+    this.settingsButton = this.add.text(0, 0, 'SETTINGS', {
+      fontFamily: 'monospace',
+      fontSize: '17px',
+      fontStyle: 'bold',
+      color: '#22e6ff',
+    }).setOrigin(0.5).setDepth(26).setInteractive({ useHandCursor: true });
+    this.settingsHit = this.add.zone(0, 0, 220, 44).setOrigin(0.5).setDepth(27)
+      .setInteractive({ useHandCursor: true });
+    const openSettings = () => this.openSettings();
+    this.settingsButton.on('pointerdown', openSettings);
+    this.settingsHit.on('pointerdown', openSettings);
+
+    // M10: HOW TO PLAY opens the rules/controls overlay (? key or tap).
+    this.howToButton = this.add.text(0, 0, 'HOW TO PLAY', {
+      fontFamily: 'monospace',
+      fontSize: '17px',
+      fontStyle: 'bold',
+      color: '#22e6ff',
+    }).setOrigin(0.5).setDepth(26).setInteractive({ useHandCursor: true });
+    this.howToHit = this.add.zone(0, 0, 220, 44).setOrigin(0.5).setDepth(27)
+      .setInteractive({ useHandCursor: true });
+    const openHowTo = () => this.openHowTo();
+    this.howToButton.on('pointerdown', openHowTo);
+    this.howToHit.on('pointerdown', openHowTo);
 
     // Controls hint: the touch-device hints, or the DESIGN.md controls
     // table (three readable lines) on keyboard devices.
@@ -120,6 +147,19 @@ export default class Title extends Phaser.Scene {
 
     this.spaceKey = this.input.keyboard.addKey('SPACE');
     this.hangarKey = this.input.keyboard.addKey('H');
+    this.settingsKey = this.input.keyboard.addKey('S');
+    // M10: '?' (Shift+/) opens HOW TO PLAY. Phaser's KeyCodes table has no
+    // '?' entry, so this listens on the raw keydown for event.key — it
+    // collides with nothing (documented in README and src/logic/howto.js).
+    this.onAnyKey = (event) => {
+      if (this.time.now < this.armedAt) return;
+      if (this.overlayOpen()) return;
+      if (event.key === '?') this.openHowTo();
+    };
+    this.input.keyboard.on('keydown', this.onAnyKey);
+    this.events.once('shutdown', () => {
+      this.input.keyboard.off('keydown', this.onAnyKey);
+    });
     this.armedAt = this.time.now + ARM_DELAY_MS;
 
     // Touch (M2): tapping anywhere outside the buttons starts the game, the
@@ -128,6 +168,7 @@ export default class Title extends Phaser.Scene {
     if (this.touch) {
       this.onTapStart = (pointer) => {
         if (this.time.now < this.armedAt) return;
+        if (this.overlayOpen()) return; // Settings/HowTo owns the screen
         if (this.input.hitTestPointer(pointer).length > 0) return; // a button
         this.startRun();
       };
@@ -143,6 +184,23 @@ export default class Title extends Phaser.Scene {
     this.scene.start('ShipSelect');
   }
 
+  /** M10: is an overlay scene (Settings/HowTo) currently on top of us? */
+  overlayOpen() {
+    return this.scene.isActive('Settings') || this.scene.isActive('HowTo');
+  }
+
+  /** M10: launch the Settings overlay (S key or the SETTINGS button). */
+  openSettings() {
+    if (this.overlayOpen()) return;
+    this.scene.launch('Settings');
+  }
+
+  /** M10: launch the How-to-play overlay (? key or the button). */
+  openHowTo() {
+    if (this.overlayOpen()) return;
+    this.scene.launch('HowTo');
+  }
+
   /** Place every element against the base rect / full canvas. */
   layoutViewport() {
     const base = baseOf(this);
@@ -150,19 +208,30 @@ export default class Title extends Phaser.Scene {
     const titleY = base.y + 220;
     for (const layer of this.logo) layer.setPosition(base.cx, titleY);
     this.subtitle.setPosition(base.cx, titleY + 54);
-    this.prompt.setPosition(base.cx, base.y + 570);
-    this.hangarButton.setPosition(base.cx, base.y + 622);
-    this.hangarHit.setPosition(base.cx, base.y + 622);
-    this.hint1.setPosition(base.cx, base.y + 668);
-    this.hint2.setPosition(base.cx, base.y + 694);
+    this.prompt.setPosition(base.cx, base.y + 560);
+    this.hangarButton.setPosition(base.cx, base.y + 606);
+    this.hangarHit.setPosition(base.cx, base.y + 606);
+    this.settingsButton.setPosition(base.cx, base.y + 648);
+    this.settingsHit.setPosition(base.cx, base.y + 648);
+    this.howToButton.setPosition(base.cx, base.y + 690);
+    this.howToHit.setPosition(base.cx, base.y + 690);
+    this.hint1.setPosition(base.cx, base.y + 736);
+    this.hint2.setPosition(base.cx, base.y + 762);
   }
 
   update(time) {
     // Phaser 3.90 removed the Key.justDown property; the JustDown() function
     // is the supported one-shot press check (consumed on read).
+    // M10: while an overlay (Settings/HowTo) is up it owns the keyboard.
+    if (this.overlayOpen()) return;
     if (time >= this.armedAt && Phaser.Input.Keyboard.JustDown(this.hangarKey)) {
       // M8: H opens the Hangar (shop) instead of a run.
       this.scene.start('Hangar');
+      return;
+    }
+    if (time >= this.armedAt && Phaser.Input.Keyboard.JustDown(this.settingsKey)) {
+      // M10: S opens the settings overlay.
+      this.openSettings();
       return;
     }
     if (time >= this.armedAt && Phaser.Input.Keyboard.JustDown(this.spaceKey)) {
