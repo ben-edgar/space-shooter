@@ -99,7 +99,9 @@ export function wireTouchControls(scene, handlers) {
 
   const onDown = (pointer) => {
     const player = scene.player;
-    if (!player || scene.gamePaused) return;
+    // No steering while paused or while the upgrade card screen is up (M5):
+    // a tap outside a card must not queue a drag target for after the pick.
+    if (!player || scene.gamePaused || scene.upgradeScreen) return;
     // A tap on an interactive object (flip/pause/fullscreen button) is a
     // button press, never a steering drag.
     if (scene.input.hitTestPointer(pointer).length > 0) return;

@@ -18,6 +18,7 @@ export const SFX = {
   playerDeath: { algorithm: 'hitHurt', vol: 0.5 }, // ship lost
   waveStart: { algorithm: 'blipSelect', vol: 0.4 }, // WAVE N card
   hueFlip: { algorithm: 'tone', vol: 0.25 }, // short distinct blip
+  upgradePick: { algorithm: 'blipSelect', vol: 0.35 }, // upgrade card chosen
 };
 
 // name -> jsfxr audio object (from sfxr.toWave(...).getAudio()), or null.

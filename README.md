@@ -33,6 +33,20 @@ high score is kept locally.
 | `M` | Mute |
 | `F` | Toggle fullscreen (or tap the corner button) |
 
+### Upgrade cards
+
+Every time you clear a formation the world freezes and **3 upgrade cards**
+appear — pick one to continue into the next wave. Cards show a name, a
+rarity (COMMON grey, RARE cyan, EPIC magenta) and a one-line effect; the pool
+lives in `src/logic/upgrades.js` (15 upgrades, weighted 60/30/10) and derived
+stats in `src/logic/runEffects.js`. Pick with **`1` `2` `3`** directly, or
+move the highlight with **arrows / `A` `D`** and confirm with **`Space` /
+`Enter`**; on touch, **tap a card**. Upgrades stack for the rest of the run
+(fire rate, bullet speed, spread, piercing, a shield, a wing drone, extra
+lives, ...) and reset when the run ends. `P` is ignored while the cards are
+up (the world is already frozen for the pick); the attract-mode backdrop
+skips the screen, while `?demo=1` shows it and the autopilot picks by itself.
+
 ### Touch controls
 
 On touch devices (or with `?touch=1`) the keyboard controls keep working and
@@ -75,9 +89,12 @@ Then open <http://localhost:8080>.
 - `?pauseat=<ms>` — debug seam: auto-pause the Game once at that scene time.
 - `?wave=N` — start the Game at wave N (clamped to 1..999).
 - `?seed=N` — deterministic randomness: gameplay randomness (enemy hue
-  assignment, enemy type picks, dive swings, durations and scheduling) comes
-  from seeded PRNG channels, so the same seed replays the same run at any
-  frame rate.
+  assignment, enemy type picks, dive swings, durations, scheduling and the
+  upgrade card drafts) comes from seeded PRNG channels, so the same seed
+  replays the same run at any frame rate.
+- `?upgrade=<id>` — debug seam: the next upgrade screen offers the pool
+  upgrade with that id as its FIRST card (unknown ids are ignored), so tests
+  and screenshots can pick a known effect, e.g. `?upgrade=spread`.
 - `?god=1` (or `god=true`) — debug seam: the player ignores all enemy damage
   (bullets and dives). Used by the e2e roster tests to check tough waves;
   combined with the in-scene `debugHitType(type, hits)` helper the tests can

@@ -14,7 +14,7 @@ import Bullets from '../entities/Bullets.js';
 import EnemyBullets from '../entities/EnemyBullets.js';
 import Enemies from '../entities/Enemies.js';
 import Starfield from '../entities/Starfield.js';
-import { isDemoMode, pauseAtMs, requestedWave, seededRngChannels, godMode } from '../urlOptions.js';
+import { isDemoMode, pauseAtMs, requestedWave, seededRngChannels, godMode, forcedUpgrade } from '../urlOptions.js';
 import { initSfx, playSfx } from '../audio/Sfx.js';
 import { wireMuteToggle } from '../audio/muteKey.js';
 import { wireFullscreen } from '../ui/fullscreen.js';
@@ -29,9 +29,17 @@ import { canDamage, hueHex } from '../logic/hues.js';
 import { statsFor } from '../logic/enemyTypes.js';
 import { pickWaveTypes } from '../logic/roster.js';
 import { neonText } from '../ui/neonText.js';
-import { createLivesState, loseLife, isGameOver } from '../logic/lives.js';
+import { createLivesState, loseLife, gainLife, isGameOver } from '../logic/lives.js';
 import { pickDiveCandidates } from '../logic/dive.js';
 import { shiftTimestamps } from '../logic/pause.js';
+import {
+  draftUpgrades, freshStacks, takeUpgrade, upgradeById,
+} from '../logic/upgrades.js';
+import {
+  deriveEffects, NOVA_RADIUS_PX, NOVA_COOLDOWN_MS,
+  DRONE_OFFSET, DRONE_FIRE_MS,
+} from '../logic/runEffects.js';
+import { showUpgradeCards } from '../ui/upgradeCards.js';
 
 // Hit/respawn tuning (ms).
 const SHIP_RESPAWN_DELAY_MS = 1200; // wreck pause before the ship is back
@@ -55,6 +63,11 @@ const SHAKE_DIVER_KILL_INTENSITY = 0.008;
 const SHAKE_WAVE_CLEAR_MS = 150; // formation cleared: soft rumble
 const SHAKE_WAVE_CLEAR_INTENSITY = 0.005;
 const WRONG_HUE_FLASH_MS = 70; // white tint flicker on a pass-through hit
+// Upgrade card screen (M5): demo/attract autopilot picks a card this long
+// after the screen appears, so attract mode never stalls.
+const DEMO_PICK_DELAY_MS = 900;
+// The Aegis ring sits around the ship at this scale of the 28px ring texture.
+const AEGIS_RING_SCALE = 2.1;
 
 export default class Game extends Phaser.Scene {
   constructor() { super('Game'); }
@@ -77,13 +90,32 @@ export default class Game extends Phaser.Scene {
     // the dive-visuals channel (2) is shared by dive swing/duration draws and
     // kamikaze/splitling draws for that reason. Visual-only randomness like
     // camera shake stays on Math.random.
-    const channels = seededRngChannels(4);
+    const channels = seededRngChannels(5);
     this.rng = channels ? channels[0] : Math.random; // hue assignment etc.
     this.diveRng = channels ? channels[1] : Math.random; // dive scheduler
     const enemyRng = channels ? channels[2] : Math.random; // dive visuals
     // Enemy TYPE picks (src/logic/roster.js pickWaveTypes) get their own
     // channel so roster rolls never shift the hue/dive streams.
     const typeRng = channels ? channels[3] : Math.random;
+    // Upgrade card DRAFTS (src/logic/upgrades.js draftUpgrades) get a fifth
+    // channel: ?seed=N pins the whole card sequence, picks included, without
+    // touching any gameplay stream. No ?seed= → Math.random.
+    this.cardRng = channels ? channels[4] : Math.random;
+
+    // Run upgrades (M5): stacks reset on every fresh Game start (a scene
+    // restart — the demo loop and every new run — builds freshStacks()), and
+    // this.runEffects holds every derived stat (src/logic/runEffects.js).
+    this.runStacks = freshStacks();
+    this.runEffects = deriveEffects(this.runStacks);
+    /** Aegis shield charges left (refilled to runStacks.aegis each wave). */
+    this.aegisCharges = 0;
+    /** Scene time the next Nova Flip shockwave may fire (cooldown gate). */
+    this.novaReadyAt = 0;
+    /** Wing Drone sprite (created when the upgrade is picked), or null. */
+    this.drone = null;
+    this.droneNextShotAt = 0;
+    /** The live upgrade card screen {cards, highlight, ...}, or null. */
+    this.upgradeScreen = null;
 
     // M5 juice: parallax starfield behind everything (depth < 0) and audio
     // setup (gesture-gated; sounds render on the first play after a gesture,
@@ -144,6 +176,7 @@ export default class Game extends Phaser.Scene {
     if (!this.attract) wireMuteToggle(this);
 
     this.bullets = new Bullets(this);
+    this.bullets.effects = this.runEffects; // run upgrades shape every shot
     this.enemyBullets = new EnemyBullets(this);
     this.enemies = new Enemies(this, this.enemyBullets, { rng: enemyRng });
     /** Roster picks for the current/next formation (dedicated rng channel). */
@@ -157,7 +190,16 @@ export default class Game extends Phaser.Scene {
     this.player = new Player(this, base.cx, base.bottom - 50, {
       attract: this.attract,
     });
+    // Wire the run effects into the ship (move speed, fire cooldown).
+    this.player.speed = this.runEffects.moveSpeed;
+    this.player.fireDelayMs = this.runEffects.fireCooldownMs;
     this.updateHueHud();
+
+    // Aegis indicator: a white ring around the ship while charges remain
+    // (hidden otherwise; follows the ship every frame in update).
+    this.aegisRing = this.add.image(0, 0, 'ring')
+      .setTint(0xffffff).setAlpha(0.45).setScale(AEGIS_RING_SCALE)
+      .setDepth(4).setVisible(false);
 
     // NOTE on callback arg order: for overlap(group, sprite) Phaser runs
     // collideSpriteVsGroup, whose callback receives (sprite, groupChild) —
@@ -267,10 +309,11 @@ export default class Game extends Phaser.Scene {
       const touch = wireTouchControls(this, {
         onFlip: () => {
           // A held drag can't flip (the button hit-test excludes it from
-          // steering); a dead or paused ship ignores the tap.
-          if (this.gamePaused || this.player.dead) return;
+          // steering); a dead ship or the frozen upgrade screen ignores it.
+          if (this.gamePaused || this.upgradeScreen || this.player.dead) return;
           this.player.flipHue();
           this.updateHueHud();
+          this.tryNovaFlip(this.time.now);
         },
         onPause: () => this.togglePause(),
       });
@@ -323,11 +366,16 @@ export default class Game extends Phaser.Scene {
       const cy = base.y + base.height / 2 - 40;
       for (const layer of this.waveCardText) layer.setPosition(cx, cy);
     }
+    if (this.upgradeScreen) this.upgradeScreen.relayout();
     if (this.pauseOverlay) this.layoutPauseOverlay();
   }
 
-  /** P: toggle pause (keydown events fire even while the world is frozen). */
+  /** P: toggle pause (keydown events fire even while the world is frozen).
+   * Ignored while the upgrade card screen is up: the world is already frozen
+   * for the pick, and stacking PAUSED over the cards would need a second
+   * overlay teardown path for zero benefit (documented decision, M5). */
   togglePause() {
+    if (this.upgradeScreen) return;
     if (this.gamePaused) this.resumeFromPause();
     else this.pauseGame();
   }
@@ -427,6 +475,7 @@ export default class Game extends Phaser.Scene {
       { obj: this, keys: [
         'waveCardStart', 'respawnAt', 'stoppingAt', 'invulnUntil',
         'respawnSince', 'diveNextAt', 'autoPauseAt',
+        'novaReadyAt', 'droneNextShotAt',
       ] },
       { obj: this.player, keys: ['nextFireAt', 'lastFlipAt'] },
     ];
@@ -457,6 +506,11 @@ export default class Game extends Phaser.Scene {
     this.waveNumber = n;
     this.waveCfg = waveConfig(n);
     this.waveText.setText(`WAVE ${n}`);
+    // Aegis recharges at every wave boundary (startWave runs once per wave,
+    // including the first): charges = stacks, so a fresh Aegis pick is live
+    // from the next wave on (M5; the Bulwark ship reuses this in M7).
+    this.aegisCharges = this.runEffects.aegis;
+    this.updateAegisVisual();
     this.waveCardStart = now;
     this.physicsPausedByCard = true; // the world is frozen while the card is up
     this.syncPhysicsPause();
@@ -527,10 +581,11 @@ export default class Game extends Phaser.Scene {
   }
 
   /**
-   * Bullet-vs-enemy overlap. Matching hue: pop, score, bullet consumed.
-   * Wrong hue: the bullet passes through untouched — just a small gray
-   * flicker at the impact point (rate-limited so it doesn't retrigger every
-   * frame while the two overlap).
+   * Bullet-vs-enemy overlap. Matching hue: pop, score, bullet consumed
+   * (unless Piercing still has budget — the bullet passes on through and
+   * damages each enemy at most once). Wrong hue: the bullet passes through
+   * with a gray flicker at the impact point (rate-limited); with Phase
+   * Rounds the SAME gate also chips 1 damage per cooldown window instead.
    */
   onBulletHitEnemy(bullet, enemy) {
     // During the game-over freeze nothing may change: the score handed to
@@ -545,21 +600,33 @@ export default class Game extends Phaser.Scene {
         // Subtle white flicker on the drone itself: the bullet passed, but
         // the hull acknowledges the hit. Rate gate keeps it from strobing.
         this.flashEnemy(enemy);
+        // Phase Rounds (M5): wrong-hue shots chip 1 damage on the same
+        // cooldown gate, so a lingering bullet can't melt a tank per frame.
+        if (this.runEffects.phaseRounds) this.damageEnemy(enemy);
       }
       return; // pass-through: the bullet is NOT destroyed
     }
-    bullet.destroy();
-    this.damageEnemy(enemy);
+    // Piercing: a bullet that survived a hit must not re-chip the same enemy
+    // on the next overlap frame while it is still inside it.
+    if (bullet.hitSet && bullet.hitSet.has(enemy)) return;
+    this.damageEnemy(enemy, bullet.dmg ?? 1);
+    if (bullet.pierceLeft > 0) {
+      bullet.hitSet.add(enemy);
+      bullet.pierceLeft -= 1; // bullet keeps flying to the next enemy
+    } else {
+      bullet.destroy();
+    }
   }
 
   /**
-   * A matching-hue hit landed: one hp of damage. Non-fatal hits (the tank
-   * has 4) flash white and award nothing; the fatal hit pops the enemy, runs
-   * the nearby-kill shake and awards the type's points (enemyTypes stats).
+   * A hit landed: `dmg` hp of damage (1 base, +1 per Overcharge stack; Nova
+   * Flips and Phase Rounds always chip 1). Non-fatal hits (the tank has 4)
+   * flash white and award nothing; the fatal hit pops the enemy, runs the
+   * nearby-kill shake and awards the type's points (enemyTypes stats).
    */
-  damageEnemy(enemy) {
+  damageEnemy(enemy, dmg = 1) {
     if (!enemy.active || enemy.hp <= 0) return;
-    enemy.hp -= 1;
+    enemy.hp -= dmg;
     if (enemy.hp > 0) {
       // Armored, not dead: the white hit flash sells the "chipping it down".
       this.flashEnemy(enemy);
@@ -615,25 +682,59 @@ export default class Game extends Phaser.Scene {
     });
   }
 
-  /** Enemy bullet vs ship: the bullet is eaten, then the ship is hit.
+  /** Enemy bullet vs ship: the bullet is eaten, then the ship is hit —
+   * unless an Aegis charge blocks it (consumed, ship unharmed).
    * (overlap(group, sprite) delivers the sprite as the first argument.) */
   onEnemyBulletHitPlayer(_sprite, bullet) {
     if (!bullet || !bullet.active) return;
     if (this.player.dead || this.stoppingAt !== null) return;
     if (this.god || this.time.now < this.invulnUntil) return; // pass through
     bullet.destroy();
+    if (this.consumeAegis()) return;
     this.hitPlayer();
   }
 
-  /** Diving enemy vs ship: the enemy pops and the ship is hit (god: pass).
-   * (overlap(group, sprite) delivers the sprite as the first argument.) */
+  /** Diving enemy vs ship: the enemy pops and the ship is hit — unless an
+   * Aegis charge blocks it. (overlap(group, sprite) → sprite first.) */
   onDivingEnemyHitPlayer(_sprite, enemy) {
     if (!enemy || !enemy.active) return;
     if (this.player.dead || this.stoppingAt !== null) return;
     if (this.god || this.time.now < this.invulnUntil) return;
     if (enemy.state !== 'diving') return;
     this.enemies.kill(enemy);
+    if (this.consumeAegis()) return;
     this.hitPlayer();
+  }
+
+  /**
+   * Aegis (M5): consume one charge to block the hit the caller just checked
+   * for. Returns whether a charge was spent. Charges refill to the Aegis
+   * stack count at every wave boundary (startWave).
+   */
+  consumeAegis() {
+    if (this.aegisCharges <= 0) return false;
+    this.aegisCharges -= 1;
+    this.updateAegisVisual();
+    // Cyan pop + the ring itself flashing outward: the shield ate it.
+    this.playerFx.explode(12, this.player.sprite.x, this.player.sprite.y);
+    const ring = this.add.image(
+      this.player.sprite.x, this.player.sprite.y, 'ring')
+      .setTint(0xffffff).setDepth(6).setScale(1).setAlpha(0.9);
+    this.tweens.add({
+      targets: ring,
+      scale: AEGIS_RING_SCALE * 1.4,
+      alpha: 0,
+      duration: 240,
+      ease: 'Cubic.easeOut',
+      onComplete: () => ring.destroy(),
+    });
+    return true;
+  }
+
+  /** Show/hide the Aegis ring around the ship from the charge count. */
+  updateAegisVisual() {
+    if (!this.aegisRing) return;
+    this.aegisRing.setVisible(this.aegisCharges > 0 && !this.player.dead);
   }
 
   /** Lose a life: explode the ship, shake, flash, then respawn or end. */
@@ -722,6 +823,12 @@ export default class Game extends Phaser.Scene {
     // still toggles mute (shared helper listens independently).
     if (this.gamePaused) return;
 
+    // Upgrade card screen (M5): the world is frozen for the pick — no ship,
+    // no dives, no overlaps, so game over can't happen here. P is ignored
+    // while it is up (see togglePause); keys 1/2/3, arrows+Enter and taps
+    // are handled by the card listeners, not by the world.
+    if (this.upgradeScreen) return;
+
     // Debug seam (?pauseat=<ms>): auto-pause once, for pause screenshots.
     if (this.autoPauseAt !== null && time >= this.autoPauseAt) {
       this.autoPauseAt = null;
@@ -772,34 +879,231 @@ export default class Game extends Phaser.Scene {
         const before = this.player.hue;
         this.player.autopilotUpdate(
           time, this.bullets, this.enemies.aliveTargets(), threats);
-        if (this.player.hue !== before) this.updateHueHud();
+        if (this.player.hue !== before) {
+          this.updateHueHud();
+          this.tryNovaFlip(time);
+        }
       } else {
         const before = this.player.hue;
         this.player.update(time, this.bullets);
-        if (this.player.hue !== before) this.updateHueHud();
+        if (this.player.hue !== before) {
+          this.updateHueHud();
+          this.tryNovaFlip(time);
+        }
       }
     }
 
-    this.bullets.update();
+    this.bullets.update(time);
     this.enemyBullets.update();
     this.enemies.update(time, this.player.dead ? null : this.player.sprite);
     this.maybeStartDive(time);
+    this.updateDrone(time);
+    // The Aegis ring rides along with the ship (hidden while wrecked).
+    this.aegisRing.setVisible(this.aegisCharges > 0 && !this.player.dead);
+    if (this.aegisRing.visible) {
+      this.aegisRing.setPosition(
+        this.player.sprite.x, this.player.sprite.y);
+    }
 
     // Wave loop: once the formation is cleared, start the timer; after the
-    // delay the next wave's card comes up. The delay lives in the pure
-    // module src/logic/waves.js.
+    // delay the upgrade card screen comes up (M5: pick one of 3, then the
+    // next wave's card). The delay lives in the pure module
+    // src/logic/waves.js.
     if (this.respawnSince === null && this.enemies.isEmpty()) {
       this.respawnSince = time;
       // Soft rumble marks the wave-clear moment (not a per-kill shake).
       this.cameras.main.shake(SHAKE_WAVE_CLEAR_MS, SHAKE_WAVE_CLEAR_INTENSITY);
-      // Sweep leftover enemy bullets so the frozen card starts clean.
+      // Sweep leftover enemy bullets so the frozen screen starts clean.
       for (const b of [...this.enemyBullets.group.getChildren()]) {
         if (b.active) b.destroy();
       }
     }
     if (shouldRespawn(time, this.respawnSince, PRE_CARD_DELAY_MS)) {
       this.respawnSince = null;
-      this.startWave(this.waveNumber + 1, time);
+      this.showUpgradeScreen();
+    }
+  }
+
+  // --- Upgrade card screen (M5) -------------------------------------------------
+
+  /**
+   * Wave cleared: freeze the world and offer 3 drafted cards (src/logic/
+   * upgrades.js, drawn on the dedicated card-rng channel so ?seed=N pins the
+   * sequence). ?upgrade=<id> forces that upgrade into the first card for
+   * tests. The Title's attract backdrop SKIPS the screen entirely (the dimmed
+   * backdrop shows action, not menus); ?demo=1 shows it and the autopilot
+   * picks by itself after DEMO_PICK_DELAY_MS so attract mode never stalls.
+   */
+  showUpgradeScreen() {
+    if (this.attract) {
+      // Backdrop: no cards behind the Title — straight to the next wave.
+      this.startWave(this.waveNumber + 1, this.time.now);
+      return;
+    }
+    let cards = draftUpgrades({
+      count: 3, stacks: this.runStacks, rng: this.cardRng,
+    });
+    const forcedId = forcedUpgrade();
+    if (forcedId) {
+      const def = upgradeById(forcedId);
+      if (def) {
+        // First card is the forced upgrade; the rest are a normal draft
+        // (deduped). The draft draw still happens, so ?seed= stays
+        // deterministic either way.
+        const rest = draftUpgrades({
+          count: 3, stacks: this.runStacks, rng: this.cardRng,
+        }).filter((c) => c.id !== def.id);
+        cards = [
+          { id: def.id, name: def.name, rarity: def.rarity, desc: def.desc },
+          ...rest,
+        ].slice(0, 3);
+      }
+    }
+    this.physicsPausedByCard = true; // the world stays frozen while picking
+    this.syncPhysicsPause();
+    this.upgradeScreen = showUpgradeCards(this, cards, {
+      onPick: (index) => this.pickUpgrade(index),
+    });
+    this.cardKeyHandler = (event) => this.onCardKey(event);
+    this.input.keyboard.on('keydown', this.cardKeyHandler);
+    if (this.demo) {
+      // Attract autopilot: pick a card by itself (rng-drawn index, so a
+      // seeded demo stays deterministic) and never stall.
+      this.time.delayedCall(DEMO_PICK_DELAY_MS, () => {
+        if (!this.upgradeScreen) return;
+        const index = Math.min(
+          cards.length - 1,
+          Math.floor(this.cardRng() * cards.length));
+        this.pickUpgrade(index);
+      });
+    }
+  }
+
+  /** Keyboard routing while the card screen is up (Game owns the keys). */
+  onCardKey(event) {
+    if (!this.upgradeScreen) return;
+    const k = event.keyCode;
+    if (k === 49 || k === 50 || k === 51) { // 1 / 2 / 3: direct pick
+      this.pickUpgrade(k - 49);
+      return;
+    }
+    if (k === 32 || k === 13) { // Space / Enter: confirm the highlight
+      event.preventDefault?.();
+      this.pickUpgrade(this.upgradeScreen.highlight);
+      return;
+    }
+    // Arrows / A / D move the highlight (left/up/a back, right/down fwd).
+    if (k === 37 || k === 38 || k === 39 || k === 40 || k === 65 || k === 68) {
+      event.preventDefault?.();
+      this.upgradeScreen.move(k === 39 || k === 40 || k === 68 ? 1 : -1);
+    }
+  }
+
+  /**
+   * The pick: apply the card to the run stacks (takeUpgrade), recompute the
+   * derived effects, fire any immediate ones (Extra Life, Wing Drone), tear
+   * the screen down and start the next wave — whose WAVE card then runs on
+   * its normal timing.
+   * @param {number} index 0-based card index
+   */
+  pickUpgrade(index) {
+    const screen = this.upgradeScreen;
+    if (!screen) return;
+    const card = screen.cards[index];
+    if (!card) return;
+    this.runStacks = takeUpgrade(this.runStacks, card.id);
+    this.applyRunEffects();
+    if (card.id === 'extraLife') {
+      this.lives = gainLife(this.lives);
+      this.livesText.setText(`LIVES ${this.lives.lives}`);
+    }
+    // Tear down before unfreezing: the screen must not outlive the pick.
+    this.input.keyboard.off('keydown', this.cardKeyHandler);
+    this.cardKeyHandler = null;
+    screen.destroy();
+    this.upgradeScreen = null;
+    this.physicsPausedByCard = false;
+    this.syncPhysicsPause();
+    if (!this.attract) playSfx('upgradePick');
+    this.startWave(this.waveNumber + 1, this.time.now);
+  }
+
+  /**
+   * Re-derive every stat from the stacks and push them into the consumers:
+   * ship speed/cooldown, bullet effects, drone existence. Called on pick and
+   * never again during a run (stacks only grow here).
+   */
+  applyRunEffects() {
+    this.runEffects = deriveEffects(this.runStacks);
+    this.player.speed = this.runEffects.moveSpeed;
+    this.player.fireDelayMs = this.runEffects.fireCooldownMs;
+    this.bullets.effects = this.runEffects;
+    if (this.runEffects.wingDrone) this.ensureDrone();
+  }
+
+  /**
+   * Nova Flip (M5): a hue flip emits a shockwave dealing 1 damage to every
+   * enemy within NOVA_RADIUS_PX (ANY hue). Cooldown-gated (NOVA_COOLDOWN_MS)
+   * so mashing the flip key can't fire one per frame.
+   * @param {number} time scene time in ms
+   */
+  tryNovaFlip(time) {
+    if (!this.runEffects.novaFlip || this.player.dead) return;
+    if (time - this.novaReadyAt < NOVA_COOLDOWN_MS) return;
+    this.novaReadyAt = time;
+    const x = this.player.sprite.x;
+    const y = this.player.sprite.y;
+    // White shockwave ring expanding to exactly the damage radius.
+    const ring = this.add.image(x, y, 'ring')
+      .setTint(0xffffff).setDepth(6).setScale(0.5).setAlpha(0.95);
+    this.tweens.add({
+      targets: ring,
+      scale: (NOVA_RADIUS_PX * 2) / 28, // the ring texture is 28px across
+      alpha: 0,
+      duration: 300,
+      ease: 'Cubic.easeOut',
+      onComplete: () => ring.destroy(),
+    });
+    for (const e of [...this.enemies.group.getChildren()]) {
+      if (!e.active) continue;
+      if (Math.hypot(e.x - x, e.y - y) <= NOVA_RADIUS_PX) {
+        this.damageEnemy(e); // 1 chip, any hue
+      }
+    }
+  }
+
+  /** Create the Wing Drone sprite (idempotent: one drone max). */
+  ensureDrone() {
+    if (this.drone) return;
+    this.drone = this.add.image(
+      this.player.sprite.x + DRONE_OFFSET.x,
+      this.player.sprite.y + DRONE_OFFSET.y,
+      'ship', // the drone is a miniature of the player's ship
+    ).setScale(0.45).setDepth(4);
+    this.droneNextShotAt = this.time.now + DRONE_FIRE_MS;
+  }
+
+  /**
+   * Wing Drone (M5): follow the ship at a fixed offset and fire one
+   * matching-hue bullet on the DRONE_FIRE_MS clock using the same bullet
+   * rules (speed/damage/pierce/homing from the run effects; no spread fan).
+   * @param {number} time scene time in ms
+   */
+  updateDrone(time) {
+    if (!this.drone) return;
+    const s = this.player.sprite;
+    // Ease toward the offset slot instead of snapping (cosmetic follow).
+    const tx = s.x + DRONE_OFFSET.x;
+    const ty = s.y + DRONE_OFFSET.y;
+    this.drone.setPosition(
+      this.drone.x + (tx - this.drone.x) * 0.18,
+      this.drone.y + (ty - this.drone.y) * 0.18);
+    this.drone.setTint(this.player.hue); // mirrors the ship's current hue
+    if (!this.player.dead && time >= this.droneNextShotAt) {
+      this.droneNextShotAt = time + DRONE_FIRE_MS;
+      this.bullets.fire(this.drone.x, this.drone.y - 12, this.player.hue, {
+        fan: false,
+      });
     }
   }
 }

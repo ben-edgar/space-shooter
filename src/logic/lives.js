@@ -23,6 +23,16 @@ export function loseLife(state) {
 }
 
 /**
+ * Gain one life (the Extra Life run upgrade). Returns a NEW state object,
+ * never mutating the input.
+ * @param {{lives: number}} state
+ * @returns {{lives: number}}
+ */
+export function gainLife(state) {
+  return { lives: Math.max(0, state.lives) + 1 };
+}
+
+/**
  * True when the run is over: no lives left.
  * @param {{lives: number}} state
  */

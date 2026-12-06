@@ -1,0 +1,264 @@
+// M5 run upgrade effects (src/logic/runEffects.js) + card-screen layout
+// (src/logic/cards.js) + draft determinism on the Game's rng channel layout.
+// Pure logic only — no Phaser, no browser.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  BASE_FIRE_COOLDOWN_MS, BASE_BULLET_SPEED, BASE_MOVE_SPEED,
+  BASE_PICKUP_RADIUS, SPREAD_STEP_DEG,
+  fireCooldownMs, bulletSpeed, moveSpeed, pickupRadius,
+  bulletDamage, volleySize, volleyAngles, pierceExtra,
+  aegisCharges, dropMods, deriveEffects, NO_EFFECTS,
+  steerToward, normalizeAngle,
+} from '../src/logic/runEffects.js';
+import {
+  UPGRADE_POOL, draftUpgrades, freshStacks, takeUpgrade, upgradeById,
+} from '../src/logic/upgrades.js';
+import { makeRngChannels } from '../src/logic/rng.js';
+import {
+  upgradeCardRects, moveHighlight, CARD_WIDTH, CARD_HEIGHT, CARD_GAP,
+} from '../src/logic/cards.js';
+import { gainLife } from '../src/logic/lives.js';
+import { baseRect } from '../src/logic/layout.js';
+
+const s = (id, stacks) => ({ ...freshStacks(), [id]: stacks });
+
+// --- base behavior ------------------------------------------------------------
+
+test('no stacks: every derived stat equals the v1 base behavior', () => {
+  const eff = deriveEffects({});
+  assert.equal(eff.fireCooldownMs, BASE_FIRE_COOLDOWN_MS);
+  assert.equal(eff.bulletSpeed, BASE_BULLET_SPEED);
+  assert.equal(eff.moveSpeed, BASE_MOVE_SPEED);
+  assert.equal(eff.pickupRadius, BASE_PICKUP_RADIUS);
+  assert.equal(eff.damage, 1);
+  assert.equal(eff.volley, 1);
+  assert.equal(eff.pierceExtra, 0);
+  assert.equal(eff.aegis, 0);
+  assert.equal(eff.phaseRounds, false);
+  assert.equal(eff.homing, false);
+  assert.equal(eff.novaFlip, false);
+  assert.equal(eff.wingDrone, false);
+  assert.deepEqual(eff.volleyAngles, [0]);
+  assert.deepEqual({ dropBonus: eff.dropBonus, valueBonus: eff.valueBonus },
+    { dropBonus: 0, valueBonus: 0 });
+  // The frozen default matches a fresh empty derive.
+  assert.deepEqual(NO_EFFECTS, eff);
+});
+
+test('missing/garbage stacks are tolerated (defensive zeros)', () => {
+  assert.equal(fireCooldownMs(undefined), BASE_FIRE_COOLDOWN_MS);
+  assert.equal(bulletSpeed({ rapidFire: -3 }), BASE_BULLET_SPEED);
+  assert.equal(moveSpeed({ thrust: NaN }), BASE_MOVE_SPEED);
+});
+
+// --- rapidFire / bulletSpeed / thrust ------------------------------------------
+
+test('rapidFire: cooldown divided by (1 + 0.18*stacks), 5 stacks max', () => {
+  assert.ok(Math.abs(fireCooldownMs(s('rapidFire', 1))
+    - BASE_FIRE_COOLDOWN_MS / 1.18) < 1e-9);
+  assert.ok(Math.abs(fireCooldownMs(s('rapidFire', 5))
+    - BASE_FIRE_COOLDOWN_MS / 1.9) < 1e-9);
+  // Stacks shrink the cooldown monotonically but never to zero.
+  let prev = BASE_FIRE_COOLDOWN_MS;
+  for (let n = 1; n <= 5; n++) {
+    const cd = fireCooldownMs(s('rapidFire', n));
+    assert.ok(cd < prev);
+    prev = cd;
+  }
+  assert.ok(fireCooldownMs(s('rapidFire', 5)) > 0);
+});
+
+test('bulletSpeed: base times (1 + 0.15*stacks)', () => {
+  assert.equal(bulletSpeed(s('bulletSpeed', 2)),
+    BASE_BULLET_SPEED * 1.3);
+  assert.equal(bulletSpeed(s('bulletSpeed', 4)),
+    BASE_BULLET_SPEED * 1.6);
+});
+
+test('thrust: move speed base times (1 + 0.12*stacks)', () => {
+  assert.ok(Math.abs(moveSpeed(s('thrust', 3)) - BASE_MOVE_SPEED * 1.36) < 1e-9);
+});
+
+// --- magnet / drops (M6 seams) ---------------------------------------------------
+
+test('magnet: pickup radius base times (1 + 0.6*stacks)', () => {
+  assert.equal(pickupRadius(s('magnet', 1)), BASE_PICKUP_RADIUS * 1.6);
+  assert.equal(pickupRadius(s('magnet', 3)), BASE_PICKUP_RADIUS * 2.8);
+  assert.equal(deriveEffects(s('magnet', 2)).pickupRadius,
+    BASE_PICKUP_RADIUS * 2.2);
+});
+
+test('scavenger/wealth feed economy dropMods (additive, per stack)', () => {
+  const scav = dropMods(s('scavengerRun', 3));
+  assert.ok(Math.abs(scav.dropBonus - 0.3) < 1e-9);
+  assert.equal(scav.valueBonus, 0);
+  assert.deepEqual(dropMods(s('wealth', 2)),
+    { dropBonus: 0, valueBonus: 2 });
+  const eff = deriveEffects({ ...s('scavengerRun', 1), wealth: 1 });
+  assert.equal(eff.dropBonus, 0.1);
+  assert.equal(eff.valueBonus, 1);
+  // The mods are exactly what economy.rollDrop consumes.
+  assert.deepEqual(dropMods(freshStacks()), { dropBonus: 0, valueBonus: 0 });
+});
+
+// --- volley / damage / pierce / aegis flags -------------------------------------
+
+test('spread: volley size and symmetric fan around straight up', () => {
+  assert.equal(volleySize(s('spread', 1)), 2);
+  assert.equal(volleySize(s('spread', 2)), 3);
+  const two = volleyAngles(2);
+  assert.equal(two.length, 2);
+  assert.ok(Math.abs(two[0] + two[1]) < 1e-12); // symmetric
+  assert.ok(Math.abs(two[1] - two[0] - (SPREAD_STEP_DEG * Math.PI) / 180) < 1e-12);
+  const three = volleyAngles(3);
+  assert.equal(three.length, 3);
+  assert.ok(Math.abs(three[1]) < 1e-12); // middle bullet straight up
+  assert.ok(three[0] < three[1] && three[1] < three[2]);
+  assert.deepEqual(volleyAngles(1), [0]);
+});
+
+test('overcharge/piercing/aegis read straight off the stacks', () => {
+  assert.equal(bulletDamage(s('overcharge', 1)), 2);
+  assert.equal(pierceExtra(s('piercing', 2)), 2); // hits 1+2 enemies
+  assert.equal(pierceExtra({}), 0);
+  assert.equal(aegisCharges(s('aegis', 2)), 2);
+  assert.equal(aegisCharges({}), 0);
+});
+
+test('boolean flags come from stack presence only', () => {
+  const eff = deriveEffects({
+    phaseRounds: 1, homing: 1, novaFlip: 1, wingDrone: 1,
+  });
+  assert.ok(eff.phaseRounds && eff.homing && eff.novaFlip && eff.wingDrone);
+});
+
+// --- homing steer math ------------------------------------------------------------
+
+test('steerToward keeps the speed constant', () => {
+  const v = steerToward(0, -100, 0, 0, 50, -100, 0.5);
+  assert.ok(Math.abs(Math.hypot(v.vx, v.vy) - 100) < 1e-9);
+});
+
+test('steerToward rotates toward the target but never more than maxTurn', () => {
+  // Moving up, target to the right: heading must rotate clockwise (toward 0°).
+  const v = steerToward(0, -100, 0, 0, 100, 0, 0.1);
+  assert.ok(v.vx > 0 && v.vy < 0);
+  const angle = Math.atan2(-v.vy, v.vx); // heading above horizontal
+  assert.ok(Math.abs(angle - Math.PI / 2) <= 0.1 + 1e-9); // turned by <= 0.1 rad
+  // A tiny maxTurn barely moves it.
+  const tiny = steerToward(0, -100, 0, 0, 100, 0, 0.001);
+  assert.ok(Math.abs(tiny.vx) < 0.2);
+});
+
+test('steerToward: zero velocity is a no-op; already-on-target keeps heading', () => {
+  assert.deepEqual(steerToward(0, 0, 0, 0, 10, 10, 0.5), { vx: 0, vy: 0 });
+  const v = steerToward(100, 0, 0, 0, 50, 0, 0.5); // target dead ahead
+  assert.ok(Math.abs(v.vy) < 1e-9 && v.vx > 0);
+});
+
+test('normalizeAngle wraps into (-PI, PI]', () => {
+  assert.ok(Math.abs(normalizeAngle(Math.PI * 3) - Math.PI) < 1e-12);
+  assert.ok(Math.abs(normalizeAngle(-Math.PI * 3) - Math.PI) < 1e-12);
+  assert.ok(Math.abs(normalizeAngle(0)) < 1e-12);
+});
+
+// --- draft determinism on the Game's channel layout --------------------------------
+
+test('draft determinism: the 5th channel of ?seed= pins the card sequence', () => {
+  // Game.js draws drafts from channels[4] of a 5-channel seed (M5). Same
+  // seed + same picks → the same sequence, exactly like the roster channel.
+  const draw = (seed, picks) => {
+    const rng = makeRngChannels(seed, 5)[4];
+    let stacks = freshStacks();
+    const seq = [];
+    for (const i of picks) {
+      const offer = draftUpgrades({ count: 3, stacks, rng });
+      seq.push(offer.map((c) => c.id).join(','));
+      stacks = takeUpgrade(stacks, offer[i].id);
+    }
+    return seq;
+  };
+  // Same seed, same picks: identical sequences.
+  assert.deepEqual(draw(1, [0, 0, 1]), draw(1, [0, 0, 1]));
+  assert.deepEqual(draw(7, [2, 1, 0]), draw(7, [2, 1, 0]));
+  // The seeded sequence differs across seeds (spot-checked seeds).
+  assert.notDeepEqual(draw(1, [0]), draw(2, [0]));
+  // Picks change the follow-up draft (stack caps apply), deterministically:
+  // taking card 0 vs card 1 leads to different second drafts.
+  assert.deepEqual(draw(1, [0]), draw(1, [0]));
+  assert.notDeepEqual(draw(1, [0, 0]), draw(1, [1, 0]));
+  // The e2e specs pin the wave-1 draft for seed 1 (regression guard).
+  const first = draftUpgrades({
+    count: 3, stacks: freshStacks(), rng: makeRngChannels(1, 5)[4],
+  });
+  assert.deepEqual(first.map((c) => c.id), ['phaseRounds', 'thrust', 'wealth']);
+});
+
+test('every pool id maps to a derived effect (no dead upgrades)', () => {
+  // Each upgrade must actually change SOME derived stat or a documented
+  // scene behavior; the mapping below is the contract the Game scene uses.
+  const statBearing = {
+    rapidFire: (e) => e.fireCooldownMs,
+    bulletSpeed: (e) => e.bulletSpeed,
+    thrust: (e) => e.moveSpeed,
+    magnet: (e) => e.pickupRadius,
+    spread: (e) => e.volley,
+    phaseRounds: (e) => e.phaseRounds,
+    scavengerRun: (e) => e.dropBonus,
+    wealth: (e) => e.valueBonus,
+    aegis: (e) => e.aegis,
+    homing: (e) => e.homing,
+    piercing: (e) => e.pierceExtra,
+    novaFlip: (e) => e.novaFlip,
+    wingDrone: (e) => e.wingDrone,
+    overcharge: (e) => e.damage,
+  };
+  for (const u of UPGRADE_POOL) {
+    if (u.id === 'extraLife') continue; // immediate effect (a life), not a stat
+    const fn = statBearing[u.id];
+    assert.ok(fn, `${u.id} has no derived-stat mapping`);
+    const before = fn(deriveEffects({}));
+    const after = fn(deriveEffects({ [u.id]: 1 }));
+    assert.notDeepEqual(after, before, `${u.id} changes nothing`);
+  }
+  // extraLife is immediate (lives), not a stat — check it at least exists.
+  assert.ok(upgradeById('extraLife'));
+});
+
+test('gainLife adds a life without mutating (Extra Life pick)', () => {
+  const before = { lives: 3 };
+  const after = gainLife(before);
+  assert.equal(after.lives, 4);
+  assert.equal(before.lives, 3);
+});
+
+// --- card layout ------------------------------------------------------------------
+
+test('card rects: three 460x150 cards stacked inside the 540x960 base', () => {
+  const base = baseRect(1280, 800); // desktop canvas: base centred
+  const rects = upgradeCardRects(base, 3);
+  assert.equal(rects.length, 3);
+  for (const r of rects) {
+    assert.equal(r.width, CARD_WIDTH);
+    assert.equal(r.height, CARD_HEIGHT);
+    assert.ok(r.x >= base.x, 'card inside base on x');
+    assert.ok(r.x + r.width <= base.right, 'card inside base on x');
+    assert.ok(r.y >= base.y, 'card inside base on y');
+    assert.ok(r.y + r.height <= base.bottom, 'card inside base on y');
+  }
+  // Even taps: consistent gap, centered column.
+  assert.ok(Math.abs(rects[1].y - rects[0].y - (CARD_HEIGHT + CARD_GAP)) < 1e-9);
+  assert.equal(rects[0].cx, base.cx);
+  // Touch targets are huge (thumb-friendly).
+  assert.ok(CARD_WIDTH >= 300 && CARD_HEIGHT >= 100);
+});
+
+test('moveHighlight wraps around both ways', () => {
+  assert.equal(moveHighlight(0, 1, 3), 1);
+  assert.equal(moveHighlight(2, 1, 3), 0); // wraps forward
+  assert.equal(moveHighlight(0, -1, 3), 2); // wraps backward
+  assert.equal(moveHighlight(1, -1, 3), 0);
+  assert.equal(moveHighlight(1, 0, 3), 1);
+});

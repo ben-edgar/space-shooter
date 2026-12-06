@@ -7,6 +7,8 @@
 // ?god=1         debug seam: the player is invulnerable (for testing tough
 //                waves and the debug damage helpers in tests/e2e)
 // ?touch=1        force touch mode (touch UI + drag controls) on any device
+// ?upgrade=<id>    debug seam: the next upgrade screen's FIRST card is that
+//                  upgrade (must be a pool id; unknown ids are ignored)
 import { makeRng, makeRngChannels } from './logic/rng.js';
 
 function getParams() {
@@ -87,6 +89,17 @@ export function seededRngChannels(count = 2) {
   const n = Number(raw);
   if (!Number.isFinite(n)) return null;
   return makeRngChannels(Math.floor(n), count);
+}
+
+/**
+ * The raw ?upgrade=<id> value, or null when absent. Debug seam for the M5
+ * upgrade flow: when it names a pool id, the next upgrade screen offers that
+ * upgrade as its first card (the rest are a normal draft), so tests can pick
+ * a known effect. Unknown ids are ignored by the Game.
+ * @returns {string|null}
+ */
+export function forcedUpgrade() {
+  return getParams().get('upgrade');
 }
 
 /**
