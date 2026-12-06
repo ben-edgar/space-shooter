@@ -1,10 +1,13 @@
-// Enemy drones: neon hexagons in one of the two game hues (magenta or cyan,
-// the M4 twist — each wave assigns hues via src/logic/hues.js). They fly in
-// staggered from above, settle into a grid formation and sway side to side.
-// Individual drones break off and dive at the player along bezier paths
-// (src/logic/dive.js) before flying back to their slot (rejoin — divers are
-// shootable the whole way and only hurt the player on contact while diving).
-// Dive timing and fire schedules come from the wave config (src/logic/waves.js).
+// Enemy drones (v2 roster): five types with distinct drawn shapes AND
+// behaviors (src/logic/enemyTypes.js stats + src/logic/roster.js math). Every
+// enemy is hue-locked magenta or cyan (assigned per wave via
+// src/logic/hues.js) — the SHAPE and SIZE carry the type read, the hue stays
+// the fill. Types fly in staggered from above and settle into a grid that
+// sways; divers break off along bezier paths (src/logic/dive.js), snipers
+// stay put and fire aimed shots, tanks dive slow and armored, splitters
+// burst into splitlings on death, and kamikazes launch one fast dead-straight
+// dive. Dive timing and fire schedules come from the wave config
+// (src/logic/waves.js).
 import {
   swayOffset,
   swayRamp,
@@ -15,19 +18,152 @@ import {
 import { divePath, diveShotsDue, chooseDiveSide } from '../logic/dive.js';
 import { assignWaveHues, HUE_MAGENTA, HUE_CYAN } from '../logic/hues.js';
 import { waveConfig } from '../logic/waves.js';
+import {
+  statsFor, SPLITTER_CHILD, SPLITTER_CHILD_COUNT,
+} from '../logic/enemyTypes.js';
+import {
+  aimVelocity, kamikazeVelocity, kamikazeDiveDelayMs, tankDiveDurationMs,
+  splitlingDiveParams, SNIPER_FIRST_SHOT_MS, SNIPER_COOLDOWN_MS,
+  SNIPER_BULLET_SPEED, KAMIKAZE_SPEED,
+} from '../logic/roster.js';
 import { baseOf } from '../ui/viewport.js';
+import { clamp } from '../logic/layout.js';
 import { buildRingTexture } from './Player.js';
 import { playSfxInScene } from '../audio/Sfx.js';
 
-// Per-hue texture variants: each hue gets its own generated texture with a
+// Per-hue outline styles: each hue gets its own generated textures with a
 // matching bright outline, so no tint multiplication muddies the colors.
 const HUE_STYLES = {
-  [HUE_MAGENTA]: { texture: 'enemyMagenta', stroke: 0xff9dee },
-  [HUE_CYAN]: { texture: 'enemyCyan', stroke: 0x9df3ff },
+  [HUE_MAGENTA]: { stroke: 0xff9dee },
+  [HUE_CYAN]: { stroke: 0x9df3ff },
 };
 
+// Grid math (sway room, formation width) still uses the basic 22px cell; the
+// per-type texture sizes vary around it (the tank is bigger, splitlings tiny).
 const ENEMY_W = 22;
-const ENEMY_H = 22;
+
+/** Texture size in px per type: shape AND size read the type at a glance. */
+const TYPE_SIZES = {
+  diver: 22, // triangle, pointing down
+  splitling: 14, // small square
+  sniper: 24, // diamond
+  kamikaze: 22, // dart/arrow
+  tank: 32, // big hexagon
+  splitter: 22, // ring
+};
+
+/** Texture key for one type+hue pair (generated on demand, both hues eager). */
+export function enemyTextureKey(type, hue) {
+  return `enemy_${type}_${hue === HUE_CYAN ? 'c' : 'm'}`;
+}
+
+// Shape drawers: plain graphics calls on a size x size cell, hue-filled with
+// a bright outline. All shapes are drawn point/face DOWN where it matters —
+// enemies come at the player from above.
+const SHAPES = {
+  diver(g, s, hue, stroke) {
+    const cx = s / 2;
+    const pts = [{ x: cx, y: s - 2 }, { x: 2, y: 3 }, { x: s - 2, y: 3 }];
+    g.fillStyle(hue, 1);
+    g.fillPoints(pts, true);
+    g.lineStyle(2, stroke, 1);
+    g.strokePoints(pts, true);
+    g.fillStyle(0x05010f, 1);
+    g.fillCircle(cx, s * 0.42, 3);
+  },
+  splitling(g, s, hue, stroke) {
+    g.fillStyle(hue, 1);
+    g.fillRect(2, 2, s - 4, s - 4);
+    g.lineStyle(2, stroke, 1);
+    g.strokeRect(2, 2, s - 4, s - 4);
+    g.fillStyle(0x05010f, 1);
+    g.fillRect(s / 2 - 2, s / 2 - 2, 4, 4);
+  },
+  sniper(g, s, hue, stroke) {
+    const cx = s / 2;
+    const pts = [
+      { x: cx, y: 1 }, { x: s - 1, y: cx }, { x: cx, y: s - 1 }, { x: 1, y: cx },
+    ];
+    g.fillStyle(hue, 1);
+    g.fillPoints(pts, true);
+    g.lineStyle(2, stroke, 1);
+    g.strokePoints(pts, true);
+    g.fillStyle(0x05010f, 1);
+    g.fillCircle(cx, cx, 3.5);
+  },
+  kamikaze(g, s, hue, stroke) {
+    const cx = s / 2;
+    // Downward dart: nose at the bottom, swept wings up top.
+    const pts = [
+      { x: cx, y: s - 1 }, { x: s - 2, y: 2 }, { x: cx, y: s * 0.42 },
+      { x: 2, y: 2 },
+    ];
+    g.fillStyle(hue, 1);
+    g.fillPoints(pts, true);
+    g.lineStyle(2, stroke, 1);
+    g.strokePoints(pts, true);
+  },
+  tank(g, s, hue, stroke) {
+    const cx = s / 2;
+    const r = s / 2 - 2;
+    const pts = [];
+    for (let i = 0; i < 6; i++) {
+      const a = (Math.PI / 3) * i - Math.PI / 2; // pointy top
+      pts.push({ x: cx + r * Math.cos(a), y: cx + r * Math.sin(a) });
+    }
+    g.fillStyle(hue, 1);
+    g.fillPoints(pts, true);
+    g.lineStyle(2.5, stroke, 1);
+    g.strokePoints(pts, true);
+    // Armor plating: a second inner hex outline + heavy dark core.
+    g.lineStyle(1.5, stroke, 0.55);
+    g.strokePoints(pts.map((p) => ({
+      x: cx + (p.x - cx) * 0.55, y: cx + (p.y - cx) * 0.55,
+    })), true);
+    g.fillStyle(0x05010f, 1);
+    g.fillCircle(cx, cx, 4.5);
+  },
+  splitter(g, s, hue, stroke) {
+    const cx = s / 2;
+    // A true ring: thick hue band with bright edges and a hollow dark core,
+    // visually nothing like the solid diver triangle.
+    g.lineStyle(s * 0.2, hue, 1);
+    g.strokeCircle(cx, cx, s / 2 - s * 0.14);
+    g.lineStyle(1.5, stroke, 1);
+    g.strokeCircle(cx, cx, s / 2 - 1);
+    g.lineStyle(1.5, stroke, 0.7);
+    g.strokeCircle(cx, cx, s / 2 - s * 0.26);
+  },
+};
+
+function buildEnemyTypeTexture(scene, type, hue) {
+  const key = enemyTextureKey(type, hue);
+  if (scene.textures.exists(key)) return;
+  const s = TYPE_SIZES[type];
+  const g = scene.make.graphics({ x: 0, y: 0, add: false });
+  // Soft glow halo (shared by every shape).
+  g.fillStyle(hue, 0.16);
+  g.fillCircle(s / 2, s / 2, s / 2);
+  SHAPES[type](g, s, hue, HUE_STYLES[hue].stroke);
+  g.generateTexture(key, s, s);
+  g.destroy();
+}
+
+export function buildEnemyTexture(scene) {
+  for (const type of Object.keys(TYPE_SIZES)) {
+    buildEnemyTypeTexture(scene, type, HUE_MAGENTA);
+    buildEnemyTypeTexture(scene, type, HUE_CYAN);
+  }
+}
+
+export function buildSparkTexture(scene) {
+  if (scene.textures.exists('spark')) return;
+  const g = scene.make.graphics({ x: 0, y: 0, add: false });
+  g.fillStyle(0xffffff, 1);
+  g.fillCircle(3, 3, 3);
+  g.generateTexture('spark', 6, 6);
+  g.destroy();
+}
 
 // Formation tuning. Rows/cols come from the wave config; these are the caps.
 // Sizes are tuned against the 540-wide BASE area (src/logic/layout.js), not
@@ -54,51 +190,8 @@ const DIVE_SWING_MIN = 80;
 const DIVE_SWING_JITTER = 60;
 const DIVE_MARGIN = 16; // keep dive paths this far inside the base edges
 const RETURN_SPEED = 380; // px/s back to the formation slot
-
-function buildEnemyHueTexture(scene, hue) {
-  const key = HUE_STYLES[hue].texture;
-  if (scene.textures.exists(key)) return;
-  const g = scene.make.graphics({ x: 0, y: 0, add: false });
-  const cx = ENEMY_W / 2;
-  const cy = ENEMY_H / 2;
-
-  // Soft glow halo.
-  g.fillStyle(hue, 0.16);
-  g.fillCircle(cx, cy, ENEMY_W / 2);
-
-  // Hexagon body. Points are plain {x, y} objects (fillPoints accepts any[]).
-  const r = ENEMY_W / 2 - 2;
-  const points = [];
-  for (let i = 0; i < 6; i++) {
-    const a = (Math.PI / 3) * i - Math.PI / 2; // pointy top
-    points.push({ x: cx + r * Math.cos(a), y: cy + r * Math.sin(a) });
-  }
-  g.fillStyle(hue, 1);
-  g.fillPoints(points, true);
-  g.lineStyle(2, HUE_STYLES[hue].stroke, 1);
-  g.strokePoints(points, true);
-
-  // Dark core "eye".
-  g.fillStyle(0x05010f, 1);
-  g.fillCircle(cx, cy, 3.5);
-
-  g.generateTexture(key, ENEMY_W, ENEMY_H);
-  g.destroy();
-}
-
-export function buildEnemyTexture(scene) {
-  buildEnemyHueTexture(scene, HUE_MAGENTA);
-  buildEnemyHueTexture(scene, HUE_CYAN);
-}
-
-export function buildSparkTexture(scene) {
-  if (scene.textures.exists('spark')) return;
-  const g = scene.make.graphics({ x: 0, y: 0, add: false });
-  g.fillStyle(0xffffff, 1);
-  g.fillCircle(3, 3, 3);
-  g.generateTexture('spark', 6, 6);
-  g.destroy();
-}
+// Tanks are heavy: their swoop is a tighter arc (swing scaled by this).
+const TANK_SWING_FACTOR = 0.5;
 
 export default class Enemies {
   /**
@@ -122,6 +215,10 @@ export default class Enemies {
     // fly-in tween is running). 'returning' divers don't count: they're
     // already on-screen and heading home to the formation.
     this.flying = false;
+    // Splitter deaths queue their splitlings here (kill() runs inside physics
+    // overlap callbacks; spawning bodies mid-callback is unsafe, so update()
+    // flushes this list at the start of the next frame instead).
+    this.pendingSplits = [];
     // Difficulty knobs for this formation (src/logic/waves.js waveConfig).
     this.waveCfg = waveConfig(1);
 
@@ -155,14 +252,18 @@ export default class Enemies {
 
   /**
    * Spawn a fresh formation for a wave: flies in and settles into a swaying
-   * grid whose size and hue mix come from the wave config.
+   * grid whose size and hue mix come from the wave config, and whose roster
+   * comes from the injected type list (src/logic/roster.js pickWaveTypes —
+   * one type per slot, drawn from the wave's type mix).
    * @param {object} [cfg] waveConfig result; defaults to wave 1
    * @param {() => number} [rng=Math.random] randomness for hue assignment
    *        (injected seam for deterministic tests; no behavior change)
+   * @param {string[]} [types] one enemy type id per slot; missing entries
+   *        default to 'diver' (the v1 wave shape)
    * @returns {boolean} whether the formation spawned (false when a formation
    *          is already alive and the request was refused)
    */
-  spawnFormation(cfg = waveConfig(1), rng = Math.random) {
+  spawnFormation(cfg = waveConfig(1), rng = Math.random, types = null) {
     // Guard against stacking: refuse requests while a formation is alive.
     if (this.group.countActive(true) > 0) return false;
     this.waveCfg = cfg;
@@ -189,11 +290,25 @@ export default class Enemies {
       });
 
       const hue = hues[i];
-      const enemy = this.group.create(start.x, start.y, HUE_STYLES[hue].texture);
+      const type = types?.[i] ?? 'diver';
+      const stats = statsFor(type);
+      const enemy = this.group.create(
+        start.x, start.y, enemyTextureKey(type, hue));
       enemy.setCollideWorldBounds(false);
-      /** The enemy's hue — the M4 damage rule reads this. */
+      /** The enemy's hue — the hue-match damage rule reads this. */
       enemy.hue = hue;
-      enemy.hp = 1;
+      /** Roster type id (src/logic/enemyTypes.js); stats + behavior key it. */
+      enemy.type = type;
+      enemy.behavior = stats.behavior;
+      enemy.hp = stats.hp;
+      // Only 'formation' behaviors join the dive scheduler; snipers never
+      // dive at all and kamikazes launch their own one-shot straight dive.
+      enemy.diveEligible = stats.behavior === 'formation';
+      if (stats.behavior === 'kamikaze') {
+        // One rng draw per kamikaze so a group fans out instead of all
+        // launching on the same frame (this.rng is the seeded enemy channel).
+        enemy.kamiDelayMs = kamikazeDiveDelayMs(this.rng);
+      }
       enemy.baseX = targetX;
       enemy.baseY = targetY;
       // Grid slot index: lets relayout() re-derive baseX/baseY against a new
@@ -218,6 +333,10 @@ export default class Enemies {
           if (enemy.active) {
             enemy.state = 'formation';
             enemy.settleTimeMs = this.scene.time.now;
+            // Snipers arm their aimed-shot clock when they settle.
+            if (enemy.behavior === 'sniper') {
+              enemy.nextShotAt = enemy.settleTimeMs + SNIPER_FIRST_SHOT_MS;
+            }
           }
         },
       });
@@ -235,15 +354,19 @@ export default class Enemies {
   beginDive(enemy, playerX) {
     if (!enemy || !enemy.active || enemy.state !== 'formation') return false;
     const base = baseOf(this.scene);
-    // Swing outward where there's room; near the base edges the side is
-    // flipped inward so the path can't bulge off-screen (src/logic/dive.js).
-    const swing = DIVE_SWING_MIN + this.rng() * DIVE_SWING_JITTER;
-    // Side choice works in base-relative x (the canvas may be wider, so the
-    // enemy's canvas x isn't comparable to the base width directly).
-    const side = chooseDiveSide(enemy.x - base.x, base.width, swing);
+    let swing = DIVE_SWING_MIN + this.rng() * DIVE_SWING_JITTER;
     // Dive length scales with the wave (src/logic/waves.js waveConfig).
     const { durationMinMs, durationJitterMs } = this.waveCfg.dive;
-    const duration = durationMinMs + this.rng() * durationJitterMs;
+    let duration = durationMinMs + this.rng() * durationJitterMs;
+    if (enemy.behavior === 'tank') {
+      // Heavy and slow: a tighter swoop at a stretched-out duration, and a
+      // speed-up once below half hp (src/logic/roster.js).
+      swing *= TANK_SWING_FACTOR;
+      duration = tankDiveDurationMs(duration, enemy.hp / statsFor('tank').hp);
+    }
+    // Swing outward where there's room; near the base edges the side is
+    // flipped inward so the path can't bulge off-screen (src/logic/dive.js).
+    const side = chooseDiveSide(enemy.x - base.x, base.width, swing);
     const endY = base.bottom - 70; // just above the player's row
     const path = divePath(enemy.x, enemy.y, playerX, endY, {
       swing,
@@ -259,6 +382,87 @@ export default class Enemies {
       shotsFired: 0,
     };
     return true;
+  }
+
+  /**
+   * Launch a kamikaze: NO bezier and NO sway — one constant velocity dead
+   * straight from its position at the player's x (captured at launch, via
+   * the pure kamikazeVelocity in src/logic/roster.js) to the row just above
+   * the player. Like divers, kamikazes hurt the player on contact only while
+   * diving and fly home afterwards.
+   * @returns {boolean} whether the dive started
+   */
+  beginKamikazeDive(enemy, playerX) {
+    if (!enemy || !enemy.active || enemy.state !== 'formation') return false;
+    const base = baseOf(this.scene);
+    const endY = base.bottom - 70; // just above the player's row
+    const v = kamikazeVelocity(enemy.x, enemy.y, playerX, endY, KAMIKAZE_SPEED);
+    if (!v) return false;
+    enemy.state = 'diving';
+    enemy.dive = {
+      linear: v,
+      origin: { x: enemy.x, y: enemy.y },
+      startedAt: this.scene.time.now,
+      duration: ((endY - enemy.y) / v.vy) * 1000,
+      shotsFired: 0,
+    };
+    return true;
+  }
+
+  /**
+   * A sniper's aimed shot: one bullet straight at the player's CURRENT
+   * position (src/logic/roster.js aimVelocity), on the SNIPER_COOLDOWN_MS
+   * clock. Only fires when a bullet was actually created.
+   */
+  fireSniperShot(enemy, player, timeMs) {
+    const fromY = enemy.y + 10;
+    const v = aimVelocity(
+      enemy.x, fromY, player.x, player.y, SNIPER_BULLET_SPEED);
+    if (!v) return;
+    const bullet = this.enemyBullets.fire(enemy.x, fromY, v.vx, v.vy);
+    if (bullet) enemy.nextShotAt = timeMs + SNIPER_COOLDOWN_MS;
+  }
+
+  /**
+   * Spawn a splitter's splitlings at its death position (deferred to the
+   * next update via pendingSplits — spawning bodies inside physics overlap
+   * callbacks is unsafe). Each splitling dives immediately on a quick,
+   * erratic bezier (tight swing, short duration — src/logic/roster.js), has
+   * no formation slot, and peels off the top of the screen after its dive.
+   */
+  spawnSplitlings(x, y, hue) {
+    const base = baseOf(this.scene);
+    for (let i = 0; i < SPLITTER_CHILD_COUNT; i++) {
+      const e = this.group.create(x, y, enemyTextureKey(SPLITTER_CHILD, hue));
+      e.setCollideWorldBounds(false);
+      e.hue = hue;
+      e.type = SPLITTER_CHILD;
+      e.behavior = statsFor(SPLITTER_CHILD).behavior;
+      e.hp = statsFor(SPLITTER_CHILD).hp;
+      e.child = true; // no grid slot: leaves the screen after its dive
+      e.slotIndex = -1;
+      e.diveEligible = false;
+      const params = splitlingDiveParams(this.rng);
+      // Erratic: each splitling scatters to a different target x and swings
+      // to its own side, so the pair fans out around the splitter's death.
+      const targetX = clamp(
+        x + (this.rng() * 2 - 1) * params.targetScatter,
+        base.x + DIVE_MARGIN, base.right - DIVE_MARGIN);
+      const side = i === 0 ? -1 : 1;
+      const path = divePath(x, y, targetX, base.bottom - 70, {
+        swing: params.swing,
+        side,
+        minX: base.x + DIVE_MARGIN,
+        maxX: base.right - DIVE_MARGIN,
+      });
+      e.state = 'diving';
+      e.dive = {
+        path,
+        startedAt: this.scene.time.now,
+        duration: params.durationMs,
+        shotsFired: 0,
+      };
+    }
   }
 
   /**
@@ -299,16 +503,35 @@ export default class Enemies {
         enemy.setPosition(enemy.baseX, enemy.baseY);
         enemy.state = 'formation';
         enemy.settleTimeMs = this.scene.time.now;
+        // Snipers re-arm their shot clock when snapped onto a new slot.
+        if (enemy.behavior === 'sniper') {
+          enemy.nextShotAt = enemy.settleTimeMs + SNIPER_FIRST_SHOT_MS;
+        }
       }
       // 'formation' enemies are repositioned from baseX on the next update;
       // 'diving' enemies finish their (old) bezier, then return home.
     }
   }
 
-  /** Send a diver home: tween back to its slot, then rejoin the formation. */
+  /** Send a diver home: tween back to its slot, then rejoin the formation.
+   * Splitlings have no slot — they peel upward off the screen and despawn. */
   beginReturn(enemy) {
-    enemy.state = 'returning';
     enemy.dive = null;
+    if (enemy.child) {
+      const base = baseOf(this.scene);
+      enemy.state = 'leaving';
+      this.scene.tweens.add({
+        targets: enemy,
+        y: base.y - 60,
+        duration: 900,
+        ease: 'Sine.easeIn',
+        onComplete: () => {
+          if (enemy.active) enemy.destroy();
+        },
+      });
+      return;
+    }
+    enemy.state = 'returning';
     const dist = Math.hypot(enemy.baseX - enemy.x, enemy.baseY - enemy.y);
     this.scene.tweens.add({
       targets: enemy,
@@ -321,6 +544,9 @@ export default class Enemies {
           enemy.state = 'formation';
           // Restart the sway ramp from zero so rejoining glides in.
           enemy.settleTimeMs = this.scene.time.now;
+          // A kamikaze attacks once: after its dive it parks in the row as
+          // a still target instead of re-launching forever.
+          if (enemy.behavior === 'kamikaze') enemy.kamiDelayMs = null;
         }
       },
     });
@@ -328,27 +554,54 @@ export default class Enemies {
 
   /** Advance the sway and any dives. Call once per frame. */
   update(timeMs, player = null) {
+    // Flush splitter deaths queued during last frame's overlap callbacks.
+    while (this.pendingSplits.length > 0) {
+      const split = this.pendingSplits.pop();
+      this.spawnSplitlings(split.x, split.y, split.hue);
+    }
     const t = timeMs / 1000;
     let anyFlying = false;
     for (const enemy of this.group.getChildren()) {
       if (!enemy.active) continue;
       if (enemy.state === 'formation') {
-        // Ramp the sway in from the settle moment: the fly-in tween ends at
-        // baseX, but the sine offset can be far from zero then, so without
-        // the ramp the enemy would snap sideways by up to ±swayAmplitude.
-        const settleMs = enemy.settleTimeMs ?? timeMs;
-        const ramp = swayRamp((timeMs - settleMs) / 1000, SWAY_RAMP_S);
-        const amplitude = enemy.swayAmplitude ?? SWAY_AMPLITUDE;
-        const offset = swayOffset(t, amplitude, SWAY_FREQUENCY, enemy.swayPhase);
-        enemy.x = enemy.baseX + offset * ramp;
+        if (enemy.behavior === 'kamikaze') {
+          // Kamikazes skip the sway: parked dead straight, they launch one
+          // dive a short stagger after settling, then stay put afterwards.
+          const delay = enemy.kamiDelayMs;
+          if (delay !== null && delay !== undefined && player
+            && timeMs - (enemy.settleTimeMs ?? timeMs) >= delay) {
+            this.beginKamikazeDive(enemy, player.x);
+          }
+        } else {
+          // Ramp the sway in from the settle moment: the fly-in tween ends at
+          // baseX, but the sine offset can be far from zero then, so without
+          // the ramp the enemy would snap sideways by up to ±swayAmplitude.
+          const settleMs = enemy.settleTimeMs ?? timeMs;
+          const ramp = swayRamp((timeMs - settleMs) / 1000, SWAY_RAMP_S);
+          const amplitude = enemy.swayAmplitude ?? SWAY_AMPLITUDE;
+          const offset = swayOffset(t, amplitude, SWAY_FREQUENCY, enemy.swayPhase);
+          enemy.x = enemy.baseX + offset * ramp;
+          // Snipers hold the top row and fire one aimed shot per cooldown.
+          if (enemy.behavior === 'sniper' && player
+            && enemy.nextShotAt !== null && timeMs >= enemy.nextShotAt) {
+            this.fireSniperShot(enemy, player, timeMs);
+          }
+        }
       } else if (enemy.state === 'diving') {
         const d = enemy.dive;
         const elapsed = timeMs - d.startedAt;
-        const raw = Math.min(1, elapsed / d.duration);
-        const eased = raw * raw; // accelerate into the swoop
-        const p = d.path.pointAt(eased);
-        enemy.x = p.x;
-        enemy.y = p.y;
+        if (d.linear) {
+          // Kamikaze: constant velocity, dead straight (no bezier).
+          const s = elapsed / 1000;
+          enemy.x = d.origin.x + d.linear.vx * s;
+          enemy.y = d.origin.y + d.linear.vy * s;
+        } else {
+          const raw = Math.min(1, elapsed / d.duration);
+          const eased = raw * raw; // accelerate into the swoop
+          const p = d.path.pointAt(eased);
+          enemy.x = p.x;
+          enemy.y = p.y;
+        }
         // Drop fire on a deterministic schedule while diving; the schedule
         // (first shot, interval, cap) comes from the wave config. Only count
         // a shot when a bullet was actually created (fireAt can return null).
@@ -358,7 +611,7 @@ export default class Enemies {
             enemy.x, enemy.y + 10, player.x, player.y);
           if (bullet) d.shotsFired = due;
         }
-        if (raw >= 1) this.beginReturn(enemy);
+        if (elapsed >= d.duration) this.beginReturn(enemy);
       } else if (enemy.state === 'entering') {
         // 'entering': the fly-in tween is still carrying this drone in from
         // above the screen. 'returning' divers move on their own tween and
@@ -370,13 +623,18 @@ export default class Enemies {
   }
 
   /** Kill pop: hue-tinted burst + lingering embers + ring pop, then destroy.
-   * Call from the overlap handler. */
+   * Call from the overlap handler (or the debug damage seam). Splitters
+   * queue their splitlings for the next frame instead of dying quietly. */
   kill(enemy) {
-    if (!enemy.active || enemy.hp <= 0) return;
+    if (!enemy.active) return;
     enemy.hp = 0;
     // Stop the fly-in tween so it can't write to the destroyed sprite.
     this.scene.tweens.killTweensOf(enemy);
     enemy.flyInTween = null;
+    if (enemy.flashTimer) {
+      enemy.flashTimer.remove(false);
+      enemy.flashTimer = null;
+    }
     // Tint per enemy hue so the magenta/cyan bursts are correct end-to-end.
     this.fx.setParticleTint(enemy.hue);
     this.fx.explode(20, enemy.x, enemy.y);
@@ -396,6 +654,10 @@ export default class Enemies {
       ease: 'Cubic.easeOut',
       onComplete: () => ring.destroy(),
     });
+    if (enemy.type === 'splitter') {
+      // Deferred to the next update (see pendingSplits).
+      this.pendingSplits.push({ x: enemy.x, y: enemy.y, hue: enemy.hue });
+    }
     playSfxInScene(this.scene, 'explosion');
     enemy.destroy();
   }

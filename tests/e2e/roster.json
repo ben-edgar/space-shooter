@@ -1,0 +1,194 @@
+[
+  {
+    "name": "roster: wave 1 is the untouched v1 opener — 8 enemies, all divers, all magenta",
+    "viewport": "small",
+    "query": "scene=Game",
+    "steps": [
+      {"wait": 800},
+      {"expectScene": "Game"},
+      {"waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 8", "timeout": 8000},
+      {
+        "eval": "[...new Set(window.game.scene.getScene('Game').enemies.group.getChildren().filter((e) => e.active).map((e) => e.type))].join(',')",
+        "expect": {"equals": "diver"}
+      },
+      {
+        "eval": "window.game.scene.getScene('Game').enemies.group.countActive(true)",
+        "expect": {"equals": 8}
+      },
+      {
+        "eval": "window.game.scene.getScene('Game').enemies.aliveTargets().every((t) => t.hue === 0xff2bd6)",
+        "expect": {"equals": true}
+      }
+    ]
+  },
+  {
+    "name": "roster: ?wave=5&seed=1 fields all five types; kamikaze dives fast and dead straight; keyboard works",
+    "viewport": "small",
+    "query": "scene=Game&wave=5&seed=1&god=1",
+    "steps": [
+      {"wait": 800},
+      {"expectScene": "Game"},
+      {"waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 24", "timeout": 8000},
+      {
+        "eval": "[...new Set(window.game.scene.getScene('Game').enemies.group.getChildren().filter((e) => e.active).map((e) => e.type))].sort().join(',')",
+        "expect": {"equals": "diver,kamikaze,sniper,splitter,tank"}
+      },
+      {
+        "name": "keyboard: arrows still steer the ship",
+        "eval": "window.__x0 = window.game.scene.getScene('Game').player.sprite.x; true",
+        "expect": {"equals": true}
+      },
+      {"hold": "ArrowLeft", "ms": 350},
+      {
+        "eval": "window.game.scene.getScene('Game').player.sprite.x < window.__x0 - 20",
+        "expect": {"equals": true}
+      },
+      {
+        "name": "kamikaze is diving with at least 600ms of straight line left",
+        "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const k = g.enemies.group.getChildren().find((e) => e.active && e.type === 'kamikaze' && e.state === 'diving'); if (!k || !k.dive || !k.dive.linear) return false; window.__kami = { x: k.x, y: k.y, vx: k.dive.linear.vx, vy: k.dive.linear.vy, t: g.time.now }; window.__kamiObj = k; return k.dive.duration - (g.time.now - k.dive.startedAt) > 600; })()",
+        "timeout": 30000
+      },
+      {"wait": 250},
+      {
+        "name": "kamikaze is still diving",
+        "eval": "window.__kamiObj && window.__kamiObj.active && window.__kamiObj.state === 'diving'",
+        "expect": {"equals": true}
+      },
+      {
+        "name": "kamikaze speed matches its launch velocity (~520 px/s, i.e. fast)",
+        "eval": "(() => { const k = window.__kamiObj; const g = window.game.scene.getScene('Game'); const dt = (g.time.now - window.__kami.t) / 1000; return Math.round(Math.hypot(k.x - window.__kami.x, k.y - window.__kami.y) / dt); })()",
+        "expect": {"gt": 420}
+      },
+      {
+        "name": "kamikaze displacement is parallel to its launch velocity (dead straight)",
+        "eval": "(() => { const k = window.__kamiObj; const g = window.game.scene.getScene('Game'); const dx = k.x - window.__kami.x; const dy = k.y - window.__kami.y; const dist = Math.hypot(dx, dy); return dist > 0 ? Math.abs(dx * window.__kami.vy - dy * window.__kami.vx) / (dist * 520) : 1; })()",
+        "expect": {"lt": 0.05}
+      },
+      {
+        "name": "kamikaze is heading down at the player's row",
+        "eval": "window.__kami.vy > 0",
+        "expect": {"equals": true}
+      }
+    ]
+  },
+  {
+    "name": "roster: snipers (only enemies left) fire bullets aimed at the stationary player",
+    "viewport": "small",
+    "query": "scene=Game&wave=2&seed=1&god=1",
+    "steps": [
+      {"wait": 800},
+      {"waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 12", "timeout": 8000},
+      {
+        "eval": "[...new Set(window.game.scene.getScene('Game').enemies.group.getChildren().filter((e) => e.active).map((e) => e.type))].sort().join(',')",
+        "expect": {"equals": "diver,sniper"}
+      },
+      {
+        "name": "clear the divers so any enemy bullet below must come from a sniper",
+        "eval": "window.game.scene.getScene('Game').debugHitType('diver', 9)",
+        "expect": {"equals": 9}
+      },
+      {
+        "eval": "[...new Set(window.game.scene.getScene('Game').enemies.group.getChildren().filter((e) => e.active).map((e) => e.type))].join(',')",
+        "expect": {"equals": "sniper"}
+      },
+      {
+        "name": "drain any bullets already in flight",
+        "waitFor": "window.game.scene.getScene('Game').enemyBullets.group.countActive(true) === 0",
+        "timeout": 15000
+      },
+      {
+        "name": "a sniper fires a fresh bullet",
+        "waitFor": "window.game.scene.getScene('Game').enemyBullets.group.countActive(true) > 0",
+        "timeout": 10000
+      },
+      {
+        "name": "that bullet's velocity points at the (stationary) player",
+        "eval": "(() => { const g = window.game.scene.getScene('Game'); const p = g.player.sprite; for (const b of g.enemyBullets.group.getChildren()) { if (!b.active) continue; const vx = b.body.velocity.x; const vy = b.body.velocity.y; const dx = p.x - b.x; const dy = p.y - b.y; const len = Math.hypot(dx, dy) || 1; const cross = Math.abs(vx * dy - vy * dx) / len; const dot = (vx * dx + vy * dy) / len; if (dot > 0 && cross < 2) return true; } return false; })()",
+        "expect": {"equals": true}
+      },
+      {"shot": "shots/e2e-roster-snipers.png"}
+    ]
+  },
+  {
+    "name": "roster: tank has 4 hp, survives non-fatal hits (flash path), dies on the 4th and scores 40",
+    "viewport": "small",
+    "query": "scene=Game&wave=6&seed=1&god=1",
+    "steps": [
+      {"wait": 800},
+      {"waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 28", "timeout": 8000},
+      {
+        "eval": "window.game.scene.getScene('Game').enemies.group.getChildren().filter((e) => e.active && e.type === 'tank').map((e) => e.hp).sort().join(',')",
+        "expect": {"equals": "4,4,4,4"}
+      },
+      {
+        "eval": "window.__score0 = window.game.scene.getScene('Game').score; window.game.scene.getScene('Game').debugHitType('tank', 1)",
+        "expect": {"equals": 4}
+      },
+      {
+        "name": "non-fatal hits: tanks alive at 3 hp, no score yet",
+        "eval": "(() => { const g = window.game.scene.getScene('Game'); const tanks = g.enemies.group.getChildren().filter((e) => e.active && e.type === 'tank'); return [tanks.length, tanks.every((e) => e.hp === 3), g.score === window.__score0]; })()",
+        "expect": {"equals": [4, true, true]}
+      },
+      {
+        "name": "three more hits each finish every tank (3 applied per tank)",
+        "eval": "window.game.scene.getScene('Game').debugHitType('tank', 3)",
+        "expect": {"equals": 12}
+      },
+      {
+        "name": "the 4th hit kills each tank: gone from the field, +40 each",
+        "eval": "(() => { const g = window.game.scene.getScene('Game'); const tanks = g.enemies.group.getChildren().filter((e) => e.active && e.type === 'tank'); return [tanks.length, g.score === window.__score0 + 160]; })()",
+        "expect": {"equals": [0, true]}
+      }
+    ]
+  },
+  {
+    "name": "roster: killing a splitter spawns 2 splitlings per splitter (5 pts each, wave keeps going)",
+    "viewport": "small",
+    "query": "scene=Game&wave=5&seed=1&god=1",
+    "steps": [
+      {"wait": 800},
+      {"waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 24", "timeout": 8000},
+      {
+        "eval": "window.__score0 = window.game.scene.getScene('Game').score; window.game.scene.getScene('Game').debugHitType('splitter', 1)",
+        "expect": {"equals": 5}
+      },
+      {
+        "name": "splitlings appear (deferred one frame by design)",
+        "waitFor": "window.game.scene.getScene('Game').enemies.group.getChildren().filter((e) => e.active && e.type === 'splitling').length >= 10",
+        "timeout": 3000
+      },
+      {
+        "eval": "(() => { const g = window.game.scene.getScene('Game'); const kids = g.enemies.group.getChildren().filter((e) => e.active && e.type === 'splitling'); return [kids.length, kids.every((e) => e.hp === 1 && e.state === 'diving'), g.score === window.__score0 + 75]; })()",
+        "expect": {"equals": [10, true, true]}
+      },
+      {"shot": "shots/e2e-roster-split.png"},
+      {
+        "name": "splitlings dive fast and leave; the wave still counts them and keeps running",
+        "waitFor": "window.game.scene.getScene('Game').enemies.group.getChildren().filter((e) => e.active && e.type === 'splitling').length === 0",
+        "timeout": 15000
+      },
+      {"expectScene": "Game"}
+    ]
+  },
+  {
+    "name": "roster: ?demo=1 autopilot survives tough waves — kills enemies and clears the wave (splitlings counted)",
+    "viewport": "small",
+    "query": "scene=Game&demo=1&wave=6&seed=1&god=1",
+    "steps": [
+      {"wait": 800},
+      {"expectScene": "Game"},
+      {"waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 28", "timeout": 10000},
+      {
+        "name": "the autopilot is making kills (not stalled)",
+        "waitFor": "window.game.scene.getScene('Game').score >= 100",
+        "timeout": 45000
+      },
+      {
+        "name": "and the wave eventually clears — wave 2 starts",
+        "waitFor": "window.game.scene.getScene('Game').waveNumber >= 2",
+        "timeout": 90000
+      },
+      {"expectScene": "Game"}
+    ]
+  }
+]

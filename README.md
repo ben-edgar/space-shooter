@@ -13,8 +13,16 @@ bullet whose hue **matches** the drone damages it. Wrong-hue shots pass
 straight through with a flicker, so you can't just hold Space: move, aim and
 flip your hue at the same time. Enemy bullets are white and hurt either way.
 You have 3 lives; clearing a formation starts the next (bigger, faster, more
-mixed-hue) wave. The score is 10 points per kill; the high score is kept
-locally.
+mixed-hue) wave.
+
+From wave 2 on, the formation mixes a five-strong roster — shape and behavior
+go together (data in `src/logic/enemyTypes.js`): **triangles** are basic
+ Divers, **diamonds** are Snipers that hold the top row and fire aimed shots,
+**big hexagons** are 4-hp Tanks that flash when chipped and speed up when hurt,
+**rings** are Splitters that burst into two quick **square** Splitlings on
+death, and **darts** are Kamikazes that skip the formation and dive at you
+dead straight. Kills score by type (10 / 25 / 40 / 15 / 20 / 5 points); the
+high score is kept locally.
 
 | Key | Action |
 | --- | --- |
@@ -67,8 +75,13 @@ Then open <http://localhost:8080>.
 - `?pauseat=<ms>` — debug seam: auto-pause the Game once at that scene time.
 - `?wave=N` — start the Game at wave N (clamped to 1..999).
 - `?seed=N` — deterministic randomness: gameplay randomness (enemy hue
-  assignment, dive swings, durations and scheduling) comes from seeded PRNG
-  channels, so the same seed replays the same run at any frame rate.
+  assignment, enemy type picks, dive swings, durations and scheduling) comes
+  from seeded PRNG channels, so the same seed replays the same run at any
+  frame rate.
+- `?god=1` (or `god=true`) — debug seam: the player ignores all enemy damage
+  (bullets and dives). Used by the e2e roster tests to check tough waves;
+  combined with the in-scene `debugHitType(type, hits)` helper the tests can
+  damage or kill specific enemy types without shooting them.
 - `?touch=1` (or `?touch=true`) — force touch mode (touch UI, drag controls
   and touch hints) on any device. Used by the e2e specs and screenshots;
   real touch devices are detected automatically.

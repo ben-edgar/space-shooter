@@ -14,7 +14,7 @@ import Bullets from '../entities/Bullets.js';
 import EnemyBullets from '../entities/EnemyBullets.js';
 import Enemies from '../entities/Enemies.js';
 import Starfield from '../entities/Starfield.js';
-import { isDemoMode, pauseAtMs, requestedWave, seededRngChannels } from '../urlOptions.js';
+import { isDemoMode, pauseAtMs, requestedWave, seededRngChannels, godMode } from '../urlOptions.js';
 import { initSfx, playSfx } from '../audio/Sfx.js';
 import { wireMuteToggle } from '../audio/muteKey.js';
 import { wireFullscreen } from '../ui/fullscreen.js';
@@ -23,9 +23,11 @@ import { wireTouchControls } from '../ui/touchControls.js';
 import { baseOf, onViewportResize } from '../ui/viewport.js';
 import { clamp } from '../logic/layout.js';
 import {
-  SCORE_PER_KILL, shouldRespawn, waveConfig, cardPhase, WAVE_CARD_MS,
+  shouldRespawn, waveConfig, cardPhase, WAVE_CARD_MS,
 } from '../logic/waves.js';
 import { canDamage, hueHex } from '../logic/hues.js';
+import { statsFor } from '../logic/enemyTypes.js';
+import { pickWaveTypes } from '../logic/roster.js';
 import { neonText } from '../ui/neonText.js';
 import { createLivesState, loseLife, isGameOver } from '../logic/lives.js';
 import { pickDiveCandidates } from '../logic/dive.js';
@@ -66,15 +68,18 @@ export default class Game extends Phaser.Scene {
     this.score = 0;
     // Gameplay randomness: ?seed=N installs deterministic generator channels
     // so the same seed replays the same hues, dive schedule and dive swings.
-    // Three INDEPENDENT streams (one per domain) so draws consumed in one
+    // Four INDEPENDENT streams (one per domain) so draws consumed in one
     // domain never shift another's sequence — together with the dive
     // scheduler consuming draws only when a dive actually starts
     // (src/logic/dive.js), ?seed=N is reproducible across frame rates.
     // Visual-only randomness like camera shake stays on Math.random.
-    const channels = seededRngChannels(3);
+    const channels = seededRngChannels(4);
     this.rng = channels ? channels[0] : Math.random; // hue assignment etc.
     this.diveRng = channels ? channels[1] : Math.random; // dive scheduler
     const enemyRng = channels ? channels[2] : Math.random; // dive visuals
+    // Enemy TYPE picks (src/logic/roster.js pickWaveTypes) get their own
+    // channel so roster rolls never shift the hue/dive streams.
+    const typeRng = channels ? channels[3] : Math.random;
 
     // M5 juice: parallax starfield behind everything (depth < 0) and audio
     // setup (gesture-gated; sounds render on the first play after a gesture,
@@ -137,6 +142,11 @@ export default class Game extends Phaser.Scene {
     this.bullets = new Bullets(this);
     this.enemyBullets = new EnemyBullets(this);
     this.enemies = new Enemies(this, this.enemyBullets, { rng: enemyRng });
+    /** Roster picks for the current/next formation (dedicated rng channel). */
+    this.typeRng = typeRng;
+    // ?god=1 debug seam: the player ignores ALL enemy damage (bullets and
+    // dives). Used by the e2e roster tests to survive snipers/kamikazes.
+    this.god = godMode();
     // The attract backdrop registers no player keys: the autopilot drives
     // the ship and the Title's SPACE handling stays uncontested.
     // Ship home: centre-bottom of the BASE area (re-applied on resize).
@@ -421,7 +431,7 @@ export default class Game extends Phaser.Scene {
     }
     for (const e of this.enemies.group.getChildren()) {
       if (!e.active) continue;
-      targets.push({ obj: e, keys: ['settleTimeMs'] });
+      targets.push({ obj: e, keys: ['settleTimeMs', 'nextShotAt'] });
       if (e.dive) targets.push({ obj: e.dive, keys: ['startedAt'] });
     }
     return targets;
@@ -497,9 +507,13 @@ export default class Game extends Phaser.Scene {
 
   /** Spawn a formation and (re)arm the dive scheduler for it. */
   spawnFormation(time, cfg = this.waveCfg) {
+    // The roster comes from the wave's type mix (src/logic/enemyTypes.js
+    // typeMixFor via pickWaveTypes), drawn on the dedicated type-rng channel
+    // so ?seed=N fixes the whole lineup without touching hue/dive streams.
+    const types = pickWaveTypes(cfg.count, cfg.wave, this.typeRng);
     // Enemies.spawnFormation refuses (returns false) while a formation is
     // still alive. Rather than dropping the wave silently, retry shortly.
-    if (!this.enemies.spawnFormation(cfg, this.rng)) {
+    if (!this.enemies.spawnFormation(cfg, this.rng, types)) {
       this.time.delayedCall(SPAWN_RETRY_MS, () => {
         this.spawnFormation(this.time.now, cfg);
       });
@@ -531,6 +545,22 @@ export default class Game extends Phaser.Scene {
       return; // pass-through: the bullet is NOT destroyed
     }
     bullet.destroy();
+    this.damageEnemy(enemy);
+  }
+
+  /**
+   * A matching-hue hit landed: one hp of damage. Non-fatal hits (the tank
+   * has 4) flash white and award nothing; the fatal hit pops the enemy, runs
+   * the nearby-kill shake and awards the type's points (enemyTypes stats).
+   */
+  damageEnemy(enemy) {
+    if (!enemy.active || enemy.hp <= 0) return;
+    enemy.hp -= 1;
+    if (enemy.hp > 0) {
+      // Armored, not dead: the white hit flash sells the "chipping it down".
+      this.flashEnemy(enemy);
+      return;
+    }
     // Juice: shooting a diver down right next to the ship is a big moment —
     // a short shake for that case only (never on formation kills).
     if (enemy.state === 'diving'
@@ -539,8 +569,32 @@ export default class Game extends Phaser.Scene {
       this.cameras.main.shake(SHAKE_DIVER_KILL_MS, SHAKE_DIVER_KILL_INTENSITY);
     }
     this.enemies.kill(enemy);
-    this.score += SCORE_PER_KILL;
+    // Kills award the type's points (diver 10, splitling 5, sniper 25, ... —
+    // src/logic/enemyTypes.js; wave 1 divers score exactly the v1 10).
+    this.score += statsFor(enemy.type).points;
     this.scoreText.setText(`SCORE ${this.score}`);
+  }
+
+  /**
+   * Debug seam for the e2e roster tests: apply `hits` matching-hue-equivalent
+   * damage hits to every alive enemy of one type (bypassing the hue check and
+   * any bullets — ?god=1 keeps the player alive while it runs). Returns the
+   * number of hits actually applied. Kills go through damageEnemy, so score,
+   * flashes and splitter splits all behave exactly like real shots.
+   * @param {string} type enemy type id
+   * @param {number} [hits=1] damage per enemy
+   */
+  debugHitType(type, hits = 1) {
+    let applied = 0;
+    for (const e of [...this.enemies.group.getChildren()]) {
+      if (!e.active || e.type !== type) continue;
+      for (let h = 0; h < hits; h++) {
+        if (!e.active || e.hp <= 0) break;
+        this.damageEnemy(e);
+        applied++;
+      }
+    }
+    return applied;
   }
 
   /**
@@ -562,17 +616,17 @@ export default class Game extends Phaser.Scene {
   onEnemyBulletHitPlayer(_sprite, bullet) {
     if (!bullet || !bullet.active) return;
     if (this.player.dead || this.stoppingAt !== null) return;
-    if (this.time.now < this.invulnUntil) return; // invulnerable: pass through
+    if (this.god || this.time.now < this.invulnUntil) return; // pass through
     bullet.destroy();
     this.hitPlayer();
   }
 
-  /** Diving enemy vs ship: both are lost in the crash.
+  /** Diving enemy vs ship: the enemy pops and the ship is hit (god: pass).
    * (overlap(group, sprite) delivers the sprite as the first argument.) */
   onDivingEnemyHitPlayer(_sprite, enemy) {
     if (!enemy || !enemy.active) return;
     if (this.player.dead || this.stoppingAt !== null) return;
-    if (this.time.now < this.invulnUntil) return;
+    if (this.god || this.time.now < this.invulnUntil) return;
     if (enemy.state !== 'diving') return;
     this.enemies.kill(enemy);
     this.hitPlayer();
@@ -628,7 +682,14 @@ export default class Game extends Phaser.Scene {
   maybeStartDive(time) {
     const alive = this.enemies.group.getChildren().filter((e) => e.active);
     const result = pickDiveCandidates(
-      alive.map((e, i) => ({ index: i, state: e.state })),
+      alive.map((e, i) => ({
+        index: i,
+        // Only 'formation'-behavior enemies join the scheduler: snipers
+        // never dive (they shoot from the top row) and kamikazes launch
+        // their own one-shot straight dive instead of joining the queue.
+        state: e.state === 'formation' && e.diveEligible
+          ? 'formation' : 'held',
+      })),
       time,
       this.diveNextAt,
       {

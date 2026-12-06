@@ -67,16 +67,21 @@ export function statsFor(type) {
  * The wave-makeup mix for a wave: relative weights of each eligible type.
  * Weight 0 means "not in this wave yet". Tougher types replace basic divers
  * gradually (diver weight shrinks as tank/kamikaze share grows) so late
- * waves stay playable in the 4x8 grid. Weights are relative; the scene
- * normalizes them with the injected rng.
+ * waves stay playable in the 4x8 grid. Each new type enters at a visible
+ * weight (its first wave already fields a handful, not one-in-60 stragglers)
+ * and ramps up over a few waves. Weights are relative; the scene normalizes
+ * them with the injected rng.
  * @param {number} wave 1-based wave number (clamped to >= 1)
  * @returns {Object<string, number>} weight per type id
  */
 export function typeMixFor(wave) {
   const w = Math.max(1, Math.floor(wave) || 1);
-  const ramp = (start, max) => (w < start ? 0 : Math.min(max, w - start + 1));
+  // A type's weight ramps in 5-point steps from its first wave up to a cap.
+  const ramp = (start, max) => (w < start ? 0 : Math.min(max, (w - start + 1) * 5));
+  // Divers thin out from wave 3 (1 step per wave, capped) as tanks arrive.
+  const thinning = w >= 3 ? Math.min(5, w - 2) : 0;
   return {
-    diver: Math.max(20, 60 - 8 * ramp(3, 5)),
+    diver: Math.max(20, 60 - 8 * thinning),
     sniper: ramp(2, 20),
     tank: ramp(3, 14),
     splitter: ramp(4, 12),

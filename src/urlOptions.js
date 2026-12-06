@@ -4,6 +4,8 @@
 // ?pauseat=<ms>  debug seam: auto-pause the Game once at that scene time
 // ?wave=N        debug seam: the Game starts at wave N (clamped to 1..999)
 // ?seed=N        debug seam: deterministic seeded RNG for gameplay randomness
+// ?god=1         debug seam: the player is invulnerable (for testing tough
+//                waves and the debug damage helpers in tests/e2e)
 // ?touch=1        force touch mode (touch UI + drag controls) on any device
 import { makeRng, makeRngChannels } from './logic/rng.js';
 
@@ -73,9 +75,9 @@ export function seededRng() {
 /**
  * The ?seed=N value as `count` independent seeded PRNG channels, or null when
  * absent/invalid. Domains with separate determinism needs (hue assignment,
- * the dive scheduler, the dive visuals) each take their own channel, so
- * consumption in one domain never shifts another's sequence — which is what
- * keeps dives reproducible across different frame rates.
+ * the dive scheduler, the dive visuals, the enemy type picks) each take their
+ * own channel, so consumption in one domain never shifts another's sequence —
+ * which is what keeps dives reproducible across different frame rates.
  * @param {number} [count=2] how many channels to derive
  * @returns {Array<() => number>|null} one uniform [0,1) generator per channel
  */
@@ -85,4 +87,14 @@ export function seededRngChannels(count = 2) {
   const n = Number(raw);
   if (!Number.isFinite(n)) return null;
   return makeRngChannels(Math.floor(n), count);
+}
+
+/**
+ * True when ?god=1 (or god=true): the debug invulnerability seam used by the
+ * e2e roster tests (survive snipers/kamikazes while checking their behavior).
+ * @returns {boolean}
+ */
+export function godMode() {
+  const god = getParams().get('god');
+  return god === '1' || god === 'true';
 }
