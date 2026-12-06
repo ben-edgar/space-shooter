@@ -16,8 +16,9 @@ import Enemies from '../entities/Enemies.js';
 import Starfield from '../entities/Starfield.js';
 import {
   isDemoMode, pauseAtMs, requestedWave, seededRngChannels, godMode,
-  forcedUpgrade, shardSpawnCount,
+  forcedUpgrade, shardSpawnCount, requestedShipId,
 } from '../urlOptions.js';
+import { shipById, STARTER_SHIP_ID } from '../logic/ships.js';
 import ShardPickups from '../entities/ShardPickups.js';
 import { rollDrop } from '../logic/economy.js';
 import { loadSave } from '../logic/save.js';
@@ -161,6 +162,21 @@ export default class Game extends Phaser.Scene {
     const runSave = loadSave(browserStorage());
     this.permDropMods = permDropMods(runSave.perm);
     this.permMagnetismTier = runSave.perm.magnetism;
+    // The ship this run flies (v2 M7), in priority order:
+    //   1. the attract backdrop is ALWAYS the Whisper (demo/screenshots stay
+    //      deterministic and the Title's hint text matches);
+    //   2. an explicit shipId from the launcher (ShipSelect persists it);
+    //   3. the ?ship=<id> URL seam (unknown ids fall back via shipById);
+    //   4. the save's equipped ship (default Whisper on a fresh save).
+    this.ship = this.attract
+      ? shipById(STARTER_SHIP_ID)
+      : shipById((data && data.shipId)
+        || requestedShipId()
+        || runSave.equippedShip);
+    this.shipId = this.ship.id;
+    // Ship stats replace the v1 base values in the derived effects (M7): a
+    // fresh pick re-derives through applyRunEffects, which passes this.ship.
+    this.runEffects = deriveEffects(this.runStacks, this.ship);
     /** Shards collected this run (the HUD counter; handed to GameOver). */
     this.shardsEarned = 0;
     this.shardPickups = new ShardPickups(this, {
@@ -184,7 +200,7 @@ export default class Game extends Phaser.Scene {
       color: '#ffd23f',
     }).setOrigin(1, 0).setDepth(10);
 
-    this.lives = createLivesState();
+    this.lives = createLivesState(this.ship.lives);
     this.livesText = this.add.text(base.right - 16, base.y + 8, `LIVES ${this.lives.lives}`, {
       fontFamily: 'monospace',
       fontSize: '16px',
@@ -210,6 +226,15 @@ export default class Game extends Phaser.Scene {
       base.cx - 10, hudY, 18, 18, 0xffffff)
       .setStrokeStyle(1, 0xffffff, 0.7)
       .setDepth(10);
+    // Prism's HUD marker (M7): a small "ALT" tag next to the swatch says
+    // the gun alternates hues on its own, whatever the swatch shows.
+    this.altHueTag = this.ship.special === 'altHue'
+      ? this.add.text(base.cx + 8, hudY, 'ALT', {
+        fontFamily: 'monospace',
+        fontSize: '12px',
+        color: '#ffffff',
+      }).setOrigin(0, 0.5).setDepth(10)
+      : null;
     if (this.attract) {
       // Backdrop for the Title: the dimmed attract game shows action, not
       // chrome. The Title layered on top owns the visible state.
@@ -218,6 +243,7 @@ export default class Game extends Phaser.Scene {
       this.waveText.setVisible(false);
       this.hueLabel.setVisible(false);
       this.hueSwatch.setVisible(false);
+      if (this.altHueTag) this.altHueTag.setVisible(false);
       this.shardIcon.setVisible(false);
       this.shardText.setVisible(false);
     }
@@ -241,8 +267,11 @@ export default class Game extends Phaser.Scene {
     // Ship home: centre-bottom of the BASE area (re-applied on resize).
     this.player = new Player(this, base.cx, base.bottom - 50, {
       attract: this.attract,
+      ship: this.ship,
     });
     // Wire the run effects into the ship (move speed, fire cooldown).
+    // The effects are already ship-based (deriveEffects above); these lines
+    // keep the player in sync if the two ever diverge.
     this.player.speed = this.runEffects.moveSpeed;
     this.player.fireDelayMs = this.runEffects.fireCooldownMs;
     this.updateHueHud();
@@ -417,6 +446,7 @@ export default class Game extends Phaser.Scene {
     this.waveText.setPosition(base.right - 16, base.y + 34);
     this.hueLabel.setPosition(base.cx - 22, base.y + 16);
     this.hueSwatch.setPosition(base.cx - 10, base.y + 16);
+    if (this.altHueTag) this.altHueTag.setPosition(base.cx + 8, base.y + 16);
 
     // The ship's home follows the base; a mid-game resize keeps the ship's
     // x (clamped into the new base) instead of teleporting it.
@@ -1164,7 +1194,7 @@ export default class Game extends Phaser.Scene {
    * never again during a run (stacks only grow here).
    */
   applyRunEffects() {
-    this.runEffects = deriveEffects(this.runStacks);
+    this.runEffects = deriveEffects(this.runStacks, this.ship);
     this.player.speed = this.runEffects.moveSpeed;
     this.player.fireDelayMs = this.runEffects.fireCooldownMs;
     this.bullets.effects = this.runEffects;
@@ -1208,7 +1238,7 @@ export default class Game extends Phaser.Scene {
     this.drone = this.add.image(
       this.player.sprite.x + DRONE_OFFSET.x,
       this.player.sprite.y + DRONE_OFFSET.y,
-      'ship', // the drone is a miniature of the player's ship
+      this.player.textureKey, // the drone is a miniature of the player's ship
     ).setScale(0.45).setDepth(4);
     this.droneNextShotAt = this.time.now + DRONE_FIRE_MS;
   }

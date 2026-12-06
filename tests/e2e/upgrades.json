@@ -161,7 +161,7 @@
    {
     "eval": "window.game.scene.getScene('Game').player.fireDelayMs",
     "expect": {
-     "equals": 220
+     "equals": 200
     }
    },
    {
@@ -181,7 +181,7 @@
     "press": "1"
    },
    {
-    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.runStacks.rapidFire, Math.abs(g.player.fireDelayMs - 220 / 1.18) < 0.5, g.player.fireDelayMs < 220]; })()",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.runStacks.rapidFire, Math.abs(g.player.fireDelayMs - 200 / 1.18) < 0.5, g.player.fireDelayMs < 200]; })()",
     "expect": {
      "equals": [
       1,

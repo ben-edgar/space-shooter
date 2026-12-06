@@ -12,8 +12,30 @@ Your cannon fires one of two polarities — **magenta** or **cyan** — and only
 bullet whose hue **matches** the drone damages it. Wrong-hue shots pass
 straight through with a flicker, so you can't just hold Space: move, aim and
 flip your hue at the same time. Enemy bullets are white and hurt either way.
-You have 3 lives; clearing a formation starts the next (bigger, faster, more
-mixed-hue) wave.
+You have lives (3 on the starter ship — see Ships below); clearing a formation
+starts the next (bigger, faster, more mixed-hue) wave.
+
+### Choosing a ship
+
+Pressing **Space** (or tapping) on the Title opens the **ship select** screen
+before every fresh run. All four ships are shown with their stats (speed,
+lives, fire rate as bars), a description and a price; **← →** or **A D** (or
+tap **‹ ›** / tap a ship) moves the highlight and **Space / Enter** (or tap
+**START**) equips and starts the run with the highlighted ship. Locked ships
+show their shard price and cannot start — confirming one flashes *"LOCKED —
+earn shards in the Hangar"* (the Hangar's shop arrives in a later milestone).
+**Esc**/**P** (or tap **BACK**) returns to the Title. Your choice is saved as
+the equipped ship, and **retrying from Game Over goes straight back into a
+run with the same ship** (ship select is the Title's job — faster loop).
+
+The roster (data in `src/logic/ships.js`):
+
+| Ship | Price | Feel |
+| --- | --- | --- |
+| **Whisper** | free | Balanced triangle. 3 lives, 260 speed, 200 ms shots. |
+| **Wasp** | 100 ◆ | Narrow dart, tiny hitbox (0.6×). Fast (350) and fragile (2 lives), 160 ms shots. |
+| **Bulwark** | 250 ◆ | Wide hexagonal hull (bigger hitbox, 1.2×). Slow (190) but 4 lives **and starts each wave with an Aegis shield charge**. |
+| **Prism** | 400 ◆ | Two-tone diamond. Its gun **alternates magenta/cyan shot by shot** regardless of your hue — the flip key is decorative for its gun (the HUD shows an `ALT` tag). |
 
 From wave 2 on, the formation mixes a five-strong roster — shape and behavior
 go together (data in `src/logic/enemyTypes.js`): **triangles** are basic
@@ -60,8 +82,8 @@ these are added:
 - **◆ button** (bottom-right) flips the hue — works while another finger
   drags.
 - **Pause button** (top-right) pauses and resumes.
-- **Tap anywhere** (outside the buttons) to start on the Title and to retry
-  on Game Over.
+- **Tap anywhere** (outside the buttons) to continue on the Title (it opens
+  ship select) and to retry on Game Over.
 - Touch devices see touch hints ("DRAG TO MOVE", "HOLD TO FIRE", "TAP ◆ TO
   FLIP") instead of the keyboard table.
 
@@ -84,8 +106,8 @@ Then open <http://localhost:8080>.
 - `?demo=1` (or `?demo=true`) — skip the Title and start the Game scene
   playing itself on autopilot (used for screenshots). The Title screen runs
   its own attract-mode backdrop internally; it doesn't need this flag.
-- `?scene=<Key>` — start directly in a scene: `Title`, `Game` or `GameOver`
-  (case-insensitive).
+- `?scene=<Key>` — start directly in a scene: `Title`, `ShipSelect`, `Game`
+  or `GameOver` (case-insensitive).
 - `?pauseat=<ms>` — debug seam: auto-pause the Game once at that scene time.
 - `?wave=N` — start the Game at wave N (clamped to 1..999).
 - `?seed=N` — deterministic randomness: gameplay randomness (enemy hue
@@ -104,6 +126,12 @@ Then open <http://localhost:8080>.
 - `?shards=N` — debug seam: spawn N shard pickups (clamped to 1..40) in a row
   across the mid-screen at Game start, for shard screenshots without killing
   anything.
+- `?ship=<id>` — start the Game with that ship (`whisper`, `wasp`, `bulwark`
+  or `prism`; unknown ids fall back to the save's equipped ship). Boots the
+  run directly, skipping ship select — used by the e2e specs and ship
+  screenshots, e.g. `?scene=Game&ship=prism`. Without it, a run started from
+  ship select (or from a Game Over retry) flies the save's equipped ship;
+  the attract/demo backdrop is always the Whisper.
 - `?touch=1` (or `?touch=true`) — force touch mode (touch UI, drag controls
   and touch hints) on any device. Used by the e2e specs and screenshots;
   real touch devices are detected automatically.

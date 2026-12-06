@@ -1,6 +1,14 @@
-// The player's ship: a neon dart drawn in code, tinted with the player's
-// current hue (magenta or cyan — the M4 twist). Moves along the bottom with
-// ArrowLeft/ArrowRight or A/D and fires upward with Space (cooldown).
+// The player's ship: a neon hull drawn in code per SHIP (v2 M7: Whisper
+// triangle, Wasp dart, Bulwark hexagon, Prism two-tone diamond — textures in
+// src/entities/shipTextures.js), tinted with the player's current hue
+// (magenta or cyan — the M4 twist) for every ship except Prism, which keeps
+// its painted halves. Moves along the bottom with ArrowLeft/ArrowRight or
+// A/D and fires upward with Space (cooldown).
+// The ship's stats come from its src/logic/ships.js entry: speed, lives
+// (the scene reads them), fire cooldown, damage and hitboxScale (the physics
+// body is scaled to it). Prism's 'altHue' special makes its gun alternate
+// magenta/cyan shot by shot regardless of the player's hue (the flip is
+// decorative for its gun; nextShotHue owns the cycle).
 // X or Shift flips the hue (instant recolor + a small ring pulse).
 // Touch (v2 M2): the scene's drag wiring sets touchTargetX (direct
 // positioning toward the finger, clamped to the base) and touchFiring
@@ -9,13 +17,12 @@
 // In demo mode (?demo=1) the decisions come from src/logic/autopilot.js.
 /* global Phaser */
 import { autopilotDecide } from '../logic/autopilot.js';
-import { HUE_MAGENTA, flipHue } from '../logic/hues.js';
+import { HUE_MAGENTA, altHueForShot, flipHue } from '../logic/hues.js';
+import { shipById } from '../logic/ships.js';
 import { playSfxInScene } from '../audio/Sfx.js';
 import { baseOf } from '../ui/viewport.js';
 import { clamp } from '../logic/layout.js';
-
-const SHIP_W = 32;
-const SHIP_H = 32;
+import { buildShipTextures, SHIP_DRAW } from './shipTextures.js';
 
 // Minimum gap between hue flips for the autopilot (ms): enough to settle on
 // a hue so the demo never flickers between colors frame to frame.
@@ -25,34 +32,6 @@ const AUTO_FLIP_COOLDOWN_MS = 600;
 const AUTO_SPEED_MULT = 1.3;
 const AUTO_DODGE_BAND = 60;
 
-export function buildShipTexture(scene) {
-  if (scene.textures.exists('ship')) return;
-  const g = scene.make.graphics({ x: 0, y: 0, add: false });
-
-  // White base: the sprite is tinted with the ship's current hue, so the
-  // hull recolors instantly on a flip.
-
-  // Soft glow: a larger translucent triangle behind the hull.
-  g.fillStyle(0xffffff, 0.18);
-  g.fillTriangle(SHIP_W / 2, 0, SHIP_W / 2 - 14, SHIP_H, SHIP_W / 2 + 14, SHIP_H);
-
-  // Hull: dart shape.
-  g.fillStyle(0xffffff, 1);
-  g.fillTriangle(SHIP_W / 2, 2, SHIP_W / 2 - 10, SHIP_H - 4, SHIP_W / 2 + 10, SHIP_H - 4);
-
-  // Engine notch.
-  g.fillStyle(0x05010f, 1);
-  g.fillRect(SHIP_W / 2 - 3, SHIP_H - 9, 6, 5);
-
-  // Bright core line.
-  g.lineStyle(2, 0xffffff, 1);
-  g.lineBetween(SHIP_W / 2, 6, SHIP_W / 2, SHIP_H - 10);
-
-  g.generateTexture('ship', SHIP_W, SHIP_H);
-  g.destroy();
-}
-
-/** Ring texture for the hue-flip pulse (white; tinted per flip). */
 export function buildRingTexture(scene) {
   if (scene.textures.exists('ring')) return;
   const g = scene.make.graphics({ x: 0, y: 0, add: false });
@@ -69,18 +48,42 @@ export default class Player {
    * @param {number} y start y
    * @param {object} [opts]
    * @param {number} [opts.hue=HUE_MAGENTA] starting hue
+   * @param {object} [opts.ship] a src/logic/ships.js entry; the ship's stats
+   *        drive speed/fireDelayMs/damage and its hitboxScale shrinks or
+   *        grows the physics body. Defaults to the starter (Whisper).
    * @param {boolean} [opts.attract=false] attract-mode backdrop (Title):
    *        the autopilot drives the ship and no keyboard keys are
    *        registered, so the Title's own SPACE handling can't conflict
    */
   constructor(scene, x, y, opts = {}) {
-    buildShipTexture(scene);
+    buildShipTextures(scene);
     buildRingTexture(scene);
     this.scene = scene;
-    this.sprite = scene.physics.add.sprite(x, y, 'ship');
+    /** The ship this player flies (src/logic/ships.js entry). */
+    this.ship = shipById(opts.ship && opts.ship.id);
+    this.shipId = this.ship.id;
+    const draw = SHIP_DRAW[this.ship.id] ?? SHIP_DRAW.whisper;
+    this.textureKey = draw.key;
+    /** Prism (and any non-tintable hull) keeps its painted colors. */
+    this.tintable = draw.tintable;
+    this.sprite = scene.physics.add.sprite(x, y, this.textureKey);
     this.sprite.setCollideWorldBounds(true);
-    this.speed = 280;
-    this.fireDelayMs = 220;
+    // Ship stats (v2 M7): the run effects layer multiplies on top of these
+    // in the Game scene (speed/fire), but the base is the ship.
+    this.speed = this.ship.speed;
+    this.fireDelayMs = this.ship.fireCooldownMs;
+    this.damage = this.ship.damage;
+    // hitboxScale: the physics body shrinks/grows around the drawn hull
+    // (Wasp 0.6 is genuinely harder to hit; Bulwark 1.2 is a bigger target).
+    // The sprite keeps scale 1 so the texture size stays the visual truth.
+    this.hitboxScale = this.ship.hitboxScale;
+    const bodyW = Math.round(draw.width * this.hitboxScale);
+    const bodyH = Math.round(draw.height * this.hitboxScale);
+    this.sprite.body.setSize(bodyW, bodyH);
+    this.sprite.body.setOffset(
+      (draw.width - bodyW) / 2, (draw.height - bodyH) / 2);
+    /** Muzzle: shots leave from the nose, one half texture-height up. */
+    this.muzzleOffset = draw.height / 2;
     this.nextFireAt = 0;
     this.startX = x;
     this.startY = y;
@@ -88,7 +91,11 @@ export default class Player {
     this.dead = false;
     /** The ship's current hue (the M4 twist state). */
     this.hue = opts.hue ?? HUE_MAGENTA;
-    this.sprite.setTint(this.hue);
+    if (this.tintable) this.sprite.setTint(this.hue);
+    /** Prism's gun: bullets alternate hues by shot count, not player hue. */
+    this.altHue = this.ship.special === 'altHue';
+    /** Shots fired this run (the altHue cycle index). */
+    this.shotIndex = 0;
     /** Scene time of the autopilot's last hue flip (cooldown gate). */
     this.lastFlipAt = null;
     /** Hue the autopilot is committed to (anti-strobe), or null. */
@@ -116,10 +123,12 @@ export default class Player {
     }
   }
 
-  /** Recolor the ship (and remember the hue for bullets/damage checks). */
+  /** Recolor the ship (and remember the hue for bullets/damage checks).
+   * Prism keeps its two-tone hull: the hue still flips for the HUD/nova
+   * rules, but the sprite is never tinted. */
   setHue(hue) {
     this.hue = hue;
-    this.sprite.setTint(hue);
+    if (this.tintable) this.sprite.setTint(hue);
   }
 
   /** Flip magenta ⇄ cyan, recolor, pulse a tinted ring and blip. */
@@ -145,6 +154,18 @@ export default class Player {
       ease: 'Cubic.easeOut',
       onComplete: () => ring.destroy(),
     });
+  }
+
+  /**
+   * The hue of the NEXT shot. Normal ships fire their current hue; an
+   * altHue ship (Prism) fires altHueForShot(shotIndex++) — the cycle is a
+   * pure function of the shot count, so flipping the player hue never
+   * changes what the gun does next.
+   * @returns {number} HUE_MAGENTA or HUE_CYAN
+   */
+  nextShotHue() {
+    if (this.altHue) return altHueForShot(this.shotIndex++);
+    return this.hue;
   }
 
   /** @param {number} time Phaser time in ms. @param {import('./Bullets.js').default} bullets */
@@ -173,7 +194,7 @@ export default class Player {
     // cooldown and hue rules either way.
     if ((this.keys.space.isDown || this.touchFiring) && time >= this.nextFireAt) {
       this.nextFireAt = time + this.fireDelayMs;
-      bullets.fire(this.sprite.x, this.sprite.y - SHIP_H / 2, this.hue);
+      bullets.fire(this.sprite.x, this.sprite.y - this.muzzleOffset, this.nextShotHue());
     }
   }
 
@@ -212,7 +233,7 @@ export default class Player {
 
     if (decision.fire && time >= this.nextFireAt) {
       this.nextFireAt = time + this.fireDelayMs;
-      bullets.fire(this.sprite.x, this.sprite.y - SHIP_H / 2, this.hue);
+      bullets.fire(this.sprite.x, this.sprite.y - this.muzzleOffset, this.nextShotHue());
     }
   }
 

@@ -11,7 +11,9 @@
       {"eval": "window.game.scene.getScene('Title').children.list.filter((o) => o.text && (o.text.includes('DRAG LOWER SCREEN') || o.text.includes('TAP \u25c6 TO FLIP'))).length", "expect": {"equals": 2}},
       {"shot": "shots/e2e-touch-title.png"},
       {"tap": {"gx": 270, "gy": 300}},
-      {"waitForNotScene": "Title", "timeout": 3000},
+      {"waitForScene": "ShipSelect", "timeout": 3000},
+      {"tapObject": "window.game.scene.getScene('ShipSelect').startHit"},
+      {"waitForScene": "Game", "timeout": 3000},
       {"expectScene": "Game"},
       {"eval": "window.game.scene.getScene('Game').demo", "expect": {"equals": false}}
     ]

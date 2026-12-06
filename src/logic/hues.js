@@ -32,6 +32,20 @@ export function flipHue(hue) {
 }
 
 /**
+ * The hue of the shotIndex-th shot for an altHue gun (the Prism ship's
+ * special, v2 M7): shots alternate magenta and cyan REGARDLESS of the
+ * player's current hue — the cycle is a pure function of the shot count, so
+ * it is deterministic and testable (shot 0 magenta, 1 cyan, 2 magenta, ...).
+ * @param {number} shotIndex 0-based count of shots fired so far
+ * @returns {number} HUE_MAGENTA or HUE_CYAN
+ */
+export function altHueForShot(shotIndex) {
+  const i = Number.isFinite(shotIndex) && shotIndex >= 0
+    ? Math.floor(shotIndex) : 0;
+  return i % 2 === 0 ? HUE_MAGENTA : HUE_CYAN;
+}
+
+/**
  * CSS hex string for a hue (HUD/labels), e.g. '#ff2bd6'.
  * @param {number} hue
  * @returns {string}

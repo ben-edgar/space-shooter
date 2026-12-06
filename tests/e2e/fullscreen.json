@@ -50,7 +50,9 @@
       {"waitFor": "window.__fullscreen.toggles >= 1", "timeout": 1500},
       {"expectScene": "Title"},
       {"press": "Space"},
-      {"waitForNotScene": "Title", "timeout": 3000},
+      {"waitForScene": "ShipSelect", "timeout": 3000},
+      {"press": "Space"},
+      {"waitForScene": "Game", "timeout": 3000},
       {"expectScene": "Game"}
     ]
   }

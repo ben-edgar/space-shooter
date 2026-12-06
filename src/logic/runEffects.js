@@ -16,6 +16,12 @@ export const BASE_BULLET_SPEED = 520;
 export const BASE_MOVE_SPEED = 280;
 /** Shard pickup radius with no Magnet stacks (px). M6 consumes this. */
 export const BASE_PICKUP_RADIUS = 70;
+// M7 (ships): when a SHIP is given to deriveEffects, its stats REPLACE the
+// v1 base values above (a run's fire cooldown is the ship's divided by the
+// Rapid Fire rate, its speed the ship's times the Thrust rate, etc.). The
+// Bulwark's 'shieldStart' special adds one free Aegis charge on top of the
+// upgrade stacks; it refills per wave like any Aegis charge.
+export const SHIP_AEGIS_BONUS = 1;
 
 // Per-stack rates (DESIGN.md: Run upgrades table).
 export const RAPID_FIRE_RATE = 0.18; // cooldown divided by 1 + rate*stacks
@@ -76,9 +82,12 @@ export function pickupRadius(stacks, base = BASE_PICKUP_RADIUS) {
   return base * (1 + MAGNET_RATE * n(stacks, 'magnet'));
 }
 
-/** Damage per hit: 1 base, +1 per Overcharge stack. */
-export function bulletDamage(stacks) {
-  return 1 + n(stacks, 'overcharge');
+/**
+ * Damage per hit: `base` (1, or the ship's damage on M7 ships), +1 per
+ * Overcharge stack.
+ */
+export function bulletDamage(stacks, base = 1) {
+  return base + n(stacks, 'overcharge');
 }
 
 /** Bullets per volley: 1 base, +1 per Spread stack. */
@@ -108,9 +117,12 @@ export function pierceExtra(stacks) {
   return n(stacks, 'piercing');
 }
 
-/** Aegis shield charges: equal to the stack count (max 2), refilled per wave. */
-export function aegisCharges(stacks) {
-  return n(stacks, 'aegis');
+/**
+ * Aegis shield charges: the stack count (max 2) plus an optional ship bonus
+ * (the Bulwark's 'shieldStart' special, M7). Refilled per wave.
+ */
+export function aegisCharges(stacks, shipBonus = 0) {
+  return n(stacks, 'aegis') + shipBonus;
 }
 
 /**
@@ -127,17 +139,25 @@ export function dropMods(stacks) {
 
 /**
  * Every derived stat in one plain object — the shape the Game scene caches as
- * `runEffects` and Bullets/Player read. Pure function of the stacks.
+ * `runEffects` and Bullets/Player read. Pure function of the stacks and, on
+ * M7, the ship: when `ship` (a src/logic/ships.js entry) is given, its speed,
+ * fireCooldownMs and damage REPLACE the v1 base values, and its 'shieldStart'
+ * special adds SHIP_AEGIS_BONUS Aegis charges on top of the stacks.
  * @param {Object<string, number>} stacks run stacks (freshStacks shape)
+ * @param {{speed?: number, fireCooldownMs?: number, damage?: number,
+ *          special?: string}|null} [ship] the ship's stat line, or null
  */
-export function deriveEffects(stacks = {}) {
+export function deriveEffects(stacks = {}, ship = null) {
   const mods = dropMods(stacks);
+  const aegisBonus = ship && ship.special === 'shieldStart'
+    ? SHIP_AEGIS_BONUS : 0;
   return {
-    fireCooldownMs: fireCooldownMs(stacks),
+    fireCooldownMs: fireCooldownMs(
+      stacks, ship?.fireCooldownMs ?? BASE_FIRE_COOLDOWN_MS),
     bulletSpeed: bulletSpeed(stacks),
-    moveSpeed: moveSpeed(stacks),
+    moveSpeed: moveSpeed(stacks, ship?.speed ?? BASE_MOVE_SPEED),
     pickupRadius: pickupRadius(stacks),
-    damage: bulletDamage(stacks),
+    damage: bulletDamage(stacks, ship?.damage ?? 1),
     volley: volleySize(stacks),
     volleyAngles: volleyAngles(volleySize(stacks)), // radians
     pierceExtra: pierceExtra(stacks),
@@ -145,7 +165,7 @@ export function deriveEffects(stacks = {}) {
     homing: n(stacks, 'homing') > 0,
     novaFlip: n(stacks, 'novaFlip') > 0,
     wingDrone: n(stacks, 'wingDrone') > 0,
-    aegis: aegisCharges(stacks),
+    aegis: aegisCharges(stacks, aegisBonus),
     dropBonus: mods.dropBonus,
     valueBonus: mods.valueBonus,
   };

@@ -2,7 +2,8 @@
 // controls hint, layered over the attract-mode game — the real Game scene
 // launched underneath with { attract: true } (autopilot ship, waves and
 // starfield, no HUD, no keyboard) and dimmed with a translucent overlay.
-// SPACE boots a fresh Game scene (?demo=1 still applies when present, since
+// SPACE / tap routes to the ShipSelect screen (v2 M7), which equips a ship
+// and boots the fresh Game scene (?demo=1 still applies when present, since
 // the Game scene reads it from the URL itself).
 /* global Phaser */
 import { initSfx } from '../audio/Sfx.js';
@@ -112,13 +113,18 @@ export default class Title extends Phaser.Scene {
       this.onTapStart = (pointer) => {
         if (this.time.now < this.armedAt) return;
         if (this.input.hitTestPointer(pointer).length > 0) return; // a button
-        this.scene.start('Game', {});
+        this.startRun();
       };
       this.input.on('pointerdown', this.onTapStart);
       this.events.once('shutdown', () => {
         this.input.off('pointerdown', this.onTapStart);
       });
     }
+  }
+
+  /** M7 routing: the Title hands off to ship select, never straight to Game. */
+  startRun() {
+    this.scene.start('ShipSelect');
   }
 
   /** Place every element against the base rect / full canvas. */
@@ -137,12 +143,10 @@ export default class Title extends Phaser.Scene {
     // Phaser 3.90 removed the Key.justDown property; the JustDown() function
     // is the supported one-shot press check (consumed on read).
     if (time >= this.armedAt && Phaser.Input.Keyboard.JustDown(this.spaceKey)) {
-      // Fresh, non-attract run. The explicit {} matters: Phaser keeps a
-      // scene's previous start data across (re)starts unless new truthy data
-      // is passed, so this clears the attract flag the backdrop was launched
-      // with. Starting the still-running Game scene restarts it in place
-      // (shutdown + create), so nothing from the backdrop leaks through.
-      this.scene.start('Game', {});
+      // Fresh, non-attract run — routed through ShipSelect (M7). The
+      // attract backdrop keeps running underneath until ShipSelect stops it
+      // when the run actually starts.
+      this.startRun();
     }
   }
 }

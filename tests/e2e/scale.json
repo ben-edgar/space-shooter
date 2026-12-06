@@ -13,7 +13,14 @@
         "press": "Space"
       },
       {
-        "waitForNotScene": "Title",
+        "waitForScene": "ShipSelect",
+        "timeout": 3000
+      },
+      {
+        "press": "Space"
+      },
+      {
+        "waitForScene": "Game",
         "timeout": 3000
       },
       {
@@ -74,7 +81,14 @@
         "press": "Space"
       },
       {
-        "waitForNotScene": "Title",
+        "waitForScene": "ShipSelect",
+        "timeout": 3000
+      },
+      {
+        "press": "Space"
+      },
+      {
+        "waitForScene": "Game",
         "timeout": 3000
       },
       {
@@ -151,7 +165,14 @@
         "press": "Space"
       },
       {
-        "waitForNotScene": "Title",
+        "waitForScene": "ShipSelect",
+        "timeout": 3000
+      },
+      {
+        "press": "Space"
+      },
+      {
+        "waitForScene": "Game",
         "timeout": 3000
       },
       {
@@ -208,7 +229,14 @@
         "press": "Space"
       },
       {
-        "waitForNotScene": "Title",
+        "waitForScene": "ShipSelect",
+        "timeout": 3000
+      },
+      {
+        "press": "Space"
+      },
+      {
+        "waitForScene": "Game",
         "timeout": 3000
       },
       {

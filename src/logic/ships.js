@@ -47,6 +47,17 @@ export function shipById(id) {
 }
 
 /**
+ * Is `id` unlocked for a save's unlockedShips list? Defensive like
+ * normalizeUnlocked: unknown ids are never unlocked, the starter always is.
+ * @param {string[]} unlockedShips
+ * @param {string} id
+ * @returns {boolean}
+ */
+export function isUnlocked(unlockedShips, id) {
+  return normalizeUnlocked(unlockedShips).includes(id);
+}
+
+/**
  * Which ships are unlocked for a save's unlockedShips list. Unknown ids in
  * the list are ignored; the starter is always present.
  * @param {string[]} unlockedShips

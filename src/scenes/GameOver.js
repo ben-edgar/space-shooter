@@ -173,6 +173,9 @@ export default class GameOver extends Phaser.Scene {
     // Phaser 3.90 removed the Key.justDown property; the JustDown() function
     // is the supported one-shot press check (consumed on read).
     if (time >= this.armedAt && Phaser.Input.Keyboard.JustDown(this.spaceKey)) {
+      // Retry goes STRAIGHT back into a run with the SAME ship (M7 decision:
+      // a faster loop — ship select is the Title's job, and the run's ship
+      // is the save's equipped ship, which ShipSelect persisted on start).
       // Explicit {} so a previous start payload never lingers.
       this.scene.start('Game', {});
     }

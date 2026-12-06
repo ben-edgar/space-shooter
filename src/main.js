@@ -2,12 +2,13 @@
 // ?scene=<Key> boots that scene first (Phaser boots the first scene in the
 // list); ?demo=1 alone starts the Game scene in attract mode.
 import Title from './scenes/Title.js';
+import ShipSelect from './scenes/ShipSelect.js';
 import Game from './scenes/Game.js';
 import GameOver from './scenes/GameOver.js';
 import { isDemoMode, requestedScene } from './urlOptions.js';
 
-const allScenes = [Title, Game, GameOver];
-const SCENES_BY_KEY = { Title, Game, GameOver };
+const allScenes = [Title, ShipSelect, Game, GameOver];
+const SCENES_BY_KEY = { Title, ShipSelect, Game, GameOver };
 
 let sceneList = allScenes;
 const requested = requestedScene();

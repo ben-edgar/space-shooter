@@ -6,12 +6,14 @@ import assert from 'node:assert/strict';
 
 import {
   BASE_FIRE_COOLDOWN_MS, BASE_BULLET_SPEED, BASE_MOVE_SPEED,
-  BASE_PICKUP_RADIUS, SPREAD_STEP_DEG,
+  BASE_PICKUP_RADIUS, SPREAD_STEP_DEG, RAPID_FIRE_RATE, THRUST_RATE,
+  SHIP_AEGIS_BONUS,
   fireCooldownMs, bulletSpeed, moveSpeed, pickupRadius,
   bulletDamage, volleySize, volleyAngles, pierceExtra,
   aegisCharges, dropMods, deriveEffects, NO_EFFECTS,
   steerToward, normalizeAngle,
 } from '../src/logic/runEffects.js';
+import { shipById } from '../src/logic/ships.js';
 import {
   UPGRADE_POOL, draftUpgrades, freshStacks, takeUpgrade, upgradeById,
 } from '../src/logic/upgrades.js';
@@ -261,4 +263,43 @@ test('moveHighlight wraps around both ways', () => {
   assert.equal(moveHighlight(0, -1, 3), 2); // wraps backward
   assert.equal(moveHighlight(1, -1, 3), 0);
   assert.equal(moveHighlight(1, 0, 3), 1);
+});
+// --- M7: ship-aware derivation --------------------------------------------------
+
+test('deriveEffects with a ship replaces the base speed/cooldown/damage', () => {
+  const wasp = shipById('wasp');
+  const eff = deriveEffects({}, wasp);
+  assert.equal(eff.moveSpeed, wasp.speed); // 350, not the 280 v1 base
+  assert.equal(eff.fireCooldownMs, wasp.fireCooldownMs); // 160, not 220
+  assert.equal(eff.damage, wasp.damage);
+  // Bullet speed is not ship-dependent.
+  assert.equal(eff.bulletSpeed, BASE_BULLET_SPEED);
+  // And without a ship, the v1 bases are untouched.
+  assert.equal(deriveEffects({}).moveSpeed, BASE_MOVE_SPEED);
+});
+
+test('ship stats combine multiplicatively with run stacks', () => {
+  const bulwark = shipById('bulwark');
+  const stacks = { ...freshStacks(), thrust: 2, rapidFire: 1, overcharge: 1 };
+  const eff = deriveEffects(stacks, bulwark);
+  assert.ok(Math.abs(eff.moveSpeed - bulwark.speed * (1 + THRUST_RATE * 2)) < 1e-9);
+  assert.ok(Math.abs(eff.fireCooldownMs
+    - bulwark.fireCooldownMs / (1 + RAPID_FIRE_RATE * 1)) < 1e-9);
+  assert.equal(eff.damage, bulwark.damage + 1); // ship damage + Overcharge
+});
+
+test("Bulwark's shieldStart special adds one Aegis charge on top of stacks", () => {
+  const bulwark = shipById('bulwark');
+  assert.equal(deriveEffects({}, bulwark).aegis, SHIP_AEGIS_BONUS);
+  assert.equal(deriveEffects(s('aegis', 2), bulwark).aegis, 2 + SHIP_AEGIS_BONUS);
+  // Other ships get no bonus; aegis stays stack-driven for them.
+  assert.equal(deriveEffects({}, shipById('prism')).aegis, 0);
+  assert.equal(deriveEffects(s('aegis', 1), shipById('wasp')).aegis, 1);
+});
+
+test('bulletDamage/aegisCharges accept their ship base parameters', () => {
+  assert.equal(bulletDamage({}, 2), 2);
+  assert.equal(bulletDamage(s('overcharge', 2), 1), 3);
+  assert.equal(aegisCharges(s('aegis', 1), 1), 2);
+  assert.equal(aegisCharges({}, 0), 0);
 });

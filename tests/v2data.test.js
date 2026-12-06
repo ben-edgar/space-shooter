@@ -12,7 +12,7 @@ import { rollDrop, addShards, canAfford, trySpend } from '../src/logic/economy.j
 import {
   UPGRADE_POOL, RARITIES, upgradeById, draftUpgrades, freshStacks, takeUpgrade,
 } from '../src/logic/upgrades.js';
-import { SHIPS, STARTER_SHIP_ID, shipById, normalizeUnlocked } from '../src/logic/ships.js';
+import { SHIPS, STARTER_SHIP_ID, shipById, normalizeUnlocked, isUnlocked } from '../src/logic/ships.js';
 import {
   PERM_TRACKS, trackById, nextTierPrice,
   COSMETICS, DEFAULT_COSMETICS, cosmeticById, totalCosmeticCost,

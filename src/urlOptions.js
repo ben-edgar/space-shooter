@@ -11,6 +11,8 @@
 //                  upgrade (must be a pool id; unknown ids are ignored)
 // ?shards=N        debug seam: spawn N shard pickups mid-screen at Game
 //                  start (for shard screenshots; clamped to 1..40)
+// ?ship=<id>       debug seam: boot the Game with that ship (src/logic/
+//                  ships.js id; unknown ids fall back to the equipped ship)
 import { makeRng, makeRngChannels } from './logic/rng.js';
 
 function getParams() {
@@ -126,4 +128,15 @@ export function shardSpawnCount() {
 export function godMode() {
   const god = getParams().get('god');
   return god === '1' || god === 'true';
+}
+
+/**
+ * The raw ?ship=<id> value, or null when absent. Debug seam for the M7 ship
+ * flow: the Game boots with that ship instead of the save's equipped one
+ * (unknown ids fall back via shipById), so specs and screenshots can fly
+ * any ship with ?scene=Game&ship=<id>.
+ * @returns {string|null}
+ */
+export function requestedShipId() {
+  return getParams().get('ship');
 }
