@@ -149,7 +149,20 @@ Log of the overnight build. Most recent at the bottom (summary goes on top when 
   denied sound when saveGame fails; ?demo=1 keeps the default cosmetic look.
   Known gap: `settings.screenShake` still has no consumer (M10 settings will
   wire it). 232 unit tests, 69 e2e specs pass.
-- Next: milestone 9 (juice and feel).
+- **M9 (juice + balance): DONE (reviewer verdict SHIP).** Per-type death
+  effects (sniper shatter, tank ring+shake, splitter double-ring, kamikaze
+  directional cone, splitling pop), staggered card reveal with glow + outro,
+  "+N" shard popups + HUD pulse, score popups capped at 12, and a single
+  `Game.shake()` door gated by `settings.screenShake` (now has its first
+  consumer; e2e-proven both ways). Balance retune in data tables (drop
+  chances down, type-mix caps, hard cap 8 snipers/formation); new
+  tests/balance.test.js pins economy projections: cum(4)≈23, cum(6)≈53,
+  cum(10)≈135 → wasp (100) after ~3 improving runs, all documented in DESIGN.
+  Post-review: removed a mid-animation e2e assertion (flake suspect) and
+  disabled card interactivity during the 200ms outro. One unexplained e2e
+  flake seen once in 3 full-suite runs (couldn't reproduce in ~8 more);
+  watch for it in M11 QA. 242 unit tests, 77 e2e specs pass.
+- Next: milestone 10 (menus and settings).
 
 ## Decisions
 

@@ -20,13 +20,12 @@
     "timeout": 30000
    },
    {
-    "name": "record whether the reveal animation is still in flight when we pick (printed, not asserted — timing)",
-    "eval": "(() => { const g = window.game.scene.getScene('Game'); window.__revealInFlight = !g.upgradeScreen.revealDone; return [g.upgradeScreen.cards.length, g.upgradeScreen.hitAreas.length, window.__revealInFlight]; })()",
+    "name": "cards and hit areas exist at pick time (reveal may or may not still be in flight \u2014 timing)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); window.__revealInFlight = !g.upgradeScreen.revealDone; return [g.upgradeScreen.cards.length, g.upgradeScreen.hitAreas.length]; })()",
     "expect": {
      "equals": [
       3,
-      3,
-      true
+      3
      ]
     }
    },
@@ -85,7 +84,7 @@
   ]
  },
  {
-  "name": "m9: settings.screenShake=false (seeded save) suppresses every camera shake — player hit included",
+  "name": "m9: settings.screenShake=false (seeded save) suppresses every camera shake \u2014 player hit included",
   "viewport": "small",
   "query": "scene=Game&wave=1&god=1",
   "storage": {
@@ -129,7 +128,7 @@
   ]
  },
  {
-  "name": "m9: control — with the default save the same player hit DOES shake (the seam counts real shakes)",
+  "name": "m9: control \u2014 with the default save the same player hit DOES shake (the seam counts real shakes)",
   "viewport": "small",
   "query": "scene=Game&wave=1&god=1",
   "steps": [
@@ -187,7 +186,7 @@
   ]
  },
  {
-  "name": "m9: busy wave 8 screenshot — desktop (demo autopilot mid-fight: popups + death effects)",
+  "name": "m9: busy wave 8 screenshot \u2014 desktop (demo autopilot mid-fight: popups + death effects)",
   "viewport": "desktop",
   "query": "scene=Game&wave=8&god=1&demo=1",
   "steps": [
@@ -208,7 +207,7 @@
   ]
  },
  {
-  "name": "m9: busy wave 8 screenshot — phone (demo autopilot mid-fight: popups + death effects)",
+  "name": "m9: busy wave 8 screenshot \u2014 phone (demo autopilot mid-fight: popups + death effects)",
   "viewport": "phone",
   "query": "scene=Game&wave=8&god=1&demo=1",
   "steps": [

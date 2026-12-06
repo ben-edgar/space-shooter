@@ -171,6 +171,8 @@ export function showUpgradeCards(scene, cards, opts) {
     playOutro(pickIndex) {
       if (destroyed || outro) return;
       outro = true;
+      // Fading cards must not eat taps meant for the (now live) world.
+      for (const item of items) item.bg.disableInteractive();
       const all = [];
       for (const item of items) {
         all.push(item.bg, item.name, item.rarity, item.desc, item.key);
