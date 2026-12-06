@@ -1,9 +1,10 @@
-# space-shooter
+# space-shooter (HUEBREAKER)
 
-An original arcade space shooter in the browser: one screen, the player's ship
-moves along the bottom, enemy waves fly in formation and dive at the player.
-The concept, twist and milestones are in `DESIGN.md`. It's a small game meant to
-feel polished, to be played for fun and shared with friends.
+An original arcade space shooter in the browser. The player's ship moves along
+the bottom, enemy waves fly in formation and dive at the player, and hue matching
+is the core rule: enemies are magenta or cyan, and only a matching shot damages
+them. The concept and design are in `DESIGN.md`. It's meant to feel polished,
+to be played for fun and shared with friends, on desktop and on phones.
 
 ## Keep it original
 
@@ -15,8 +16,8 @@ art, music or levels.
 
 - Phaser 3.90.0, loaded globally from `vendor/phaser-3.90.0.min.js`. Use the
   Phaser **3** API.
-- jsfxr for sound effects, loaded globally from `vendor/sfxr.js`. Generate sounds in code
-  (`sfxr.generate("laserShoot")` etc.); see `docs/jsfxr-README.md`.
+- jsfxr for sound effects, loaded globally from `vendor/sfxr.js`. Generate sounds
+  in code (`sfxr.generate("laserShoot")` etc.); see `docs/jsfxr-README.md`.
 - Game code is ES modules in `src/`, entry `src/main.js`, loaded by `index.html`.
 - No npm packages, no build step, no CDNs, no internet. Everything needed is in
   this repo. Don't install anything.
@@ -25,64 +26,117 @@ art, music or levels.
 
 **When unsure of a Phaser API, look it up, don't guess:**
 `grep -n "methodName" docs/phaser-3.90.0.d.ts` has every class, method and
-config option with its doc comment.
+config option with its doc comment. Never grep `vendor/`: it's minified, and one
+match prints a huge line.
 
 ## Code layout
 
 Small files by area: `src/main.js` (game config), `src/scenes/` (one file per
-scene: title, game, game over), and modules for player, enemies, waves, effects
-and audio. Keep game rules (wave layouts, dive paths, scoring, difficulty) in
-plain modules under `src/logic/` that do not use Phaser, so they can be tested
-in Node.
+scene), `src/entities/`, `src/audio/`, `src/ui/`. Keep game rules and data
+(waves, enemy stats, upgrades, prices, save format, scoring) in plain modules
+under `src/logic/` that don't use Phaser, so they can be tested in Node.
+
+Keep `window.game` (the Phaser game) exposed; the test tools rely on it.
 
 ## Commands
 
-- Tests: `node --test tests/` (Node's built-in runner, no packages).
-- Screenshot: `scripts/shot.sh [query] [out.png] [wait_ms]`, for example
-  `scripts/shot.sh "demo=1" shots/m3-demo.png 6000`. It prints `OK <path>`.
-  Exit code 2 means the page threw JavaScript errors, which it prints: fix
-  them before anything else. Then open the PNG with the read tool and look at it.
+- Unit tests: `node --test tests/` (Node's built-in runner, no packages).
+- Syntax check a file: `node --check src/path/file.js`. There is no linter in
+  this repo; don't run `npx` anything.
+- Input and UI tests: `node scripts/play.mjs tests/e2e/<spec>.json` (or several
+  specs, or `tests/e2e/*.json`). It starts its own headless Chrome and server,
+  sets the screen size, presses keys, taps and drags, reads game state and checks
+  it. Run `node scripts/play.mjs --help` for the spec format, and copy from the
+  existing specs in `tests/e2e/`. Exit codes: 0 pass, 1 a check failed, 2 the page
+  threw JavaScript errors (fix those first), 3 the tool itself had a problem.
+  Once the game scales to the screen, tap in game coordinates
+  (`{"tap":{"gx":270,"gy":900}}`) or tap the object itself
+  (`{"tapObject":"window.game.scene.getScene('Hangar').buyButton"}`), not CSS
+  pixels. `{"resize":"phone-landscape"}` changes the screen size mid-spec. To
+  prove a scene ended, use `waitForNotScene`, since a scene can keep running as
+  another one's background.
+- Screenshot: `scripts/shot.sh [query] [out.png] [wait_ms] [WxH]`, for example
+  `scripts/shot.sh "demo=1" shots/m3-demo.png 6000 390x844`. It prints
+  `OK <path>`; exit code 2 means JavaScript errors, which it prints. Then open the
+  PNG with the read tool and look at it.
 - Run it yourself: `python3 -m http.server 8080`, then http://localhost:8080.
 
-## Required URL options (build these early)
+`shots/` is ignored by git on purpose. Never `git add` it; screenshots are for
+looking at, not committing.
 
-- `?demo=1`: the game plays itself (the ship moves and fires on its own), like an
-  arcade attract mode. Used for screenshots and as the title-screen background.
-- `?scene=<Key>`: start directly in that scene (e.g. `?scene=GameOver`), so
-  any screen can be screenshotted.
+## URL options (keep them working, add more as needed)
+
+- `?demo=1`: the game plays itself, like an arcade attract mode. Used for
+  screenshots and as the title-screen background.
+- `?scene=<Key>`: start directly in that scene, so any screen can be tested.
+- Add more debug options whenever they make testing easier, e.g. `?wave=N`,
+  `?seed=N` for deterministic randomness, or starting with currency or upgrades.
+  List every option in `README.md`.
 
 ## Definition of done for every milestone
 
 1. `node --test tests/` passes, with tests for any new `src/logic/` code.
-2. `scripts/shot.sh` exits 0 for the screens the milestone touched.
-3. You opened those screenshots and they show what the milestone promised.
-4. `PROGRESS.md` has an entry: milestone, what was done, how it was checked,
-   known issues.
-5. A commit with a message naming the milestone. In this repo, committing after
-   each finished milestone is expected without asking. Never push.
+2. Every input the milestone adds or changes (keys, taps, drags, buttons, menus)
+   has a `tests/e2e/` spec that actually presses it and checks the result. Last
+   time a "press Space to start" screen shipped where Space did nothing, because
+   nothing pressed it. A screenshot is not an input test.
+3. The whole suite passes: `node --test tests/` and
+   `node scripts/play.mjs tests/e2e/*.json`.
+   If a change breaks an existing test or spec, change the test only when the
+   behavior was meant to change (e.g. a new screen size or save format), and keep
+   what it checks. Never delete or weaken a check just to make it pass.
+4. You took screenshots of the screens the milestone touched, at desktop and
+   phone sizes, opened them, and they show what the milestone promised.
+5. `PROGRESS.md` has an entry (written by the orchestrator): milestone, what was
+   done, how it was checked, known issues.
+6. A commit naming the milestone, then `git push`. In this repo, committing and
+   pushing the current feature branch after each finished milestone is expected
+   without asking.
+
+## Editing safely
+
+- Read a file before you edit or rewrite it, every time. Prefer small edits over
+  rewriting whole files; a rewrite last time silently dropped bullet collisions.
+- Never throw away uncommitted work: no `git checkout <file>`, `git restore`,
+  `git reset` or `git stash drop`. Commit before you start debugging ("wip" commits
+  are fine), and remove debug code with an edit. Last time `git checkout` of one file wiped a whole
+  milestone's work.
+- If a command is blocked by the safety rules, take a different approach. Don't
+  reword the same command to get past the block.
+- Kill only processes you started, by PID. Never `pkill` or `killall`.
 
 ## Working as the main agent (orchestrator)
 
-- Work through `DESIGN.md` milestones in order. Don't start extras until every
-  milestone is done; polish beats new features.
+- Work through the milestones in order. Don't start extras until every milestone
+  is done; polish beats new features.
 - Build each milestone with the subagent chain worker → reviewer → worker. Give
-  each subagent everything it needs in its task: the milestone text from
-  `DESIGN.md`, the files to touch, and the definition of done above. Subagents
-  remember nothing between tasks.
+  each subagent everything it needs in its task: the milestone text, the design
+  details it needs, the files to touch, and the definition of done above.
+  Subagents remember nothing between tasks.
+- Split big milestones into several worker tasks rather than one huge one.
 - Never run two subagents that edit the same file at the same time. Run at most
   4 subagents at once.
-- Check each milestone against the definition of done yourself before moving on.
+- You own `PROGRESS.md`; subagents don't edit it.
+- Check each milestone against the definition of done yourself before moving on:
+  run the suites and look at the screenshots, don't take a subagent's word for it.
 - Stuck rule: after 3 failed attempts at the same problem, write it up in
   `PROGRESS.md` under "Blocked", work around it or skip it, and move on.
 
 ## Working as a subagent
 
-Do only the task you were given and report what you changed and how you checked
-it. Don't start subagents of your own.
+- Do only the task you were given. Don't start subagents of your own, and don't
+  edit `PROGRESS.md`.
+- Report what you changed, which checks you ran and their actual output.
+- When you fix a reviewer's findings, check each claim against the code first.
+  Reviewers are sometimes wrong; if a claim is wrong, say so and don't change the
+  code for it.
 
 ## Never
 
 - Delete files (the safety rules block it). Overwrite them, or leave them and
   note it in `PROGRESS.md`.
-- Edit `vendor/`, `docs/` or `scripts/shot.sh`.
-- Push, rewrite git history, or install anything.
+- Edit `vendor/`, `docs/` or `scripts/` (the test tools). You may add and edit
+  specs in `tests/e2e/`. If a tool seems broken, note it in `PROGRESS.md` and work
+  around it.
+- Push to `main`, force-push, rewrite git history, open pull requests, or install
+  anything.

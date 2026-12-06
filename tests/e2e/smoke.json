@@ -1,0 +1,82 @@
+[
+  {
+    "name": "title to game",
+    "viewport": "small",
+    "steps": [
+      {"wait": 800},
+      {"expectScene": "Title"},
+      {"eval": "window.game.scene.isActive('Title')", "expect": {"equals": true}},
+      {"shot": "shots/e2e-title.png"},
+      {"press": "Space"},
+      {"waitForNotScene": "Title", "timeout": 3000},
+      {"expectScene": "Game"},
+      {"eval": "window.game.scene.getScene('Game').attract", "expect": {"equals": false}},
+      {"eval": "window.game.scene.getScene('Game').demo", "expect": {"equals": false}},
+      {"shot": "shots/e2e-game.png"}
+    ]
+  },
+  {
+    "name": "arrow keys move the ship",
+    "viewport": "small",
+    "query": "scene=Game",
+    "steps": [
+      {"wait": 800},
+      {"expectScene": "Game"},
+      {"eval": "Math.round(window.game.scene.getScene('Game').player.sprite.x)", "expect": {"equals": 240}},
+      {"hold": "ArrowLeft", "ms": 400},
+      {"eval": "Math.round(window.game.scene.getScene('Game').player.sprite.x)", "expect": {"lt": 200}},
+      {"hold": "ArrowRight", "ms": 800},
+      {"eval": "Math.round(window.game.scene.getScene('Game').player.sprite.x)", "expect": {"gt": 280}},
+      {"press": "A", "ms": 200},
+      {"eval": "window.__xAfterA = window.game.scene.getScene('Game').player.sprite.x; true"},
+      {"hold": "D", "ms": 300},
+      {"eval": "window.game.scene.getScene('Game').player.sprite.x > window.__xAfterA", "expect": {"equals": true}}
+    ]
+  },
+  {
+    "name": "P pauses and resumes",
+    "viewport": "small",
+    "query": "scene=Game",
+    "steps": [
+      {"wait": 800},
+      {"eval": "window.game.scene.getScene('Game').gamePaused", "expect": {"truthy": false}},
+      {"press": "P"},
+      {"waitFor": "window.game.scene.getScene('Game').gamePaused === true", "timeout": 1500},
+      {"hold": "ArrowLeft", "ms": 300},
+      {"eval": "Math.round(window.game.scene.getScene('Game').player.sprite.x)", "expect": {"equals": 240}},
+      {"press": "P"},
+      {"waitFor": "window.game.scene.getScene('Game').gamePaused === false", "timeout": 1500},
+      {"hold": "ArrowLeft", "ms": 300},
+      {"eval": "window.game.scene.getScene('Game').player.sprite.x", "expect": {"lt": 230}}
+    ]
+  },
+  {
+    "name": "game over to retry",
+    "viewport": "small",
+    "query": "scene=GameOver",
+    "steps": [
+      {"wait": 800},
+      {"expectScene": "GameOver"},
+      {"shot": "shots/e2e-gameover.png"},
+      {"press": "Space"},
+      {"waitForNotScene": "GameOver", "timeout": 3000},
+      {"expectScene": "Game"},
+      {"eval": "window.game.scene.getScene('Game').attract", "expect": {"equals": false}}
+    ]
+  },
+  {
+    "name": "high score persists in localStorage",
+    "viewport": "small",
+    "query": "scene=GameOver",
+    "storage": {"huebreaker.highscore": "1234"},
+    "steps": [
+      {"wait": 500},
+      {"expectStorage": {"key": "huebreaker.highscore", "equals": "1234"}},
+      {"reload": true},
+      {"wait": 300},
+      {"expectStorage": {"key": "huebreaker.highscore", "equals": "1234"}},
+      {"clearStorage": true},
+      {"expectStorage": {"key": "huebreaker.highscore", "exists": false}}
+    ]
+  }
+]

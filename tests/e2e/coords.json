@@ -1,0 +1,268 @@
+[
+  {
+    "name": "coords: gx/gy tap and drag in game space (desktop mouse)",
+    "viewport": "small",
+    "query": "scene=Title",
+    "steps": [
+      {
+        "wait": 600
+      },
+      {
+        "tap": {
+          "gx": 100,
+          "gy": 200
+        }
+      },
+      {
+        "eval": "[Math.round(window.game.input.activePointer.x), Math.round(window.game.input.activePointer.y)]",
+        "expect": {
+          "equals": [
+            100,
+            200
+          ]
+        }
+      },
+      {
+        "eval": "[Math.round(window.game.input.activePointer.worldX), Math.round(window.game.input.activePointer.worldY)]",
+        "expect": {
+          "equals": [
+            100,
+            200
+          ]
+        }
+      },
+      {
+        "drag": {
+          "gfrom": [
+            400,
+            500
+          ],
+          "gto": [
+            60,
+            120
+          ],
+          "ms": 300
+        }
+      },
+      {
+        "eval": "[Math.round(window.game.input.activePointer.x), Math.round(window.game.input.activePointer.y)]",
+        "expect": {
+          "equals": [
+            60,
+            120
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "coords: gx/gy tap and drag in game space (phone touch)",
+    "viewport": "phone",
+    "query": "scene=Title",
+    "steps": [
+      {
+        "wait": 600
+      },
+      {
+        "tap": {
+          "gx": 120,
+          "gy": 300
+        }
+      },
+      {
+        "eval": "[Math.round(window.game.input.activePointer.x), Math.round(window.game.input.activePointer.y)]",
+        "expect": {
+          "equals": [
+            120,
+            300
+          ]
+        }
+      },
+      {
+        "eval": "[Math.round(window.game.input.activePointer.worldX), Math.round(window.game.input.activePointer.worldY)]",
+        "expect": {
+          "equals": [
+            120,
+            300
+          ]
+        }
+      },
+      {
+        "drag": {
+          "gfrom": [
+            100,
+            500
+          ],
+          "gto": [
+            150,
+            100
+          ],
+          "ms": 300
+        }
+      },
+      {
+        "eval": "[Math.round(window.game.input.activePointer.x), Math.round(window.game.input.activePointer.y)]",
+        "expect": {
+          "equals": [
+            150,
+            100
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "coords: gx/gy and tapObject when the canvas is scaled to half size (CSS 240x320)",
+    "viewport": "small",
+    "query": "scene=Title",
+    "steps": [
+      {
+        "wait": 600
+      },
+      {
+        "eval": "window.game.canvas.style.width = '240px'; window.game.canvas.style.height = '320px'; window.game.scale.refresh(); [Math.round(window.game.canvas.getBoundingClientRect().width), Math.round(window.game.canvas.getBoundingClientRect().height)]",
+        "expect": {
+          "equals": [
+            240,
+            320
+          ]
+        }
+      },
+      {
+        "wait": 200
+      },
+      {
+        "tap": {
+          "gx": 300,
+          "gy": 400
+        }
+      },
+      {
+        "eval": "[Math.round(window.game.input.activePointer.x), Math.round(window.game.input.activePointer.y)]",
+        "expect": {
+          "equals": [
+            300,
+            400
+          ]
+        }
+      },
+      {
+        "drag": {
+          "gfrom": [
+            50,
+            60
+          ],
+          "gto": [
+            440,
+            600
+          ],
+          "ms": 200
+        }
+      },
+      {
+        "eval": "[Math.round(window.game.input.activePointer.x), Math.round(window.game.input.activePointer.y)]",
+        "expect": {
+          "equals": [
+            440,
+            600
+          ]
+        }
+      },
+      {
+        "tapObject": "window.game.scene.getScene('Title').children.list.find((o) => o.text === 'PRESS SPACE')"
+      },
+      {
+        "eval": "[Math.round(window.game.input.activePointer.x), Math.round(window.game.input.activePointer.y)]",
+        "expect": {
+          "equals": [
+            240,
+            380
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "coords: tapObject taps the centre of a Phaser object",
+    "viewport": "small",
+    "query": "scene=Title",
+    "steps": [
+      {
+        "wait": 600
+      },
+      {
+        "eval": "window.__prompt = window.game.scene.getScene('Title').children.list.find((o) => o.text === 'PRESS SPACE'); window.__c = window.__prompt.getBounds(); [Math.round(window.__c.centerX), Math.round(window.__c.centerY)]",
+        "expect": {
+          "equals": [
+            240,
+            380
+          ]
+        }
+      },
+      {
+        "tapObject": "window.__prompt"
+      },
+      {
+        "eval": "[Math.round(window.game.input.activePointer.x), Math.round(window.game.input.activePointer.y)]",
+        "expect": {
+          "equals": [
+            240,
+            380
+          ]
+        }
+      },
+      {
+        "tapObject": "window.game.scene.getScene('Title').children.list.find((o) => o.text && o.text.startsWith('HUE-MATCHING'))",
+        "ms": 120
+      },
+      {
+        "eval": "Math.round(window.game.input.activePointer.y)",
+        "expect": {
+          "equals": 204
+        }
+      }
+    ]
+  },
+  {
+    "name": "coords: resize changes the viewport mid-spec",
+    "viewport": "small",
+    "steps": [
+      {
+        "wait": 300
+      },
+      {
+        "eval": "[window.innerWidth, window.innerHeight]",
+        "expect": {
+          "equals": [
+            480,
+            640
+          ]
+        }
+      },
+      {
+        "resize": "phone-landscape"
+      },
+      {
+        "eval": "[window.innerWidth, window.innerHeight]",
+        "expect": {
+          "equals": [
+            844,
+            390
+          ]
+        }
+      },
+      {
+        "resize": "600x900"
+      },
+      {
+        "eval": "[window.innerWidth, window.innerHeight]",
+        "expect": {
+          "equals": [
+            600,
+            900
+          ]
+        }
+      }
+    ]
+  }
+]

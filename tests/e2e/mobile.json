@@ -1,0 +1,17 @@
+{
+  "name": "phone viewport and touch delivery",
+  "viewport": "phone",
+  "steps": [
+    {"wait": 800},
+    {"expectScene": "Title"},
+    {"eval": "[screen.width, screen.height, window.devicePixelRatio]", "expect": {"equals": [390, 844, 2]}},
+    {"shot": "shots/e2e-mobile-title.png"},
+    {"eval": "window.__touches = []; window.addEventListener('touchstart', (e) => window.__touches.push([Math.round(e.touches[0].clientX), Math.round(e.touches[0].clientY)]), {passive: true}); window.__pointers = 0; window.addEventListener('pointerdown', () => window.__pointers++); true"},
+    {"tap": {"x": 100, "y": 500}},
+    {"eval": "window.__touches", "expect": {"equals": [[100, 500]]}},
+    {"eval": "window.__pointers", "expect": {"gt": 0}},
+    {"drag": {"from": [300, 600], "to": [100, 600], "ms": 300}},
+    {"eval": "window.__touches.length", "expect": {"equals": 2}},
+    {"shot": "shots/e2e-mobile-after-touch.png"}
+  ]
+}
