@@ -1,6 +1,73 @@
 # PROGRESS
 
-## Morning summary
+## Morning summary (overnight-v2)
+
+**HUEBREAKER v2 is complete.** All 11 milestones of `OVERNIGHT-v2.md` are built,
+reviewed (worker → reviewer → worker chains; every reviewer verdict enforced),
+and committed on branch `overnight-v2` (~30 commits, pushed). Final state:
+**257 Node unit tests and 85 e2e specs, all passing**, zero page errors.
+
+**What got built on top of v1:**
+- **Any screen size:** Phaser `Scale.EXPAND` with a 540×960 portrait base that
+  holds all gameplay/UI; extra space is starfield. Fullscreen via F key +
+  on-screen button. `?wave=N`, `?seed=N` (frame-rate-invariant seeded RNG
+  channels), plus `?god=1`, `?shards=N`, `?upgrade=<id>`, `?ship=<id>`,
+  `?touch=1` debug options.
+- **Touch:** drag-lower-screen to move, hold to auto-fire, big ◆ hue-flip
+  button, pause button, tap-to-start everywhere, touch hints. Keyboard is
+  unchanged.
+- **Save system:** versioned localStorage save (shards, ships, permanent
+  upgrades, cosmetics, high score, settings) with per-field sanitization, v1
+  high-score fold-in, corrupt/old/future-version resilience and a downgrade
+  guard.
+- **Enemy roster:** diver, sniper (aimed shots), armored tank (4 hp, flash,
+  enrage), splitter (→ 2 splitlings), kamikaze (straight fast dive) — distinct
+  shapes, deaths and death effects; wave makeup is data with a Node-tested
+  economy projection (`tests/balance.test.js`).
+- **Run upgrades:** 3 drafted cards after every wave (rarities, seeded, keys
+  1/2/3 + arrows/Space + tap), 15 effects including hue-play ones (Phase
+  Rounds, Nova Flip, Wing Drone), reset per run.
+- **Currency + shop:** shard drops/collection/sweep, Hangar with Ships /
+  Upgrades / Cosmetics tabs, 4 ships (Whisper/Wasp/Bulwark/Prism with an
+  alternating-hue gun), 4 permanent tracks, 14 cosmetics that actually render.
+- **Menus:** Title → Hangar / ShipSelect → Game → pause (resume/settings/quit
+  with banking) → GameOver → Hangar or retry; Settings (volume that really
+  changes loudness, screen shake); device-aware How-to-play.
+
+**How to play:** `python3 -m http.server 8080`, open http://localhost:8080.
+Desktop: Space to start, arrows/AD move, Space fires, X/Shift flips hue,
+1/2/3 or arrows+Space pick upgrades, P pause, M mute, F fullscreen, H Hangar,
+S settings, ? how-to. Phone: tap to start, drag lower screen to move, hold to
+fire, tap ◆ to flip, tap ▮▮ to pause; everything is tappable. Test tools:
+`node --test tests/` and `node scripts/play.mjs tests/e2e/*.json`.
+
+**What's still rough:** multi-touch can't be e2e-tested (play.mjs dispatches
+one touch point; scripts/ is off-limits) so "first finger owns movement" is
+code-verified only; the ◆ flip button overlaps the far-right ship lane edge
+(unavoidable for a ≥72 px corner target); shards aren't re-positioned on a
+mid-wave resize (the wave-end sweep still collects them); mid-dive enemies
+finish their old bezier across a resize; `?demo=1`'s QUIT no longer banks but
+its pause menu still exists; e2e wave-clears use `debugHitType` through the
+real kill pipeline (the playthrough specs also fire real shots); screen-shake
+settings apply next run, not mid-run.
+
+**Blocked:** nothing. (One transient 503 from the subagent server mid-M11 —
+retried successfully; one unreproduced e2e flake during M9 — the suspected
+timing assertion was tightened in M11 and the suite has been green on ~8
+consecutive full runs since.)
+
+**Three things I'd do next:**
+1. Human play-test of waves 1–6 difficulty and the 3-run unlock pacing — the
+   balance test pins the economy math, not the fun.
+2. A settings option or debug seam for mid-run screen-shake application, and
+   shard relayout on resize (the two accepted quirks above).
+3. More meta progression if the loop wants it: daily seed challenge or a
+   wave-end "bet your shards" multiplier — both would reuse the seeded RNG
+   and save systems as-is.
+
+---
+
+## Morning summary (overnight-v1)
 
 **HUEBREAKER is complete.** All 7 milestones of `DESIGN.md` are built, reviewed
 (worker → reviewer → worker chains), screenshot-verified and committed on branch
