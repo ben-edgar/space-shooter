@@ -174,7 +174,19 @@ Log of the overnight build. Most recent at the bottom (summary goes on top when 
   overlay shutdown — new e2e spec proves it), demo quit no longer banks into
   the real save, README pause/settings key claims corrected. 257 unit tests,
   83 e2e specs pass.
-- Next: milestone 11 (full playthrough QA).
+- **M11 (full playthrough QA): DONE (reviewer verdict SHIP).** New
+  tests/e2e/playthrough.json: desktop and phone (390x844 touch) specs that walk
+  the WHOLE loop with real inputs — Title → ShipSelect → Game (real keys /
+  drag/tap-flip/hold-fire), wave clears through the real kill/drop/sweep
+  pipeline, both upgrade-pick key paths + tap-pick, GameOver earned/total, or
+  touch-pause → QUIT TO HANGAR banking, Hangar purchase, reload → purchase
+  persists in localStorage AND the UI. Zero page errors. QA fixes found by the
+  screenshot sweep: pause-vs-wave-card bleed (card hidden while paused),
+  GameOver high-score flourish blur, Settings volume cursor ring offset. All 22
+  screens eyeballed at phone+desktop. Post-review tightening: the exact-8
+  "clear wave 1" assertion now accepts 7–8 (a real shot can land first).
+  257 unit tests, 85 e2e specs, suites green on repeat runs.
+- Next: morning summary.
 
 ## Decisions
 
