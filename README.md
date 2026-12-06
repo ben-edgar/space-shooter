@@ -148,8 +148,9 @@ high score is kept locally.
 | `S` | Settings (from the Title) |
 | `?` | How-to-play screen (from the Title) |
 
-In the pause menu and settings: `↑` `↓` move, `←` `→` adjust/toggle,
-`Space`/`Enter` act, `Esc` goes back.
+In the pause menu: `↑` `↓` move, `Space`/`Enter` act, `R` resumes, `Q` quits
+to the Hangar, `P` also resumes. In settings: `↑` `↓` move between rows,
+`←` `→` adjust volume / toggle shake, `Space` acts, `Esc` goes back.
 
 In the Hangar: `1` `2` `3` (or `Tab`) switch tabs, arrows move the cursor,
 `Space` buys/equips, `Enter` launches a run, `H`/`Esc` go back to the Title.

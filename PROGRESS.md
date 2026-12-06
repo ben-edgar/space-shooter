@@ -162,7 +162,19 @@ Log of the overnight build. Most recent at the bottom (summary goes on top when 
   disabled card interactivity during the 200ms outro. One unexplained e2e
   flake seen once in 3 full-suite runs (couldn't reproduce in ~8 more);
   watch for it in M11 QA. 242 unit tests, 77 e2e specs pass.
-- Next: milestone 10 (menus and settings).
+- **M10 (menus + settings): DONE (reviewer verdict FIX-FIRST → fixed).** Pause
+  menu (RESUME/SETTINGS/QUIT TO HANGAR, keys + touch); quitting banks the run
+  via recordRunResult with a runBanked guard (demo/attract excluded); Settings
+  overlay scene (volume slider with jsfxr generation-time scaling that actually
+  changes loudness, screen-shake toggle applied next run, both persisted);
+  How-to-play screen with keyboard vs touch hints (? key / button / tap);
+  README flow/keys/touch/URL rewritten to match reality. Pure logic:
+  settings.js / pauseMenu.js / howto.js + tests. Post-review fixes: pressing H
+  to close Settings/HowTo no longer bounces to the Hangar (Title keys reset on
+  overlay shutdown — new e2e spec proves it), demo quit no longer banks into
+  the real save, README pause/settings key claims corrected. 257 unit tests,
+  83 e2e specs pass.
+- Next: milestone 11 (full playthrough QA).
 
 ## Decisions
 

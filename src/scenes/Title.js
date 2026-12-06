@@ -157,8 +157,25 @@ export default class Title extends Phaser.Scene {
       if (event.key === '?') this.openHowTo();
     };
     this.input.keyboard.on('keydown', this.onAnyKey);
+    // M10 review fix: a key pressed to CLOSE an overlay (H is the documented
+    // BACK key in Settings/HowTo) stays _justDown on Title's own Key objects,
+    // which would bounce the player into the Hangar on the next frame. Clear
+    // them whenever an overlay shuts down (and unregister the listeners with
+    // Title itself).
+    const clearTitleKeys = () => {
+      this.hangarKey.reset();
+      this.settingsKey.reset();
+      this.spaceKey.reset();
+    };
+    const overlayScenes = [this.scene.get('Settings'), this.scene.get('HowTo')];
+    for (const overlay of overlayScenes) {
+      if (overlay) overlay.events.on('shutdown', clearTitleKeys);
+    }
     this.events.once('shutdown', () => {
       this.input.keyboard.off('keydown', this.onAnyKey);
+      for (const overlay of overlayScenes) {
+        if (overlay) overlay.events.off('shutdown', clearTitleKeys);
+      }
     });
     this.armedAt = this.time.now + ARM_DELAY_MS;
 
@@ -223,7 +240,15 @@ export default class Title extends Phaser.Scene {
     // Phaser 3.90 removed the Key.justDown property; the JustDown() function
     // is the supported one-shot press check (consumed on read).
     // M10: while an overlay (Settings/HowTo) is up it owns the keyboard.
-    if (this.overlayOpen()) return;
+    // CONSUME the Title's own keys here: a key pressed to close the overlay
+    // (H is a documented BACK key) still has _justDown set on the next frame,
+    // which would otherwise bounce the player into the Hangar.
+    if (this.overlayOpen()) {
+      if (Phaser.Input.Keyboard.JustDown(this.hangarKey)) return;
+      if (Phaser.Input.Keyboard.JustDown(this.settingsKey)) return;
+      if (Phaser.Input.Keyboard.JustDown(this.spaceKey)) return;
+      return;
+    }
     if (time >= this.armedAt && Phaser.Input.Keyboard.JustDown(this.hangarKey)) {
       // M8: H opens the Hangar (shop) instead of a run.
       this.scene.start('Hangar');

@@ -689,7 +689,7 @@ export default class Game extends Phaser.Scene {
     // Unfreeze cleanly first: destroys the menu, shifts the timestamps and
     // releases the paused clock/physics before the scene goes away.
     this.resumeFromPause();
-    if (!this.attract) {
+    if (!this.attract && !this.demo) {
       const storage = browserStorage();
       const updated = recordRunResult(loadSave(storage), {
         score: this.score,
