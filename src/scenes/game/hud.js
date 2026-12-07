@@ -1,0 +1,126 @@
+// HUD construction, layout and updates (extracted from src/scenes/Game.js
+// unchanged — M2 split). v3 M1a: score pinned to the LEFT canvas edge,
+// lives/wave to the RIGHT canvas edge, hue swatch top-center — all with 16px
+// margins and a 960-tall full-width playfield. Positions are re-applied on
+// every resize (layoutHud, called from Game.layoutViewport).
+
+/**
+ * Create every HUD object (score, shard counter, lives, wave, hue swatch)
+ * and hide them all for the Title's attract backdrop. Must be called with
+ * scene.lives, scene.ship and scene.attract already set.
+ * @param {import('../Game.js').default} scene the Game scene
+ * @param {{x: number, y: number, cx: number, right: number}} field playfield
+ */
+export function buildHud(scene, field) {
+  scene.scoreText = scene.add.text(field.x + 16, field.y + 8, 'SCORE 0', {
+    fontFamily: 'monospace',
+    fontSize: '16px',
+    color: '#ffffff',
+  }).setOrigin(0, 0).setDepth(10);
+
+  // Shard counter under WAVE on the right: a small gold diamond + the run
+  // count. Right side, not the left: the fullscreen button lives top-left
+  // inside the field (src/ui/fullscreen.js).
+  scene.shardIcon = scene.add.image(field.right - 60, field.y + 67, 'shard')
+    .setDepth(10);
+  scene.shardText = scene.add.text(field.right - 16, field.y + 60, '0', {
+    fontFamily: 'monospace',
+    fontSize: '14px',
+    color: '#ffd23f',
+  }).setOrigin(1, 0).setDepth(10);
+
+  scene.livesText = scene.add.text(field.right - 16, field.y + 8, `LIVES ${scene.lives.lives}`, {
+    fontFamily: 'monospace',
+    fontSize: '16px',
+    color: '#ffffff',
+  }).setOrigin(1, 0).setDepth(10);
+
+  // Small persistent wave readout under LIVES (the WAVE N card is transient).
+  scene.waveText = scene.add.text(field.right - 16, field.y + 34, 'WAVE 1', {
+    fontFamily: 'monospace',
+    fontSize: '14px',
+    color: '#9aa0b4',
+  }).setOrigin(1, 0).setDepth(10);
+
+  // HUD hue indicator: a "HUE" swatch top-center of the CANVAS, filled
+  // with the player's current hue (readable at a glance during the twist).
+  const hudY = field.y + 16;
+  scene.hueLabel = scene.add.text(field.cx - 22, hudY, 'HUE', {
+    fontFamily: 'monospace',
+    fontSize: '14px',
+    color: '#ffffff',
+  }).setOrigin(1, 0.5).setDepth(10);
+  scene.hueSwatch = scene.add.rectangle(
+    field.cx - 10, hudY, 18, 18, 0xffffff)
+    .setStrokeStyle(1, 0xffffff, 0.7)
+    .setDepth(10);
+  // Prism's HUD marker (M7): a small "ALT" tag next to the swatch says
+  // the gun alternates hues on its own, whatever the swatch shows.
+  scene.altHueTag = scene.ship.special === 'altHue'
+    ? scene.add.text(field.cx + 8, hudY, 'ALT', {
+      fontFamily: 'monospace',
+      fontSize: '12px',
+      color: '#ffffff',
+    }).setOrigin(0, 0.5).setDepth(10)
+    : null;
+  if (scene.attract) {
+    // Backdrop for the Title: the dimmed attract game shows action, not
+    // chrome. The Title layered on top owns the visible state.
+    scene.scoreText.setVisible(false);
+    scene.livesText.setVisible(false);
+    scene.waveText.setVisible(false);
+    scene.hueLabel.setVisible(false);
+    scene.hueSwatch.setVisible(false);
+    if (scene.altHueTag) scene.altHueTag.setVisible(false);
+    scene.shardIcon.setVisible(false);
+    scene.shardText.setVisible(false);
+  }
+}
+
+/**
+ * Re-place every HUD element against the current playfield rect: 16px
+ * margins inside the canvas edges — score pinned LEFT, lives and wave
+ * pinned RIGHT, hue swatch top-center. The fullscreen button lives far
+ * below all of these.
+ */
+export function layoutHud(scene, field) {
+  scene.scoreText.setPosition(field.x + 16, field.y + 8);
+  // Shard counter sits BELOW the touch pause button (y+64..y+112 on touch
+  // devices — see pauseButtonRect) so it never overlaps it on phones.
+  scene.shardIcon.setPosition(field.right - 38, field.y + 128);
+  scene.shardText.setPosition(field.right - 16, field.y + 121);
+  scene.livesText.setPosition(field.right - 16, field.y + 8);
+  scene.waveText.setPosition(field.right - 16, field.y + 34);
+  scene.hueLabel.setPosition(field.cx - 22, field.y + 16);
+  scene.hueSwatch.setPosition(field.cx - 10, field.y + 16);
+  if (scene.altHueTag) scene.altHueTag.setPosition(field.cx + 8, field.y + 16);
+}
+
+/** Repaint the HUD hue swatch from the player's current hue. */
+export function updateHueHud(scene) {
+  scene.hueSwatch.setFillStyle(scene.player.hue);
+}
+
+/** Repaint the HUD shard count from the run counter. */
+export function updateShardHud(scene) {
+  scene.shardsEarned = scene.shardPickups.collected;
+  scene.shardText.setText(String(scene.shardsEarned));
+}
+
+/**
+ * M9 juice: pulse the HUD shard counter (icon + text) when a shard is
+ * collected. Restart-safe: a rapid collection chain re-fires the pop
+ * instead of stacking tweens.
+ */
+export function pulseShardHud(scene) {
+  scene.tweens.killTweensOf([scene.shardText, scene.shardIcon]);
+  scene.shardText.setScale(1);
+  scene.shardIcon.setScale(1);
+  scene.tweens.add({
+    targets: [scene.shardText, scene.shardIcon],
+    scale: 1.35,
+    duration: 90,
+    yoyo: true,
+    ease: 'Quad.easeOut',
+  });
+}

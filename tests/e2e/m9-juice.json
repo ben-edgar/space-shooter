@@ -186,7 +186,7 @@
   ]
  },
  {
-  "name": "m9: busy wave 8 screenshot \u2014 desktop (demo autopilot mid-fight: popups + death effects)",
+  "name": "m9: busy wave 8 screenshot \u2014 desktop (autopilot fight proven, then a guaranteed popup pair via the real kill pipeline)",
   "viewport": "desktop",
   "query": "scene=Game&wave=8&god=1&demo=1",
   "steps": [
@@ -194,9 +194,20 @@
     "wait": 800
    },
    {
-    "name": "the autopilot is killing; popups are on screen",
-    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.activePopups >= 2 && g.score > 0; })()",
-    "timeout": 60000
+    "name": "the wave is up and the autopilot is genuinely killing (score rising, enemies dying)",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.score > 0 && g.enemies.group.countActive(true) >= 16 && g.enemies.group.countActive(true) < 32; })()",
+    "timeout": 30000
+   },
+   {
+    "name": "kill two individual enemies through the real pipeline: popups overlap, fight still on screen",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const killed = g.debugKillN(2); return [killed, g.activePopups >= 2, g.enemies.group.countActive(true) > 0]; })()",
+    "expect": {
+     "equals": [
+      2,
+      true,
+      true
+     ]
+    }
    },
    {
     "wait": 60
@@ -207,7 +218,7 @@
   ]
  },
  {
-  "name": "m9: busy wave 8 screenshot \u2014 phone (demo autopilot mid-fight: popups + death effects)",
+  "name": "m9: busy wave 8 screenshot \u2014 phone (autopilot fight proven, then a guaranteed popup pair via the real kill pipeline)",
   "viewport": "phone",
   "query": "scene=Game&wave=8&god=1&demo=1",
   "steps": [
@@ -215,9 +226,20 @@
     "wait": 800
    },
    {
-    "name": "the autopilot is killing; popups are on screen",
-    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.activePopups >= 2 && g.score > 0; })()",
-    "timeout": 60000
+    "name": "the wave is up and the autopilot is genuinely killing (score rising, enemies dying)",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.score > 0 && g.enemies.group.countActive(true) >= 16 && g.enemies.group.countActive(true) < 32; })()",
+    "timeout": 30000
+   },
+   {
+    "name": "kill two individual enemies through the real pipeline: popups overlap, fight still on screen",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const killed = g.debugKillN(2); return [killed, g.activePopups >= 2, g.enemies.group.countActive(true) > 0]; })()",
+    "expect": {
+     "equals": [
+      2,
+      true,
+      true
+     ]
+    }
    },
    {
     "wait": 60

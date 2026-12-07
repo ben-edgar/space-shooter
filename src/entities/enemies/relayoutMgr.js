@@ -1,0 +1,80 @@
+// Viewport-resize re-projection for the Enemies manager (extracted from
+// src/entities/Enemies.js unchanged — M2 split).
+import { formationSlots } from '../../logic/formation.js';
+import { playfieldOf } from '../../ui/viewport.js';
+import { SNIPER_FIRST_SHOT_MS } from '../../logic/roster.js';
+import {
+  ENEMY_W, SPACING_Y, TOP_Y, SWAY_AMPLITUDE,
+} from './constants.js';
+import { reprojectDive } from './relayout.js';
+
+/**
+ * Re-place the formation against the CURRENT playfield rect after a
+ * viewport resize (v3 M1a, full-width): baseX/baseY (and the sway room)
+ * are recomputed from the grid at the NEW width, so settled enemies (and
+ * parked kamikazes) glide onto their new slots on the next update.
+ * Enemies still flying in or returning snap to their (new) slot — their
+ * tweens target the old coordinates, which would otherwise drag them
+ * off-field.
+ *
+ * When the PREVIOUS rect is given, in-flight geometry is re-projected by
+ * the rect change (this is what fixes v2's accepted quirks): dive bezier
+ * control points, kamikaze linear origins and the enemies' current
+ * positions all follow the field so a mid-dive enemy is never stranded
+ * off screen.
+ * @param {import('../Enemies.js').default} mgr the Enemies manager
+ * @param {{x: number, width: number}|null} [oldField] previous playfield
+ *        rect (null = first layout, nothing to re-project)
+ * @param {{x: number, width: number, y: number, height: number}} [newField]
+ *        current playfield rect (defaults to the scene's current field)
+ */
+export function relayoutFormation(mgr, oldField = null, newField = null) {
+  const active = mgr.group.getChildren().filter((e) => e.active);
+  if (active.length === 0) return;
+  const field = newField ?? playfieldOf(mgr.scene);
+  const { rows, cols } = mgr.waveCfg;
+  const spacingX = mgr.spacingFor(field.width, cols);
+  const slots = formationSlots(rows, cols, spacingX, SPACING_Y);
+  const centerX = field.cx;
+  const formW = (cols - 1) * spacingX + ENEMY_W;
+  const swayRoom = Math.max(0, Math.min(
+    SWAY_AMPLITUDE, (field.width - 24 - formW) / 2));
+  for (const enemy of active) {
+    const slot = slots[enemy.slotIndex];
+    if (slot) {
+      enemy.baseX = centerX + slot.x - ((cols - 1) * spacingX) / 2;
+      enemy.baseY = field.y + TOP_Y + slot.y;
+      enemy.swayAmplitude = swayRoom;
+    }
+    if (enemy.state === 'diving' && enemy.dive && oldField) {
+      // v3 M1a resize safety (fixes v2's mid-dive quirk): re-project the
+      // bezier control points / kamikaze origin by the rect change, then
+      // snap the enemy onto the re-projected curve at its current progress
+      // so it never sits off the new field. Checked BEFORE the slot lookup
+      // so splitlings (slotIndex -1, no slot) are re-projected too.
+      reprojectDive(mgr, enemy, oldField, field);
+    } else if (slot
+      && (enemy.state === 'entering' || enemy.state === 'returning')) {
+      // The in-flight tween targets the OLD slot: stop it and snap to the
+      // new one (settleTimeMs restarts the sway ramp so it glides in).
+      mgr.scene.tweens.killTweensOf(enemy);
+      enemy.flyInTween = null;
+      enemy.setPosition(enemy.baseX, enemy.baseY);
+      enemy.state = 'formation';
+      enemy.settleTimeMs = mgr.scene.time.now;
+      // Snipers re-arm their shot clock when snapped onto a new slot.
+      if (enemy.behavior === 'sniper') {
+        enemy.nextShotAt = enemy.settleTimeMs + SNIPER_FIRST_SHOT_MS;
+      }
+    } else if (slot && enemy.state === 'formation'
+      && enemy.behavior === 'kamikaze') {
+      // Parked kamikazes skip the sway in update(), so nothing else would
+      // rewrite their x: snap them onto the new baseX here, or they would
+      // keep a stale x and launch their dive from the old field position.
+      enemy.x = enemy.baseX;
+      enemy.y = enemy.baseY;
+    }
+    // Other 'formation' enemies (divers, snipers, tanks, splitters) are
+    // repositioned from baseX + sway on the next update.
+  }
+}

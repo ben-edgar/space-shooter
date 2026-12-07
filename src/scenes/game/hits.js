@@ -1,0 +1,137 @@
+// Player-side hits: enemy bullet / diver contact, the Aegis shield, the
+// death/respawn flow and the run-end debug seam (extracted from
+// src/scenes/Game.js unchanged — M2 split).
+import { isGameOver, loseLife } from '../../logic/lives.js';
+import { playSfx } from '../../audio/Sfx.js';
+import { AEGIS_RING_SCALE } from './setup.js';
+
+// Hit/respawn tuning (ms).
+const SHIP_RESPAWN_DELAY_MS = 1200; // wreck pause before the ship is back
+const INVULN_MS = 2000; // blinking invulnerability after respawn
+const GAME_OVER_DELAY_MS = 1000; // freeze before the GameOver screen
+const SHAKE_HIT_MS = 200; // player hit: medium shake
+const SHAKE_HIT_INTENSITY = 0.015;
+
+/** Enemy bullet vs ship: the bullet is eaten, then the ship is hit —
+ * unless an Aegis charge blocks it (consumed, ship unharmed).
+ * (overlap(group, sprite) delivers the sprite as the first argument.)
+ * @param {import('../Game.js').default} scene */
+export function onEnemyBulletHitPlayer(scene, _sprite, bullet) {
+  if (!bullet || !bullet.active) return;
+  if (scene.player.dead || scene.stoppingAt !== null) return;
+  if (scene.god || scene.time.now < scene.invulnUntil) return; // pass through
+  bullet.destroy();
+  if (consumeAegis(scene)) return;
+  hitPlayer(scene);
+}
+
+/** Diving enemy vs ship: the enemy pops and the ship is hit — unless an
+ * Aegis charge blocks it. (overlap(group, sprite) → sprite first.)
+ * @param {import('../Game.js').default} scene */
+export function onDivingEnemyHitPlayer(scene, _sprite, enemy) {
+  if (!enemy || !enemy.active) return;
+  if (scene.player.dead || scene.stoppingAt !== null) return;
+  if (scene.god || scene.time.now < scene.invulnUntil) return;
+  if (enemy.state !== 'diving') return;
+  // Colliding with the ship is not a kill-by-shot: no score, no shard drop
+  // roll (deliberate — reaching you is the enemy's win, not your reward).
+  scene.enemies.kill(enemy);
+  if (consumeAegis(scene)) return;
+  hitPlayer(scene);
+}
+
+/**
+ * Aegis (M5): consume one charge to block the hit the caller just checked
+ * for. Returns whether a charge was spent. Charges refill to the Aegis
+ * stack count at every wave boundary (startWave).
+ * @param {import('../Game.js').default} scene
+ */
+export function consumeAegis(scene) {
+  if (scene.aegisCharges <= 0) return false;
+  scene.aegisCharges -= 1;
+  updateAegisVisual(scene);
+  // Cyan pop + the ring itself flashing outward: the shield ate it.
+  scene.playerFx.explode(12, scene.player.sprite.x, scene.player.sprite.y);
+  const ring = scene.add.image(
+    scene.player.sprite.x, scene.player.sprite.y, 'ring')
+    .setTint(0xffffff).setDepth(6).setScale(1).setAlpha(0.9);
+  scene.tweens.add({
+    targets: ring,
+    scale: AEGIS_RING_SCALE * 1.4,
+    alpha: 0,
+    duration: 240,
+    ease: 'Cubic.easeOut',
+    onComplete: () => ring.destroy(),
+  });
+  return true;
+}
+
+/** Show/hide the Aegis ring around the ship from the charge count. */
+export function updateAegisVisual(scene) {
+  if (!scene.aegisRing) return;
+  scene.aegisRing.setVisible(scene.aegisCharges > 0 && !scene.player.dead);
+}
+
+/** Lose a life: explode the ship, shake, flash, then respawn or end.
+ * @param {import('../Game.js').default} scene */
+export function hitPlayer(scene) {
+  scene.lives = loseLife(scene.lives);
+  scene.livesText.setText(`LIVES ${scene.lives.lives}`);
+  // M5 juice: bigger white + cyan burst, a medium camera shake and a brief
+  // red flash (the ship itself vanishes under the explosion, so the flash
+  // carries the "you got hit" tint cue).
+  scene.playerFx.explode(24, scene.player.sprite.x, scene.player.sprite.y);
+  scene.deathFx.explode(22, scene.player.sprite.x, scene.player.sprite.y);
+  scene.shake(SHAKE_HIT_MS, SHAKE_HIT_INTENSITY);
+  scene.cameras.main.flash(150, 255, 70, 90);
+  if (!scene.attract) playSfx('playerDeath');
+  // Kill any leftover invuln-blink tween so it can't write alpha back onto
+  // the wrecked ship later.
+  scene.tweens.killTweensOf(scene.player.sprite);
+  scene.player.die();
+  if (isGameOver(scene.lives)) {
+    // Freeze the action briefly, then GameOver (or an attract-mode loop).
+    // Pausing physics guarantees no overlap callbacks can fire during the
+    // freeze, so this.score stays equal to the displayed score.
+    scene.physicsPausedByGameOver = true;
+    scene.syncPhysicsPause();
+    scene.stoppingAt = scene.time.now + GAME_OVER_DELAY_MS;
+  } else {
+    scene.respawnAt = scene.time.now + SHIP_RESPAWN_DELAY_MS;
+  }
+}
+
+/** Bring the ship back and blink it invulnerable for a couple of seconds.
+ * @param {import('../Game.js').default} scene */
+export function respawnPlayer(scene, time) {
+  scene.player.respawn();
+  scene.invulnUntil = time + INVULN_MS;
+  const sprite = scene.player.sprite;
+  scene.tweens.add({
+    targets: sprite,
+    alpha: 0.2,
+    duration: INVULN_MS / 8,
+    yoyo: true,
+    repeat: 7, // 8 half-cycles ≈ the full invulnerability window
+    onComplete: () => sprite.setAlpha(1),
+  });
+}
+
+/**
+ * Debug seam for the e2e shard tests: end the run immediately (bypasses
+ * lives and ?god=1) so a spec can reach GameOver deterministically and
+ * check the save was written. Returns false in attract/demo (those never
+ * reach GameOver) or while the run is already ending / a card is up.
+ * @param {import('../Game.js').default} scene
+ * @returns {boolean} whether the run was ended
+ */
+export function debugEndRun(scene) {
+  if (scene.demo || scene.attract) return false;
+  if (scene.stoppingAt !== null || scene.upgradeScreen || scene.player.dead) {
+    return false;
+  }
+  scene.lives = { lives: 1 };
+  scene.invulnUntil = 0;
+  hitPlayer(scene);
+  return true;
+}
