@@ -1,8 +1,8 @@
 [
  {
-  "name": "fairshots (seed 7, wave 5->6->7): every enemy shot is fired at or above the 90% fire line, and every aimed shot is within 60 degrees of straight down",
+  "name": "fairshots (seed 7, wave 6->7->8): every enemy shot is fired at or above the 90% fire line, and every aimed shot is within 60 degrees of straight down",
   "viewport": "small",
-  "query": "scene=Game&wave=5&seed=7&god=1",
+  "query": "scene=Game&wave=6&seed=7&god=1",
   "steps": [
    {
     "wait": 800
@@ -11,8 +11,8 @@
     "expectScene": "Game"
    },
    {
-    "name": "wave 5 formation is up (includes snipers, splitters and divers)",
-    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 24",
+    "name": "wave 6 formation is up (includes snipers, splitters and divers)",
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 28",
     "timeout": 8000
    },
    {
@@ -60,7 +60,7 @@
     }
    },
    {
-    "name": "nuke wave 5 until the upgrade screen rises (shards auto-collected by the wave-end sweep)",
+    "name": "nuke wave 6 until the upgrade screen rises (shards auto-collected by the wave-end sweep)",
     "waitFor": "(() => { const g = window.game.scene.getScene('Game'); if (!g.upgradeScreen && g.waveCardStart === null) { const ts = [...new Set(g.enemies.group.getChildren().filter((e) => e.active).map((e) => e.type))]; for (const t of ts) g.debugHitType(t, 9); } return !!g.upgradeScreen; })()",
     "timeout": 30000
    },
@@ -70,17 +70,17 @@
     "timeout": 5000
    },
    {
-    "name": "number key picks card 1 and wave 6 begins",
+    "name": "number key picks card 1 and wave 7 begins",
     "press": "1"
    },
    {
     "eval": "window.game.scene.getScene('Game').waveNumber",
     "expect": {
-     "equals": 6
+     "equals": 7
     }
    },
    {
-    "name": "wave 6 spawns, then more fair shots accumulate",
+    "name": "wave 7 spawns, then more fair shots accumulate",
     "waitFor": "(() => { window.__l6 = window.game.__shotLog.length; return window.__l6 >= 0; })()",
     "expect": {
      "equals": true
@@ -112,7 +112,7 @@
     }
    },
    {
-    "name": "nuke wave 6 to reach wave 7",
+    "name": "nuke wave 7 to reach wave 8",
     "waitFor": "(() => { const g = window.game.scene.getScene('Game'); if (!g.upgradeScreen && g.waveCardStart === null) { const ts = [...new Set(g.enemies.group.getChildren().filter((e) => e.active).map((e) => e.type))]; for (const t of ts) g.debugHitType(t, 9); } return !!g.upgradeScreen; })()",
     "timeout": 30000
    },
@@ -127,11 +127,11 @@
    {
     "eval": "window.game.scene.getScene('Game').waveNumber",
     "expect": {
-     "equals": 7
+     "equals": 8
     }
    },
    {
-    "name": "wave 7 (plateau difficulty: fastest dive/fire cadence) spawns and fires fairly",
+    "name": "wave 8 (plateau difficulty: fastest dive/fire cadence) spawns and fires fairly",
     "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 28",
     "timeout": 10000
    },
@@ -165,9 +165,9 @@
   ]
  },
  {
-  "name": "fairshots (seed 13, wave 5->6, tablet 820x1180): fire line and aim cone hold on a second screen size with the field-relative rule",
+  "name": "fairshots (seed 13, wave 6->7, tablet 820x1180): fire line and aim cone hold on a second screen size with the field-relative rule",
   "viewport": "tablet",
-  "query": "scene=Game&wave=5&seed=13&god=1",
+  "query": "scene=Game&wave=6&seed=13&god=1",
   "steps": [
    {
     "wait": 800
@@ -220,7 +220,7 @@
     }
    },
    {
-    "name": "nuke wave 5 until the upgrade screen rises",
+    "name": "nuke wave 6 until the upgrade screen rises",
     "waitFor": "(() => { const g = window.game.scene.getScene('Game'); if (!g.upgradeScreen && g.waveCardStart === null) { const ts = [...new Set(g.enemies.group.getChildren().filter((e) => e.active).map((e) => e.type))]; for (const t of ts) g.debugHitType(t, 9); } return !!g.upgradeScreen; })()",
     "timeout": 30000
    },
@@ -230,13 +230,13 @@
     "timeout": 5000
    },
    {
-    "name": "number key picks card 1 and wave 6 begins",
+    "name": "number key picks card 1 and wave 7 begins",
     "press": "1"
    },
    {
     "eval": "window.game.scene.getScene('Game').waveNumber",
     "expect": {
-     "equals": 6
+     "equals": 7
     }
    },
    {

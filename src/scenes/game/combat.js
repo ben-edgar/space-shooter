@@ -6,6 +6,7 @@ import { effectiveStats } from '../../logic/enemyTypes.js';
 import { mergeDropMods } from '../../logic/shards.js';
 import { rollDrop } from '../../logic/economy.js';
 import { spawnScorePopup } from './fx.js';
+import { debugHitBoss } from './boss.js';
 import { NOVA_COOLDOWN_MS } from '../../logic/runEffects.js';
 import { noteExecutorKill } from './fire.js';
 import { FROST_TINT } from '../../entities/enemies/constants.js';
@@ -287,6 +288,9 @@ export function flashEnemy(scene, enemy) {
  * guardian's LINKED ally are blocked (not counted), hits on a shielded
  * guardian chip the shield. `filter` (optional) narrows the pass to enemies
  * matching a predicate — e2e uses it to hit one SPECIFIC enemy.
+ * Boss parts (v3-M6) are handled by the same seam: types 'bossPylon' /
+ * 'bossCore' run through the boss damage pipeline (the core lock blocks
+ * hits while a pylon lives — see scenes/game/boss.js debugHitBoss).
  * @param {import('../Game.js').default} scene
  * @param {string} type enemy type id
  * @param {number} [hits=1] damage per enemy
@@ -294,7 +298,7 @@ export function flashEnemy(scene, enemy) {
  * @returns {number} hits actually applied
  */
 export function debugHitType(scene, type, hits = 1, filter = null) {
-  let applied = 0;
+  let applied = debugHitBoss(scene, type, hits, filter);
   for (const e of [...scene.enemies.group.getChildren()]) {
     if (!e.active || e.type !== type) continue;
     if (filter && !filter(e)) continue;

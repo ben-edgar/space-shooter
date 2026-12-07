@@ -40,6 +40,7 @@ import {
   debugEndRun, respawnPlayer, hitPlayer, updateAegisVisual,
 } from './game/hits.js';
 import { startWave, launchWave } from './game/wave.js';
+import { bossBlocksWaveClear, onBulletHitBossPart } from './game/boss.js';
 import { showUpgradeScreen, applyForcedStacks } from './game/cards.js';
 import { updateDrone } from './game/drone.js';
 import { maybeStartDive } from './game/dive.js';
@@ -110,6 +111,9 @@ export default class Game extends Phaser.Scene {
     // Entities, overlaps, the player and the particle emitters (setup.js
     // setupWorld, in the original creation order).
     setupWorld(this, rngs, runSave);
+    // Defensive reset (v3-M6): a boss slow-mo beat sets the physics time
+    // scale; a scene restart mid-beat (the demo loop) must never inherit it.
+    this.physics.world.timeScale = 1;
     // v3 M3 debug seams: ?upgrade=id:level seeds the run stacks BEFORE the
     // first frame plays (the pause BUILD panel and derived stats see it);
     // ?runShards=N already rode through initRunState.
@@ -181,6 +185,8 @@ export default class Game extends Phaser.Scene {
     this.enemyBullets.relayout(prev, field);
     this.shardPickups.relayout(prev, field);
     this.mines.relayout(prev, field);
+    // The boss re-anchors itself (parts every frame, health bar here).
+    if (this.boss) this.boss.relayout(prev, field);
 
     // Transient overlays follow the canvas centre too.
     if (this.waveCardText) {
@@ -284,9 +290,11 @@ export default class Game extends Phaser.Scene {
     }
 
     // WAVE card: the world is frozen until the card's duration elapses,
-    // then the formation launches. Driven by the pure cardPhase function.
+    // then the formation (or the boss, v3-M6) launches. Driven by the pure
+    // cardPhase function; the WARNING card runs longer (waveCardMs).
     if (this.waveCardStart !== null) {
-      const phase = cardPhase(time, this.waveCardStart, WAVE_CARD_MS);
+      const phase = cardPhase(time, this.waveCardStart,
+        this.waveCardMs ?? WAVE_CARD_MS);
       if (phase === 'done') launchWave(this, time);
       // 'showing': keep the frame frozen (no updates, no overlaps).
       if (phase !== 'idle') return;
@@ -308,9 +316,15 @@ export default class Game extends Phaser.Scene {
           ...this.mines.positions(),
           ...divers,
         ];
+        // v3-M6: boss parts join the target list (the locked core is
+        // already excluded); boss shots are regular enemy bullets, so the
+        // threat list above already covers the radial rings and volleys.
+        const targets = this.boss && !this.boss.cleared
+          ? [...this.enemies.aliveTargets(), ...this.boss.targets()]
+          : this.enemies.aliveTargets();
         const before = this.player.hue;
         this.player.autopilotUpdate(
-          time, this.bullets, this.enemies.aliveTargets(), threats);
+          time, this.bullets, targets, threats);
         if (this.player.hue !== before) {
           this.updateHueHud();
           this.tryNovaFlip(time);
@@ -346,6 +360,10 @@ export default class Game extends Phaser.Scene {
       this.shieldRegenAt = time + this.runEffects.shieldRegenMs;
     }
     this.enemies.update(time, this.player.dead ? null : this.player.sprite);
+    // The boss (v3-M6): fly-in, sway, telegraphed attacks, health bar.
+    if (this.boss) {
+      this.boss.update(time, this.player.dead ? null : this.player.sprite);
+    }
     maybeStartDive(this, time);
     updateDrone(this, time);
     // Shards (M6): spin, magnet drift and collection. The pickup radius is
@@ -371,8 +389,10 @@ export default class Game extends Phaser.Scene {
     // Wave loop: once the formation is cleared, start the timer; after the
     // delay the upgrade card screen comes up (M5: pick one of 3, then the
     // next wave's card). The delay lives in the pure module
-    // src/logic/waves.js.
-    if (this.respawnSince === null && this.enemies.isEmpty()) {
+    // src/logic/waves.js. On a boss wave (v3-M6) the formation is empty by
+    // design, so the boss's own death sequence gates the clear instead.
+    if (this.respawnSince === null && this.enemies.isEmpty()
+      && !bossBlocksWaveClear(this)) {
       this.respawnSince = time;
       // Soft rumble marks the wave-clear moment (not a per-kill shake).
       this.shake(SHAKE_WAVE_CLEAR_MS, SHAKE_WAVE_CLEAR_INTENSITY);
@@ -423,6 +443,11 @@ export default class Game extends Phaser.Scene {
 
   /** Bullet-vs-enemy overlap handler (combat.js). */
   onBulletHitEnemy(bullet, enemy) { onBulletHitEnemy(this, bullet, enemy); }
+
+  /** Player bullet vs boss part (boss.js; v3-M6). */
+  onBulletHitBossPart(bullet, part) {
+    onBulletHitBossPart(this, bullet, part);
+  }
 
   /** Enemy bullet vs ship (hits.js). */
   onEnemyBulletHitPlayer(_sprite, bullet) {

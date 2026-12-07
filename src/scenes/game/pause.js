@@ -301,6 +301,27 @@ export function timeBookkeeping(scene) {
     // (now - bornAt), so it must shift over a pause like every deadline.
     targets.push({ obj: m, keys: ['bornAt'] });
   }
+  if (scene.boss) {
+    // v3-M6: every boss attack deadline is a raw loop-clock timestamp
+    // (fly-in, staggered volley clocks, the core's radial ring, the
+    // Warden's sweep/column/shield-cycle/exposure clocks, the Queen's
+    // brood/spread/hue-swap clocks) plus the due time of each queued
+    // volley shot and pending column telegraph — all shift over a pause.
+    // shiftTimestamps skips keys a given boss kind never sets.
+    const b = scene.boss;
+    targets.push({ obj: b, keys: [
+      'enterStartAt', 'fightStartAt',
+      'nextVolleyLeftAt', 'nextVolleyRightAt', 'nextRadialAt',
+      'nextSweepAt', 'nextColumnsAt', 'shieldCycleAt', 'exposureEndsAt',
+      'nextSplitAt', 'nextSpreadAt', 'nextSwapAt',
+    ] });
+    for (const v of b.volleyQueue) {
+      targets.push({ obj: v, keys: ['nextAt'] });
+    }
+    if (b.columnEvent) {
+      targets.push({ obj: b.columnEvent, keys: ['at'] });
+    }
+  }
   return targets;
 }
 

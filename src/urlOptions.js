@@ -20,6 +20,8 @@
 //                  (for card-screen reroll/lock tests; clamped to 0..999).
 // ?shards=N        debug seam: spawn N shard pickups mid-screen at Game
 //                  start (for shard screenshots; clamped to 1..40)
+// ?holdcard=1      debug seam: stretch the WAVE / ⚠ WARNING intro card to
+//                  8 s so specs and screenshots can capture it
 // ?ship=<id>       debug seam: boot the Game with that ship (src/logic/
 //                  ships.js id; unknown ids fall back to the equipped ship)
 import { makeRng, makeRngChannels } from './logic/rng.js';
@@ -193,6 +195,18 @@ export function shardSpawnCount() {
 export function godMode() {
   const god = getParams().get('god');
   return god === '1' || god === 'true';
+}
+
+/**
+ * Extra ms to stretch the wave intro card by (?holdcard=1, v3-M6): the
+ * WAVE N / "⚠ WARNING" card normally runs 1.4 s / 1.5 s and is gone before
+ * a headless screenshot lands — the seam holds it for 8 s so the card (and
+ * the frozen world behind it) can be captured and asserted on.
+ * @returns {number} 0, or 8000 when held
+ */
+export function holdCardMs() {
+  const hold = getParams().get('holdcard');
+  return hold === '1' || hold === 'true' ? 8000 : 0;
 }
 
 /**

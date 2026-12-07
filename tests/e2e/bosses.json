@@ -1,0 +1,820 @@
+[
+ {
+  "name": "M6: wave 5 is a BOSS wave — the ⚠ WARNING card holds (?holdcard=1), freezes the world, then clears and Twin Gate flies in with its health bar",
+  "viewport": "small",
+  "query": "scene=Game&wave=5&seed=7&god=1&holdcard=1",
+  "steps": [
+   {
+    "name": "the WARNING card is up and the world is frozen by it",
+    "waitFor": "window.game.scene.getScene('Game').waveCardStart !== null",
+    "timeout": 6000
+   },
+   {
+    "name": "the card reads ⚠ WARNING (red), the wave is flagged as a boss wave, held 8 s (1.5 s card + 8 s), world frozen",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.waveIsBoss, g.waveCardMs === 9500, g.physicsPausedByCard === true, g.waveCardText !== null && g.waveCardText[2].text === '⚠ WARNING']; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "no boss and no formation while the card is up",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.boss === null, g.bossParts.countActive(true) === 0, g.enemies.group.countActive(true) === 0]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "shot": "shots/e2e-m6-warning.png"
+   },
+   {
+    "name": "the card eventually clears and the boss spawns (3 parts, flying in)",
+    "waitFor": "window.game.scene.getScene('Game').boss !== null && window.game.scene.getScene('Game').bossParts.countActive(true) === 3",
+    "timeout": 12000
+   },
+   {
+    "name": "the card is gone and the freeze released when the boss takes over",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.waveCardText === null, g.physicsPausedByCard === false]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "the fly-in finishes: state fighting, health bar pinned under the HUD",
+    "waitFor": "window.game.scene.getScene('Game').boss.state === 'fighting'",
+    "timeout": 6000
+   },
+   {
+    "name": "Twin Gate: left pylon MAGENTA 12 hp, right pylon CYAN 12 hp, core 20 hp locked, bar labeled TWIN GATE",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; return [b.def.id === 'twinGate', b.left.hue === 0xff2bd6 && b.left.hp === 12 && b.left.maxHp === 12, b.right.hue === 0x22e6ff && b.right.hp === 12, b.core.hp === 20 && b.core.maxHp === 20 && b.coreLocked() === true && b.core.hue === null, b.barLabel !== null && b.barLabel.text === 'TWIN GATE' && b.barGfx !== null]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "the boss stays in the top third of the playfield",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; const top = g.playfield.y + g.playfield.height / 3; return [b.left.y < top, b.right.y < top, b.core.y < top]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "shot": "shots/e2e-m6-boss-fight.png"
+   }
+  ]
+ },
+ {
+  "name": "M6: every boss shot obeys the fair-fire constants — volleys are aimed inside the 60-degree cone, radial rings pass unclamped, and every origin is at or above the fire line",
+  "viewport": "small",
+  "query": "scene=Game&wave=5&seed=7&god=1",
+  "steps": [
+   {
+    "name": "the fight begins; start recording every fired shot",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); if (g.boss && g.boss.state === 'fighting') { window.game.__shotLog = []; return true; } return false; })()",
+    "timeout": 10000
+   },
+   {
+    "name": "volleys AND a radial ring have fired (both attack kinds are in the log)",
+    "waitFor": "(() => { const log = window.game.__shotLog; return log.some((s) => s.aimed === true) && log.some((s) => s.aimed !== true); })()",
+    "timeout": 20000
+   },
+   {
+    "name": "every boss shot originated at or above the fire line (90% of playfield height + 2px epsilon)",
+    "eval": "(() => { const h = window.game.scale.height; const pfY = Math.max(0, Math.floor((h - 960) / 2)); const line = pfY + 960 * 0.9 + 2; return [window.game.__shotLog.length >= 12, window.game.__shotLog.every((s) => s.y <= line)]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "cadence regression: the radial is a ring every 4 s, not a ring every frame — bullets stay bounded for 4.5 s (a per-frame ring would explode into thousands instantly)",
+    "waitFor": "window.game.scene.getScene('Game').enemyBullets.group.countActive(true) < 80",
+    "timeout": 20000
+   },
+   {
+    "wait": 4500
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').enemyBullets.group.countActive(true)",
+    "expect": {
+     "lt": 80
+    }
+   },
+   {
+    "name": "every AIMED boss shot (pylon volley) is within 60 degrees (+/-1) of straight down",
+    "eval": "window.game.__shotLog.every((s) => !s.aimed || Math.abs(Math.atan2(s.vx, s.vy)) * 180 / Math.PI <= 61)",
+    "expect": {
+     "equals": true
+    }
+   }
+  ]
+ },
+ {
+  "name": "M6: the hue rule and the locked core — wrong-hue shots pass through, matching shots damage, the core only sparks gray until BOTH pylons die, and its hue is the last pylon killed",
+  "viewport": "small",
+  "query": "scene=Game&wave=5&seed=7&god=1",
+  "steps": [
+   {
+    "name": "wait for the fight (freeze the ship against stray hits first)",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); if (g.boss && g.boss.state === 'fighting') { g.invulnUntil = g.time.now + 600000; return true; } return false; })()",
+    "timeout": 10000
+   },
+   {
+    "name": "a WRONG-hue shot fired right into the magenta pylon passes through (no damage)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); window.__p = g.boss.left; g.bullets.fire(window.__p.x, window.__p.y + 70, 0x22e6ff, { fan: false }); return true; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "wait": 500
+   },
+   {
+    "name": "the pylon is untouched (full hp, still active)",
+    "eval": "(() => { const p = window.__p; return [p.active, p.hp === 12]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "a MATCHING-hue shot at the same pylon damages it",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); g.bullets.fire(window.__p.x, window.__p.y + 70, 0xff2bd6, { fan: false }); return true; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "waitFor": "window.__p.hp === 11",
+    "timeout": 3000
+   },
+   {
+    "name": "hits on the core are BLOCKED while a pylon lives (the debug seam counts nothing — the lock is absolute, like a real shot)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const applied = g.debugHitType('bossCore', 5); return [applied, g.boss.core.hp === 20, g.boss.coreLocked() === true]; })()",
+    "expect": {
+     "equals": [
+      0,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "kill the LEFT pylon through the damage pipeline",
+    "eval": "window.game.scene.getScene('Game').debugHitType('bossPylon', 12, (e) => e === window.__p)",
+    "expect": {
+     "gte": 11
+    }
+   },
+   {
+    "name": "the left pylon is gone and the core is STILL locked (the right pylon lives)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const applied = g.debugHitType('bossCore', 3); return [!window.__p.active, g.boss.coreLocked() === true, applied === 0]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "kill the RIGHT pylon: the core unlocks and inherits ITS hue (cyan — the last pylon killed)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const right = g.boss.right; const applied = g.debugHitType('bossPylon', 12, (e) => e === right); return [applied >= 12, !right.active, g.boss.coreLocked() === false, g.boss.core.hue === 0x22e6ff]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "the unlocked core takes damage now",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const applied = g.debugHitType('bossCore', 5); return [applied, g.boss.core.hp === 15]; })()",
+    "expect": {
+     "equals": [
+      5,
+      true
+     ]
+    }
+   },
+   {
+    "shot": "shots/e2e-m6-core-open.png"
+   },
+   {
+    "name": "the fatal core hit starts the staged death (slow-mo + explosions)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const applied = g.debugHitType('bossCore', 20); return [applied === 15, g.boss.state === 'dying', g.physics.world.timeScale < 1]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "shot": "shots/e2e-m6-boss-death.png"
+   },
+   {
+    "name": "the death sequence finishes: slow-mo restored, boss cleared",
+    "waitFor": "window.game.scene.getScene('Game').boss.cleared === true",
+    "timeout": 8000
+   },
+   {
+    "name": "slow-mo is back to normal and the boss paid out (score +500)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.physics.world.timeScale === 1, g.score >= 500]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "the wave-end shard sweep collects the 25-shard payout",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.shardPickups.count() === 0 && g.upgradeScreen !== null; })()",
+    "timeout": 15000
+   },
+   {
+    "name": "the HUD banked at least 25 shards from the boss",
+    "eval": "window.game.scene.getScene('Game').shardsEarned >= 25",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "picking a card moves on to wave 6 — a NORMAL wave (no boss, formation spawns)",
+    "press": "1"
+   },
+   {
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.waveNumber === 6 && g.waveIsBoss === false && g.boss === null; })()",
+    "timeout": 8000
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 28",
+    "timeout": 10000
+   }
+  ]
+ },
+ {
+  "name": "M6: non-boss waves 6 and 7 are unaffected (no boss, no warning card duration change, formations spawn)",
+  "viewport": "small",
+  "query": "scene=Game&wave=6&seed=1&god=1",
+  "steps": [
+   {
+    "name": "wave 6: normal card duration, no boss flag",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.waveIsBoss === false, g.waveCardMs === 1400]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "the formation spawns and there is no boss",
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 28",
+    "timeout": 10000
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').boss === null",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "clear wave 6 through the debug seam and reach wave 7 the same way",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return g.debugKillN(99) >= 28; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.upgradeScreen !== null; })()",
+    "timeout": 15000
+   },
+   {
+    "press": "1"
+   },
+   {
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.waveNumber === 7 && g.enemies.group.countActive(true) >= 30; })()",
+    "timeout": 15000
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.boss === null, g.waveIsBoss === false]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "M6: the demo autopilot fights the boss — it damages pylons, dodges the shots, and never crashes the game",
+  "viewport": "small",
+  "query": "scene=Game&demo=1&wave=5&seed=7&god=1",
+  "steps": [
+   {
+    "name": "the fight begins",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.boss && g.boss.state === 'fighting'; })()",
+    "timeout": 10000
+   },
+   {
+    "name": "the boss fires (volleys + radial rings become dodgeable enemy bullets)",
+    "waitFor": "window.game.scene.getScene('Game').enemyBullets.group.countActive(true) >= 6",
+    "timeout": 15000
+   },
+   {
+    "name": "the autopilot lands matching-hue hits on the pylons (patience: it may take a while)",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return !g.boss || g.boss.left.hp < 12 || g.boss.right.hp < 12; })()",
+    "timeout": 90000
+   },
+   {
+    "name": "the game is still running (no crash through the whole boss fight so far)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.scene.isActive(), g.player.sprite.active]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "M6B: wave 10 is THE WARDEN — the shield cycles hue, only the matching hue hurts it while it is up, breaking it exposes the hue-less core for a 2 s window, then the shield resumes",
+  "viewport": "small",
+  "query": "scene=Game&wave=10&seed=3&god=1",
+  "steps": [
+   {
+    "name": "the fight begins; freeze the ship and start recording shots",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); if (g.boss && g.boss.state === 'fighting') { g.invulnUntil = g.time.now + 600000; window.game.__shotLog = []; return true; } return false; })()",
+    "timeout": 10000
+   },
+   {
+    "name": "Warden: shield 16 hp cycling from magenta, ringed core 30 hp locked, bar says THE WARDEN with shield+core segments",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; window.__hueLog = [b.shield.hue]; return [b.def.id === 'warden', b.shield.hp === 16 && b.shield.maxHp === 16 && b.shield.active, b.core.hp === 30 && b.core.maxHp === 30, b.coreLocked() === true, b.barLabel.text === 'THE WARDEN', b.barSegments().length === 2]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "the shield recolors: sample over ~4.2 s (two 2.1 s gaps) — both hues appear, the shield takes no damage on its own",
+    "wait": 2100
+   },
+   {
+    "eval": "(() => { const b = window.game.scene.getScene('Game').boss; window.__hueLog.push(b.shield.hue); return true; })()"
+   },
+   {
+    "wait": 2100
+   },
+   {
+    "name": "two distinct shield hues within the sample window (the 2 s cycle), shield still at full hp",
+    "eval": "(() => { const b = window.game.scene.getScene('Game').boss; window.__hueLog.push(b.shield.hue); return [new Set(window.__hueLog).size >= 2, b.shield.hp === 16]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "shot": "shots/e2e-m6b-warden.png"
+   },
+   {
+    "name": "a WRONG-hue shot fired into the shield passes through (no damage)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const sh = g.boss.shield; window.__sh = sh; const wrong = sh.hue === 0xff2bd6 ? 0x22e6ff : 0xff2bd6; g.bullets.fire(sh.x, sh.y + 100, wrong, { fan: false }); return true; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "wait": 500
+   },
+   {
+    "name": "the shield is untouched by the wrong hue",
+    "eval": "window.__sh.active && window.__sh.hp === 16",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "MATCHING-hue shots (fired twice, 300 ms apart, to survive a cycle flip between them) damage the shield",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const sh = g.boss.shield; g.bullets.fire(sh.x, sh.y + 100, sh.hue, { fan: false }); return true; })()"
+   },
+   {
+    "wait": 300
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const sh = g.boss.shield; g.bullets.fire(sh.x, sh.y + 100, sh.hue, { fan: false }); return true; })()"
+   },
+   {
+    "name": "the shield took matching-hue damage (down from 16)",
+    "waitFor": "window.game.scene.getScene('Game').boss.shield.hp < 16",
+    "timeout": 6000
+   },
+   {
+    "name": "hits on the core are BLOCKED while the shield is up (the lock is absolute, like a real shot)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const applied = g.debugHitType('bossCore', 5); return [applied, g.boss.core.hp === 30, g.boss.coreLocked() === true]; })()",
+    "expect": {
+     "equals": [
+      0,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "break the shield through the damage pipeline: it falls and the core is EXPOSED",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const applied = g.debugHitType('bossShield', 16); window.__breakAt = g.time.now; return [applied >= 10, g.boss.shield.hp === 0, g.boss.exposed === true, g.boss.coreLocked() === false]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "the exposed hue-less core takes damage from the seam during the window",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const applied = g.debugHitType('bossCore', 5); return [applied === 5, g.boss.core.hp === 25]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "the exposure window ends ~2 s after the break",
+    "waitFor": "window.game.scene.getScene('Game').boss.exposed === false",
+    "timeout": 5000
+   },
+   {
+    "name": "the window lasted ~2 s and the shield resumed recolored at FULL hp (the lock is back; the core may have eaten one stray in-flight shot from the matching-hue test — that is fair play, it just must not be dead)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; const dt = g.time.now - window.__breakAt; return [dt >= 1900 && dt <= 2900, b.shield.hp === 16 && b.shield.visible, b.coreLocked() === true, b.core.hp > 0 && b.core.hp <= 25]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "a sweep WALL has fired: 6+ bullets in one instant, all straight down above the fire line, with a gap at least one spacing wide (the moving gap is dodgeable)",
+    "waitFor": "(() => { const log = window.game.__shotLog; let cur = []; const walls = []; for (const s of log) { if (!cur.length || Math.abs(s.t - cur[0].t) < 40) cur.push(s); else { if (cur.length >= 6) walls.push(cur); cur = [s]; } } if (cur.length >= 6) walls.push(cur); if (!walls.length) return false; const wall = walls[0]; const xs = wall.map((s) => s.x).sort((a, b) => a - b); let maxGap = 0; for (let i = 1; i < xs.length; i++) maxGap = Math.max(maxGap, xs[i] - xs[i - 1]); const g = window.game.scene.getScene('Game'); const h = window.game.scale.height; const pfY = Math.max(0, Math.floor((h - 960) / 2)); const line = pfY + 960 * 0.9 + 2; return maxGap >= 52 && wall.every((s) => s.vy > 0 && Math.abs(s.vx) < 1e-6 && !s.aimed && s.y <= line); })()",
+    "timeout": 15000
+   },
+   {
+    "name": "a column event is telegraphed (warning strips up) before it rains",
+    "waitFor": "window.game.scene.getScene('Game').boss.columnEvent !== null",
+    "timeout": 8000
+   },
+   {
+    "name": "the columns fell from ABOVE the field at fixed x (origin at the field top, straight down)",
+    "waitFor": "window.game.__shotLog.some((s) => Math.abs(s.vx) < 1e-6 && s.y <= window.game.scene.getScene('Game').playfield.y)",
+    "timeout": 8000
+   },
+   {
+    "name": "every Warden shot obeyed the fire line",
+    "eval": "(() => { const h = window.game.scale.height; const pfY = Math.max(0, Math.floor((h - 960) / 2)); const line = pfY + 960 * 0.9 + 2; return [window.game.__shotLog.length >= 12, window.game.__shotLog.every((s) => s.y <= line)]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "kill it: shield down, then the fatal core hits start the staged death",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); g.debugHitType('bossShield', 16); g.debugHitType('bossCore', 40); return [g.boss.state === 'dying', g.physics.world.timeScale < 1]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "shot": "shots/e2e-m6b-warden-death.png"
+   },
+   {
+    "name": "the death sequence finishes and the Warden paid out (score +750)",
+    "waitFor": "window.game.scene.getScene('Game').boss.cleared === true",
+    "timeout": 8000
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').score >= 750",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "the wave-end shard sweep collects the 35-shard payout",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.shardPickups.count() === 0 && g.upgradeScreen !== null; })()",
+    "timeout": 15000
+   },
+   {
+    "name": "the HUD banked at least 35 shards from the Warden",
+    "eval": "window.game.scene.getScene('Game').shardsEarned >= 35",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "picking a card moves on to wave 11 — a NORMAL wave",
+    "press": "1"
+   },
+   {
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.waveNumber === 11 && g.waveIsBoss === false && g.boss === null; })()",
+    "timeout": 10000
+   }
+  ]
+ },
+ {
+  "name": "M6B: wave 15 is the HIVE QUEEN — 4 alternating-hue segments lock the core, the core swaps hue every 3 s with a 700 ms warning flash, splitlings brood every 6 s",
+  "viewport": "small",
+  "query": "scene=Game&wave=15&seed=5&god=1",
+  "steps": [
+   {
+    "name": "the fight begins; freeze the ship and start recording shots",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); if (g.boss && g.boss.state === 'fighting') { g.invulnUntil = g.time.now + 600000; window.game.__shotLog = []; return true; } return false; })()",
+    "timeout": 10000
+   },
+   {
+    "name": "Hive Queen: 4 segments at 5 hp in ALTERNATING hues (M,C,M,C around the core), core 25 hp locked, bar has 4 pips + core",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; return [b.def.id === 'hiveQueen', b.segments.length === 4 && b.segments.every((s) => s.active && s.hp === 5), b.segments.map((s) => s.hue).join(',') === [0xff2bd6, 0x22e6ff, 0xff2bd6, 0x22e6ff].join(','), b.core.hp === 25 && b.coreLocked() === true, b.barLabel.text === 'HIVE QUEEN', b.barSegments().length === 5]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "wait": 3000
+   },
+   {
+    "shot": "shots/e2e-m6b-queen.png"
+   },
+   {
+    "name": "splitlings brooded within ~8 s (the existing splitling pipeline)",
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 1",
+    "timeout": 9000
+   },
+   {
+    "name": "the brood really are splitlings",
+    "eval": "window.game.scene.getScene('Game').enemies.group.getChildren().some((e) => e.active && e.type === 'splitling')",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "hits on the core are BLOCKED while any segment lives",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const applied = g.debugHitType('bossCore', 5); return [applied, g.boss.core.hp === 25, g.boss.coreLocked() === true]; })()",
+    "expect": {
+     "equals": [
+      0,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "destroy ONE segment through the pipeline: it pops, the core stays locked",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const seg = g.boss.segments[0]; const applied = g.debugHitType('bossSegment', 5, (e) => e === seg); return [applied === 5, !seg.active, g.boss.coreLocked() === true]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "destroy the rest: the core unlocks in its current (swapped) hue",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const applied = g.debugHitType('bossSegment', 6); return [applied >= 15, g.boss.coreLocked() === false, g.boss.core.hue !== null]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "the core hue SWAPS: sample over ~3.4 s — two distinct hues",
+    "eval": "(() => { window.__coreHues = [window.game.scene.getScene('Game').boss.core.hue]; return true; })()"
+   },
+   {
+    "name": "the 700 ms colour-warning flash is raised before a swap",
+    "waitFor": "window.game.scene.getScene('Game').boss.coreWarnActive === true",
+    "timeout": 4000
+   },
+   {
+    "eval": "(() => { window.__coreHues.push(window.game.scene.getScene('Game').boss.core.hue); return true; })()"
+   },
+   {
+    "wait": 1700
+   },
+   {
+    "eval": "(() => { window.__coreHues.push(window.game.scene.getScene('Game').boss.core.hue); return true; })()"
+   },
+   {
+    "name": "the exposed core changed hue at least once during the sample",
+    "eval": "new Set(window.__coreHues).size >= 2",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "the Queen's aimed spread is inside the 60-degree cone and every shot obeys the fire line",
+    "eval": "(() => { const log = window.game.__shotLog; const h = window.game.scale.height; const pfY = Math.max(0, Math.floor((h - 960) / 2)); const line = pfY + 960 * 0.9 + 2; return [log.some((s) => s.aimed === true), log.every((s) => s.y <= line), log.every((s) => !s.aimed || Math.abs(Math.atan2(s.vx, s.vy)) * 180 / Math.PI <= 61)]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "kill it: the fatal core hits start the staged death",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const applied = g.debugHitType('bossCore', 30); return [applied >= 20, g.boss.state === 'dying', g.physics.world.timeScale < 1]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "shot": "shots/e2e-m6b-queen-death.png"
+   },
+   {
+    "name": "the death sequence finishes and the Queen paid out (score +1000)",
+    "waitFor": "window.game.scene.getScene('Game').boss.cleared === true",
+    "timeout": 8000
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').score >= 1000",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "the wave-end shard sweep collects the 45-shard payout (the brood flew home with the Queen)",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.shardPickups.count() === 0 && g.upgradeScreen !== null; })()",
+    "timeout": 20000
+   },
+   {
+    "name": "the HUD banked at least 45 shards from the Queen",
+    "eval": "window.game.scene.getScene('Game').shardsEarned >= 45",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "picking a card moves on to wave 16 — a NORMAL wave",
+    "press": "1"
+   },
+   {
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.waveNumber === 16 && g.waveIsBoss === false && g.boss === null; })()",
+    "timeout": 10000
+   }
+  ]
+ },
+ {
+  "name": "M6B: wave 20 loops the rotation back to Twin Gate at +30% hp (floor(index/3) scaling)",
+  "viewport": "small",
+  "query": "scene=Game&wave=20&seed=9&god=1",
+  "steps": [
+   {
+    "name": "the fight begins with the loop-scaled stats",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.boss && g.boss.state === 'fighting'; })()",
+    "timeout": 10000
+   },
+   {
+    "name": "Twin Gate again at x1.3: pylons 16, core 26, the bar says +30%",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; return [b.def.id === 'twinGate', Math.abs(b.loopScale - 1.3) < 1e-9, b.left.maxHp === 16, b.right.maxHp === 16, b.core.maxHp === 26, b.barLabel.text === 'TWIN GATE +30%']; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "the boss actually attacks (enemy bullets in flight)",
+    "waitFor": "window.game.scene.getScene('Game').enemyBullets.group.countActive(true) >= 6",
+    "timeout": 15000
+   }
+  ]
+ },
+ {
+  "name": "M6B: the demo autopilot survives THE WARDEN (wave 10) — it dodges walls and columns and never crashes the game",
+  "viewport": "small",
+  "query": "scene=Game&demo=1&wave=10&seed=3&god=1",
+  "steps": [
+   {
+    "name": "the fight begins",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.boss && g.boss.state === 'fighting'; })()",
+    "timeout": 10000
+   },
+   {
+    "name": "the Warden fires (sweep walls and columns become dodgeable enemy bullets)",
+    "waitFor": "window.game.scene.getScene('Game').enemyBullets.group.countActive(true) >= 6",
+    "timeout": 20000
+   },
+   {
+    "name": "the game is still running (no crash through the fight so far)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.scene.isActive(), g.player.sprite.active]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "M6B: the demo autopilot survives the HIVE QUEEN (wave 15) — splitlings and spreads stay dodgeable, no crash",
+  "viewport": "small",
+  "query": "scene=Game&demo=1&wave=15&seed=5&god=1",
+  "steps": [
+   {
+    "name": "the fight begins",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.boss && g.boss.state === 'fighting'; })()",
+    "timeout": 10000
+   },
+   {
+    "name": "the Queen attacks (spreads become enemy bullets)",
+    "waitFor": "window.game.scene.getScene('Game').enemyBullets.group.countActive(true) >= 4",
+    "timeout": 20000
+   },
+   {
+    "name": "the brood arrives (splitlings are on the field)",
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 1",
+    "timeout": 12000
+   },
+   {
+    "name": "the game is still running (no crash through the fight so far)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.scene.isActive(), g.player.sprite.active]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   }
+  ]
+ }
+]

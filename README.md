@@ -40,6 +40,45 @@ Title ──Space / tap──▶ Ship Select ──START──▶ Game ──run
 - **Hangar**: `Enter`/LAUNCH flies the equipped ship; `H`/`Esc`/BACK returns
   to the Title.
 
+### Boss waves
+
+Every 5th wave (5, 10, 15, 20, …) is a **boss wave**: the formation is
+replaced by a boss that appears behind a 1.5 s red "⚠ WARNING" card, flies
+in, and holds the top third of the screen while it sways side-to-side. A
+segmented health bar pinned under the HUD shows the boss's total hp across
+its parts, each segment colored by part. Every attack is telegraphed with a
+400 ms flash before it fires, and every shot obeys the fair-fire rules
+(above the fire line, aimed shots inside the 60° cone).
+
+Bosses rotate **Twin Gate → Warden → Hive Queen** and each loop of the
+rotation adds **+30% hp** (wave 20 is loop 2's Twin Gate at ×1.3).
+
+- **Twin Gate** (wave 5): two pylons — left **magenta** 12 hp, right
+  **cyan** 12 hp — flank a 20 hp core that is **invulnerable** (attacks on
+  it spark gray) until BOTH pylons die. The pylons fire staggered aimed
+  3-shot volleys; the core fires a radial 12-ring every 4 s. When the core
+  unlocks it inherits the hue of the **last pylon killed** — the hue rule
+  is the boss mechanic, so watch which gate you break last. Kill it for
+  **25 shards + 500 score** in a staged-explosion, slow-mo finale.
+- **The Warden** (wave 10): a ringed core wrapped in a big shield arc that
+  **cycles magenta/cyan every 2 s** — only a shot matching the shield's
+  CURRENT colour chips it (16 hp). Break the shield and the hue-less core
+  (30 hp) is **exposed for a 2 s window** where any hue hurts it — then the
+  arc recolors and resumes at full hp. Its attacks: horizontal **sweep
+  walls** of falling bullets with one **moving gap** to stand in, and
+  **falling columns** from fixed x positions, both telegraphed (the
+  columns by faint warning strips). Kill it for **35 shards + 750 score**.
+- **Hive Queen** (wave 15): a bulky hexagonal body with **4 orbiting
+  armour segments** (5 hp each) in **alternating hues** — magenta, cyan,
+  magenta, cyan around the core. The 25 hp core stays locked until every
+  segment is destroyed (each pop opens a weak point). Once exposed, the
+  core **swaps hue every 3 s** with a 700 ms white warning flash — re-flip
+  or stop damaging. It also **broods splitlings every 6 s** from its orbit
+  ports and fires aimed spreads. Kill it for **45 shards + 1000 score**.
+
+Debug: `?wave=5` (or 10, 15, …) lands directly on a boss; combine with
+`?holdcard=1` to hold the WARNING card on screen.
+
 ### Pause menu
 
 `P` (or the touch pause button) freezes the world and raises a menu:
@@ -254,7 +293,10 @@ Then open <http://localhost:8080>.
   HowTo are overlay scenes normally reached from the Title or the pause menu;
   booted directly, their BACK falls through to the Title.
 - `?pauseat=<ms>` — debug seam: auto-pause the Game once at that scene time.
-- `?wave=N` — start the Game at wave N (clamped to 1..999).
+- `?wave=N` — start the Game at wave N (clamped to 1..999). Multiples of 5
+  from wave 5 on are boss waves (see "Boss waves" below).
+- `?holdcard=1` — debug seam: stretch the WAVE / "⚠ WARNING" intro card to
+  8 s so the frozen-world intro can be screenshotted or asserted on.
 - `?seed=N` — deterministic randomness: gameplay randomness (enemy hue
   assignment, enemy type picks, dive swings, durations, scheduling, shard
   drop rolls and the upgrade card drafts) comes from seeded PRNG channels,

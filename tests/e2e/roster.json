@@ -35,9 +35,9 @@
   ]
  },
  {
-  "name": "roster: ?wave=5&seed=4 fields all five types; kamikaze dives fast and dead straight; keyboard works",
+  "name": "roster: ?wave=6&seed=4 fields all five types; kamikaze dives fast and dead straight; keyboard works",
   "viewport": "small",
-  "query": "scene=Game&wave=5&seed=4&god=1",
+  "query": "scene=Game&wave=6&seed=4&god=1",
   "steps": [
    {
     "wait": 800
@@ -46,7 +46,7 @@
     "expectScene": "Game"
    },
    {
-    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 24",
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 28",
     "timeout": 8000
    },
    {
@@ -244,31 +244,31 @@
  {
   "name": "roster: killing a splitter spawns 2 splitlings per splitter (5 pts each, wave keeps going)",
   "viewport": "small",
-  "query": "scene=Game&wave=5&seed=42&god=1",
+  "query": "scene=Game&wave=6&seed=42&god=1",
   "steps": [
    {
     "wait": 800
    },
    {
-    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 24",
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 28",
     "timeout": 8000
    },
    {
     "eval": "window.__score0 = window.game.scene.getScene('Game').score; window.game.scene.getScene('Game').debugHitType('splitter', 1)",
     "expect": {
-     "equals": 5
+     "equals": 4
     }
    },
    {
     "name": "splitlings appear (deferred one frame by design)",
-    "waitFor": "window.game.scene.getScene('Game').enemies.group.getChildren().filter((e) => e.active && e.type === 'splitling').length >= 10",
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.getChildren().filter((e) => e.active && e.type === 'splitling').length >= 8",
     "timeout": 3000
    },
    {
-    "eval": "(() => { const g = window.game.scene.getScene('Game'); const kids = g.enemies.group.getChildren().filter((e) => e.active && e.type === 'splitling'); return [kids.length, kids.every((e) => e.hp === 1 && e.state === 'diving'), g.score === window.__score0 + 75]; })()",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const kids = g.enemies.group.getChildren().filter((e) => e.active && e.type === 'splitling'); return [kids.length, kids.every((e) => e.hp === 1 && e.state === 'diving'), g.score === window.__score0 + 60]; })()",
     "expect": {
      "equals": [
-      10,
+      8,
       true,
       true
      ]

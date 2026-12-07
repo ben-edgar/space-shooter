@@ -16,7 +16,7 @@ import { cosmeticById } from '../../logic/shop.js';
 import { loadSave } from '../../logic/save.js';
 import { freshStacks } from '../../logic/upgrades.js';
 import { permDropMods } from '../../logic/shards.js';
-import { waveConfig } from '../../logic/waves.js';
+import { waveConfig, WAVE_CARD_MS } from '../../logic/waves.js';
 import { setVolume } from '../../audio/Sfx.js';
 import { volumeFor } from '../../logic/settings.js';
 import { deriveEffects } from '../../logic/runEffects.js';
@@ -96,6 +96,12 @@ export function initRunState(scene) {
   scene.waveCfg = waveConfig(1);
   scene.waveCardStart = null; // scene time the current card appeared
   scene.waveCardText = null;
+  // v3-M6 boss waves: every 5th wave replaces the formation with a boss
+  // (startWave sets waveIsBoss/waveCardMs from src/logic/bosses.js).
+  scene.waveIsBoss = false;
+  scene.waveCardMs = WAVE_CARD_MS; // startWave refreshes per wave
+  /** The live Boss (src/entities/Boss.js) or null. */
+  scene.boss = null;
 
   // Pause state (M6). The loop clock keeps running while paused; every
   // timestamp this scene records is shifted forward on resume so no
@@ -252,6 +258,11 @@ export function setupWorld(scene, rngs, runSave) {
   // Mines (v3 M5): dropped by miners, hue-colored and destructible — their
   // own manager, not EnemyBullets (documented in src/entities/Mines.js).
   scene.mines = new Mines(scene, { rng: rngs.mineRng });
+  // Boss parts (v3-M6): the boss entity keeps its OWN physics group (its
+  // damage rules — locked core, hue inheritance, staged death — differ
+  // enough from formation enemies to stay out of scene.enemies.group) and
+  // the same player-bullet overlap the formation uses.
+  scene.bossParts = scene.physics.add.group();
   /** Roster picks for the current/next formation (dedicated rng channel). */
   scene.typeRng = rngs.typeRng;
   // ?god=1 debug seam: the player ignores ALL enemy damage (bullets and
@@ -294,6 +305,11 @@ export function setupWorld(scene, rngs, runSave) {
   scene.physics.add.overlap(
     scene.bullets.group, scene.enemies.group,
     scene.onBulletHitEnemy, undefined, scene);
+  // Player shots vs boss parts (v3-M6): the hue rule + core lock live in
+  // scenes/game/boss.js onBulletHitBossPart.
+  scene.physics.add.overlap(
+    scene.bullets.group, scene.bossParts,
+    scene.onBulletHitBossPart, undefined, scene);
   // Mines (v3 M5): matching-hue shots pop them; touching the ship hurts
   // (i-frames / Aegis / dodge all apply — scenes/game/mines.js).
   scene.physics.add.overlap(
