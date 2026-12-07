@@ -35,6 +35,11 @@ export function isInDragZone(y, base) {
 
 /** Hue-flip button radius: 36px -> a 72px-diameter thumb target. */
 export const FLIP_BUTTON_RADIUS = 36;
+/**
+ * Ability button radius (v3 M4): the same 72px thumb target as the flip
+ * button — it mirrors the ◆ flip button across the bottom edge.
+ */
+export const ABILITY_BUTTON_RADIUS = FLIP_BUTTON_RADIUS;
 /** Pause button side: 48px (>= the 44px minimum tap target). */
 export const PAUSE_BUTTON_SIZE = 48;
 /** Margin from the rect edges for the touch buttons. */
@@ -53,6 +58,21 @@ export function flipButtonRect(base) {
     cx: base.right - TOUCH_BUTTON_INSET - FLIP_BUTTON_RADIUS,
     cy: base.bottom - TOUCH_BUTTON_INSET - FLIP_BUTTON_RADIUS,
     radius: FLIP_BUTTON_RADIUS,
+  };
+}
+
+/**
+ * The ability button circle (v3 M4): bottom-LEFT corner INSIDE the rect —
+ * the mirror of flipButtonRect — where the OTHER thumb reaches. Same inset
+ * and radius; the centre is inset 16px from the left/bottom corner edges.
+ * @param {{x: number, bottom: number}} rect a canvas-corner rect
+ * @returns {{cx: number, cy: number, radius: number}}
+ */
+export function abilityButtonRect(base) {
+  return {
+    cx: base.x + TOUCH_BUTTON_INSET + ABILITY_BUTTON_RADIUS,
+    cy: base.bottom - TOUCH_BUTTON_INSET - ABILITY_BUTTON_RADIUS,
+    radius: ABILITY_BUTTON_RADIUS,
   };
 }
 

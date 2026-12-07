@@ -4,6 +4,7 @@
 // margins and a 960-tall full-width playfield. Positions are re-applied on
 // every resize (layoutHud, called from Game.layoutViewport).
 import { buildShardTexture } from '../../entities/ShardPickups.js';
+import { abilityFor } from '../../logic/abilities.js';
 
 /**
  * Create every HUD object (score, shard counter, lives, wave, hue swatch)
@@ -68,6 +69,21 @@ export function buildHud(scene, field) {
       color: '#ffffff',
     }).setOrigin(0, 0.5).setDepth(10)
     : null;
+  // Ability indicator (v3 M4): a cooldown ring on the LEFT edge under the
+  // fullscreen button (which owns y+40..y+88) with the ability's name
+  // beside it. The arc itself is redrawn every frame by updateAbilityHud
+  // (src/scenes/game/ability.js); only the objects live here so layoutHud
+  // can re-place them on resize.
+  const abilityDef = abilityFor(scene.shipId);
+  scene.abilityRingGfx = scene.add.graphics().setDepth(10);
+  scene.abilityText = abilityDef
+    ? scene.add.text(field.x + 62, field.y + 124, abilityDef.name, {
+      fontFamily: 'monospace',
+      fontSize: '12px',
+      color: '#9aa0b4',
+    }).setOrigin(0, 0.5).setDepth(10)
+    : null;
+  scene.abilityHudPos = { x: field.x + 40, y: field.y + 124 };
   if (scene.attract) {
     // Backdrop for the Title: the dimmed attract game shows action, not
     // chrome. The Title layered on top owns the visible state.
@@ -79,6 +95,8 @@ export function buildHud(scene, field) {
     if (scene.altHueTag) scene.altHueTag.setVisible(false);
     scene.shardIcon.setVisible(false);
     scene.shardText.setVisible(false);
+    scene.abilityRingGfx.setVisible(false);
+    if (scene.abilityText) scene.abilityText.setVisible(false);
   }
 }
 
@@ -99,6 +117,12 @@ export function layoutHud(scene, field) {
   scene.hueLabel.setPosition(field.cx - 22, field.y + 16);
   scene.hueSwatch.setPosition(field.cx - 10, field.y + 16);
   if (scene.altHueTag) scene.altHueTag.setPosition(field.cx + 8, field.y + 16);
+  // Ability indicator under the fullscreen button (v3 M4); the ring's
+  // centre is redrawn around abilityHudPos every frame by updateAbilityHud.
+  scene.abilityHudPos = { x: field.x + 40, y: field.y + 124 };
+  if (scene.abilityText) {
+    scene.abilityText.setPosition(field.x + 62, field.y + 124);
+  }
 }
 
 /** Repaint the HUD hue swatch from the player's current hue. */

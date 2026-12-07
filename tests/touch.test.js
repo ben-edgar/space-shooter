@@ -4,7 +4,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   hasTouchSupport, isInDragZone, DRAG_ZONE_FRACTION,
-  flipButtonRect, pauseButtonRect, FLIP_BUTTON_RADIUS, PAUSE_BUTTON_SIZE,
+  flipButtonRect, pauseButtonRect, abilityButtonRect,
+  FLIP_BUTTON_RADIUS, ABILITY_BUTTON_RADIUS, PAUSE_BUTTON_SIZE,
 } from '../src/logic/touch.js';
 import { baseRect } from '../src/logic/layout.js';
 
@@ -58,6 +59,30 @@ test('flip button: 72px thumb target inside the base bottom-right corner', () =>
   assert.ok(f.cy + f.radius <= base.bottom);
   // Bottom-RIGHT corner (thumb reach): centre in the right/bottom quadrant.
   assert.ok(f.cx > base.cx && f.cy > base.y + base.height / 2);
+});
+
+test('ability button (v3 M4): 72px target mirroring the flip button bottom-LEFT', () => {
+  const base = baseRect(540, 960);
+  const a = abilityButtonRect({ x: base.x, bottom: base.bottom });
+  const f = flipButtonRect(base);
+  assert.equal(ABILITY_BUTTON_RADIUS, FLIP_BUTTON_RADIUS);
+  assert.equal(a.radius, 36);
+  assert.ok(a.radius * 2 >= 72, 'ability target must be >= 72px');
+  // Same corner insets as the flip button, mirrored on the LEFT edge.
+  assert.equal(a.cy, f.cy);
+  assert.equal(a.cx, base.x + (base.right - f.cx));
+  assert.ok(a.cx < base.cx && a.cy > base.y + base.height / 2);
+  // Fully inside the rect.
+  assert.ok(a.cx - a.radius >= base.x);
+  assert.ok(a.cy + a.radius <= base.bottom);
+});
+
+test('ability and flip buttons never overlap, even on narrow screens', () => {
+  const base = baseRect(390, 844);
+  const a = abilityButtonRect({ x: base.x, bottom: base.bottom });
+  const f = flipButtonRect(base);
+  const dist = Math.hypot(a.cx - f.cx, a.cy - f.cy);
+  assert.ok(dist > a.radius + f.radius, 'buttons must not overlap');
 });
 
 test('pause button: >= 44px tap target top-right, clear of the drag zone', () => {

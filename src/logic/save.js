@@ -31,7 +31,7 @@ export function defaultSave() {
     highScore: 0,
     equippedShip: STARTER_SHIP_ID,
     unlockedShips: [STARTER_SHIP_ID],
-    perm: { hull: 0, precision: 0, magnetism: 0, scavenger: 0 },
+    perm: { hull: 0, precision: 0, magnetism: 0, scavenger: 0, coolant: 0 },
     ownedCosmetics: [...DEFAULT_COSMETICS],
     equippedCosmetics: { color: 'color.neon', trail: 'trail.dot', boom: 'boom.burst' },
     settings: { volume: 0.8, screenShake: true },
@@ -88,7 +88,9 @@ function sanitize(raw) {
     : STARTER_SHIP_ID;
 
   // Permanent upgrades: one integer tier per known track, clamped 0..maxTier;
-  // unknown keys are dropped, missing tracks default to 0.
+  // unknown keys are dropped, missing tracks default to 0. The v3 M4 Coolant
+  // track rides this same loop, so v2 saves without the field sanitize to
+  // coolant: 0 — no save-version bump needed.
   const perm = {};
   const rawPerm = isPlainObject(raw.perm) ? raw.perm : {};
   for (const track of PERM_TRACKS) {

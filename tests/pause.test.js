@@ -53,6 +53,23 @@ test('works across many objects at once (the scene bookkeeping shape)', () => {
   assert.equal(dive.startedAt, 5200);
 });
 
+// v3 M4: the ship-ability cooldown and Bulwark's Aegis Wall window are
+// loop-clock deadlines like every other one, so the scene's timeBookkeeping
+// must list them (same source-pinning contract as the M3 test above).
+test('v3 M4: timeBookkeeping shifts the ability cooldown and Aegis Wall', () => {
+  const src = readFileSync(new URL('../src/scenes/game/pause.js', import.meta.url), 'utf8');
+  const fn = src.slice(src.indexOf('export function timeBookkeeping'));
+  for (const key of ['abilityReadyAt', 'aegisWallUntil']) {
+    assert.match(fn, new RegExp(`'${key}'`), `timeBookkeeping should list ${key}`);
+  }
+  // And a pause window shifts them forward exactly like every other stamp:
+  // a cooldown started before the pause still has its full time left.
+  const scene = { abilityReadyAt: 10000, aegisWallUntil: 12000 };
+  shiftTimestamps([{ obj: scene, keys: ['abilityReadyAt', 'aegisWallUntil'] }], 4000);
+  assert.equal(scene.abilityReadyAt, 14000);
+  assert.equal(scene.aegisWallUntil, 16000);
+});
+
 test('returns the same targets array for chaining', () => {
   const targets = [{ obj: { t: 0 }, keys: ['t'] }];
   assert.equal(shiftTimestamps(targets, 10), targets);

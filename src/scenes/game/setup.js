@@ -44,6 +44,13 @@ export function initRunState(scene) {
   scene.aegisCharges = 0;
   /** Scene time the next Nova Flip shockwave may fire (cooldown gate). */
   scene.novaReadyAt = 0;
+  // --- v3 M4 ship abilities (src/logic/abilities.js) ----------------------
+  /** Scene time the ship's ability is ready again (pause-shifted). */
+  scene.abilityReadyAt = 0;
+  /** Scene time Bulwark's Aegis Wall invulnerability ends (pause-shifted). */
+  scene.aegisWallUntil = 0;
+  /** e2e seam: how many abilities this run has fired. */
+  scene.abilityUses = 0;
   /** Wing Drone sprite (created when the upgrade is picked), or null. */
   scene.drone = null;
   scene.droneNextShotAt = 0;

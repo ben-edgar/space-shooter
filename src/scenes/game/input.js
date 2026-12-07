@@ -1,10 +1,11 @@
-// Scene input wiring: the ?pauseat debug auto-pause, the P key, the
-// fullscreen F key/button and the touch controls (extracted from
-// src/scenes/Game.js create() unchanged — M2 split).
+// Scene input wiring: the ?pauseat debug auto-pause, the P key, the E
+// ability key (v3 M4), the fullscreen F key/button and the touch controls
+// (extracted from src/scenes/Game.js create() unchanged — M2 split).
 import { pauseAtMs } from '../../urlOptions.js';
 import { wireFullscreen } from '../../ui/fullscreen.js';
 import { isTouchDevice } from '../../ui/touch.js';
 import { wireTouchControls } from '../../ui/touchControls.js';
+import { tryUseAbility } from './ability.js';
 
 /**
  * Wire everything input-shaped, in the original order: auto-pause seam →
@@ -20,10 +21,17 @@ export function wireSceneInput(scene) {
   if (!scene.attract) {
     scene.onPauseKey = () => scene.togglePause();
     scene.input.keyboard.on('keydown-P', scene.onPauseKey);
+    // E (v3 M4): the ship's ability. Keydown fires even while the world is
+    // frozen, so the eligibility gate inside tryUseAbility (pause, card
+    // screen, wave card, dead ship, cooldown, demo/attract) is what keeps
+    // the ability from firing at the wrong moment.
+    scene.onAbilityKey = () => tryUseAbility(scene, scene.time.now);
+    scene.input.keyboard.on('keydown-E', scene.onAbilityKey);
     // The per-scene KeyboardPlugin drops listeners on shutdown anyway;
     // this explicit off is cheap insurance against a stale toggle.
     scene.events.once('shutdown', () => {
       scene.input.keyboard.off('keydown-P', scene.onPauseKey);
+      scene.input.keyboard.off('keydown-E', scene.onAbilityKey);
     });
   }
 
@@ -37,6 +45,7 @@ export function wireSceneInput(scene) {
   // is bit-for-bit unchanged everywhere else.
   scene.flipButton = null;
   scene.pauseButton = null;
+  scene.abilityButton = null;
   if (isTouchDevice() && !scene.demo) {
     const touch = wireTouchControls(scene, {
       onFlip: () => {
@@ -48,8 +57,12 @@ export function wireSceneInput(scene) {
         scene.tryNovaFlip(scene.time.now);
       },
       onPause: () => scene.togglePause(),
+      // Ability button (v3 M4): same eligibility gate as the E key —
+      // pause, cards, wave card, dead ship, cooldown all deny it.
+      onAbility: () => tryUseAbility(scene, scene.time.now),
     });
     scene.flipButton = touch.flipButton;
     scene.pauseButton = touch.pauseButton;
+    scene.abilityButton = touch.abilityButton;
   }
 }

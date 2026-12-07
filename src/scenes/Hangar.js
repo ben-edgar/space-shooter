@@ -602,7 +602,7 @@ export default class Hangar extends Phaser.Scene {
         .setSize(64, 78);
       return;
     }
-    const h = this.tab === 0 ? 100 : 108;
+    const h = this.tab === 0 ? 100 : 96;
     this.cursorRing
       .setPosition(base.cx, entry.hit.y)
       .setSize(base.width - 24, h);
@@ -659,8 +659,9 @@ export default class Hangar extends Phaser.Scene {
       });
       return;
     }
-    // 1-D rows.
-    const rowH = this.tab === 0 ? 108 : 116;
+    // 1-D rows. The upgrades tab holds five tracks since v3 M4 (Coolant):
+    // 96px rows keep the last one's hit zone clear of the LAUNCH button.
+    const rowH = this.tab === 0 ? 108 : 96;
     const startY = base.y + 210;
     this.rows.forEach((row, i) => {
       const cy = startY + i * rowH + rowH / 2 - 12;

@@ -8,12 +8,14 @@
  * - precision: +8% fire rate at run start
  * - magnetism: +20% shard pickup radius
  * - scavenger: +5% shard drop chance
+ * - coolant (v3 M4): -15% ship-ability cooldown per tier (-30% at II)
  */
 export const PERM_TRACKS = [
   { id: 'hull', name: 'Hull', desc: '+1 starting life', maxTier: 2, prices: [150, 400] },
   { id: 'precision', name: 'Precision', desc: '+8% fire rate', maxTier: 3, prices: [100, 225, 450] },
   { id: 'magnetism', name: 'Magnetism', desc: '+20% pickup radius', maxTier: 3, prices: [75, 175, 350] },
   { id: 'scavenger', name: 'Scavenger', desc: '+5% shard drop chance', maxTier: 3, prices: [120, 275, 500] },
+  { id: 'coolant', name: 'Coolant', desc: '-15% ability cooldown', maxTier: 2, prices: [125, 300] },
 ];
 
 /** Track lookup by id. */

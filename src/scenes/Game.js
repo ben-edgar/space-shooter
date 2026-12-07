@@ -44,6 +44,10 @@ import { updateDrone } from './game/drone.js';
 import { maybeStartDive } from './game/dive.js';
 import { pauseGame, resumeFromPause, layoutPauseOverlay } from './game/pause.js';
 import { wireSceneInput } from './game/input.js';
+import {
+  updateAbilityHud, maybeAutoUseAbility, debugAbilityRecharge,
+  tryUseAbility,
+} from './game/ability.js';
 
 // Beat between a cleared formation and the next wave's card (ms).
 const PRE_CARD_DELAY_MS = 300;
@@ -295,10 +299,8 @@ export default class Game extends Phaser.Scene {
     if (!this.player.dead) {
       if (this.demo) {
         // Threats: enemy bullets plus any diver (the autopilot dodges both).
-        const threats = [
-          ...this.enemyBullets.positions(),
-          ...this.enemies.diverPositions(),
-        ];
+        const divers = this.enemies.diverPositions();
+        const threats = [...this.enemyBullets.positions(), ...divers];
         const before = this.player.hue;
         this.player.autopilotUpdate(
           time, this.bullets, this.enemies.aliveTargets(), threats);
@@ -306,6 +308,9 @@ export default class Game extends Phaser.Scene {
           this.updateHueHud();
           this.tryNovaFlip(time);
         }
+        // v3 M4: the demo uses its ability when a diver closes in (the
+        // pure rule lives in src/logic/abilities.js autoUseAbility).
+        maybeAutoUseAbility(this, time, divers);
       } else {
         const before = this.player.hue;
         this.player.update(time, this.bullets);
@@ -341,12 +346,18 @@ export default class Game extends Phaser.Scene {
       { x: this.player.sprite.x, y: this.player.sprite.y },
       effectivePickupRadius(this.runEffects.pickupRadius, this.permMagnetismTier),
     );
-    // The Aegis ring rides along with the ship (hidden while wrecked).
-    this.aegisRing.setVisible(this.aegisCharges > 0 && !this.player.dead);
+    // The Aegis ring rides along with the ship (hidden while wrecked). It
+    // also shows for Bulwark's Aegis Wall (v3 M4) while aegisWallUntil is
+    // in the future, even at zero charges.
+    const aegisWallActive = this.aegisWallUntil > time;
+    this.aegisRing.setVisible(
+      (this.aegisCharges > 0 || aegisWallActive) && !this.player.dead);
     if (this.aegisRing.visible) {
       this.aegisRing.setPosition(
         this.player.sprite.x, this.player.sprite.y);
     }
+    // v3 M4: the ability HUD ring + touch-button cooldown arc.
+    updateAbilityHud(this, time);
 
     // Wave loop: once the formation is cleared, start the timer; after the
     // delay the upgrade card screen comes up (M5: pick one of 3, then the
@@ -448,4 +459,18 @@ export default class Game extends Phaser.Scene {
 
   /** Debug seam: kill up to n individual enemies via the real pipeline. */
   debugKillN(n = 1) { return debugKillN(this, n); }
+
+  /**
+   * v3 M4: fire the ship's ability if it is ready (E key / touch button
+   * go through the same gate). Returns whether it fired.
+   * @param {number} [time] scene time in ms
+   */
+  tryUseAbility(time) { return tryUseAbility(this, time ?? this.time.now); }
+
+  /**
+   * v3 M4 debug seam: fast-forward the ability cooldown (stamps
+   * abilityReadyAt to now) so e2e specs can watch the ring flip ready
+   * again without waiting out the 8–12s cooldown.
+   */
+  debugAbilityRecharge() { debugAbilityRecharge(this); }
 }

@@ -71,9 +71,29 @@ BACK (`Esc`/`H` or the button) returns to whatever opened the screen.
 Press **`?`** (Shift + `/` — it collides with no other key) or tap **HOW TO
 PLAY** on the Title. One screen, drawn in code: the rules (hue matching
 first) plus the controls for your device — the keyboard table
-(`←→`/`AD`, `Space`, `X`/`Shift`, `P`, `M`, `F`) on non-touch devices, the
-touch hints (drag, hold, ◆, ▮▮, tap) on touch devices (`?touch=1` counts as
-touch). `Esc`/`H` or a tap closes it.
+(`←→`/`AD`, `Space`, `X`/`Shift`, `E`, `P`, `M`, `F`) on non-touch devices,
+the touch hints (drag, hold, ◆, ✦, ▮▮, tap) on touch devices (`?touch=1`
+counts as touch). `Esc`/`H` or a tap closes it.
+
+### Abilities
+
+Every ship has one **active ability** on a cooldown, fired with **`E`** (or
+the **✦ button** bottom-left on touch). A cooldown ring around the indicator
+under SCORE (and around the touch button) fills as it recharges — gold when
+ready. The ability never fires while the world is frozen (pause menu, upgrade
+cards, WAVE card) and the demo autopilot uses it too, when a diver closes in.
+
+| Ship | Ability | Effect | Cooldown |
+| --- | --- | --- | --- |
+| **Whisper** | **Dash** | 240 px burst toward your facing, 250 ms of i-frames | 8 s |
+| **Wasp** | **Hue Burst** | 12-shot fan alternating magenta/cyan | 10 s |
+| **Bulwark** | **Aegis Wall** | 4 s invulnerable (shield ring up) | 12 s |
+| **Prism** | **Hue Pulse** | nova dealing 2 damage to ALL current-hue enemies | 9 s |
+
+The Hangar's permanent **Coolant** track (2 tiers) shortens every ability's
+coldown by 15% / 30%. The e2e tests fast-forward a cooldown with the
+in-scene `debugAbilityRecharge()` method (it just stamps
+`abilityReadyAt` to now).
 
 ### Choosing a ship
 
@@ -101,11 +121,12 @@ tap on any item buys/equips it directly and every target is ≥44 px.
 
 - **Ships** — unlock (BUY) and equip the four ships with shards; a fresh
   unlock is equipped immediately. LAUNCH flies the equipped ship.
-- **Upgrades** — the four permanent tracks (data in `src/logic/shop.js`):
+- **Upgrades** — the five permanent tracks (data in `src/logic/shop.js`):
   **Hull** (+1 starting life per tier — the run starts with
   `ship.lives + tier`), **Precision** (+8% fire rate per tier, folded into
-  the fire cooldown), **Magnetism** (+20% shard pickup radius) and
-  **Scavenger** (+5% shard drop chance). Tier pips and the next-tier price
+  the fire cooldown), **Magnetism** (+20% shard pickup radius),
+  **Scavenger** (+5% shard drop chance) and **Coolant** (−15% ship-ability
+  cooldown per tier, −30% at II). Tier pips and the next-tier price
   are shown per track; maxed tracks read MAX.
 - **Cosmetics** — looks only, never gameplay: **color** paints a small
   accent stripe on the ship's tail (the magenta/cyan hull is never
@@ -139,6 +160,7 @@ high score is kept locally.
 | `←` `→` or `A` `D` | Move |
 | `Space` | Fire (hold for auto-fire) |
 | `X` or `Shift` | Flip hue (magenta ⇄ cyan) |
+| `E` | Ship ability (see Abilities; cooldown ring under SCORE) |
 | `P` | Pause (opens the pause menu; `P` again resumes) |
 | `R` / `Q` | While paused: resume / quit to the Hangar (banks the run) |
 | `↑` `↓` + `Space` | While paused: walk the pause menu and confirm |
@@ -191,6 +213,8 @@ these are added:
   stops.
 - **◆ button** (bottom-right) flips the hue — works while another finger
   drags.
+- **✦ button** (bottom-left) fires the ship's **ability** — the cooldown
+  ring draws around it (see Abilities).
 - **Pause button** (top-right) opens the pause menu (tap RESUME, or the
   button again, to carry on; tap QUIT TO HANGAR to bank and leave).
 - **Tap anywhere** (outside the buttons) to continue on the Title (it opens

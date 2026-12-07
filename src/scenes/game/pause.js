@@ -280,6 +280,8 @@ export function timeBookkeeping(scene) {
       'novaReadyAt', 'droneNextShotAt', 'sweepUntil',
       'shieldRegenAt', // Shield Battery (v3 M3)
       'executorUntil', // Executor buff window (v3 M3)
+      'abilityReadyAt', // ship ability cooldown (v3 M4)
+      'aegisWallUntil', // Bulwark Aegis Wall invulnerability (v3 M4)
     ] },
     { obj: scene.player, keys: ['nextFireAt', 'lastFlipAt'] },
   ];

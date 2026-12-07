@@ -341,7 +341,8 @@ test('shipById falls back to the starter; normalizeUnlocked is defensive', () =>
 // --- shop -------------------------------------------------------------------
 
 test('perm tracks are tiered with rising prices', () => {
-  assert.equal(PERM_TRACKS.length, 4);
+  // Five tracks since v3 M4 (Coolant: -15% ability cooldown per tier).
+  assert.equal(PERM_TRACKS.length, 5);
   for (const t of PERM_TRACKS) {
     assert.equal(t.prices.length, t.maxTier);
     for (let i = 1; i < t.prices.length; i++) {
@@ -353,6 +354,11 @@ test('perm tracks are tiered with rising prices', () => {
   assert.equal(nextTierPrice('hull', 2), null); // maxed
   assert.equal(nextTierPrice('bogus', 0), null);
   assert.equal(trackById('precision').maxTier, 3);
+  // v3 M4 Coolant: 2 tiers, 125 then 300.
+  assert.equal(trackById('coolant').maxTier, 2);
+  assert.equal(nextTierPrice('coolant', 0), 125);
+  assert.equal(nextTierPrice('coolant', 1), 300);
+  assert.equal(nextTierPrice('coolant', 2), null);
 });
 
 test('cosmetics catalog: 3 categories, defaults are free, prices sane', () => {
@@ -374,7 +380,10 @@ test('defaultSave matches the documented v2 format', () => {
   assert.equal(s.shards, 0);
   assert.equal(s.equippedShip, STARTER_SHIP_ID);
   assert.deepEqual(s.unlockedShips, [STARTER_SHIP_ID]);
-  assert.deepEqual(s.perm, { hull: 0, precision: 0, magnetism: 0, scavenger: 0 });
+  // Coolant (v3 M4) joins the perm block WITHOUT a save-version bump:
+  // saves written before it sanitize to coolant: 0 on load.
+  assert.deepEqual(s.perm,
+    { hull: 0, precision: 0, magnetism: 0, scavenger: 0, coolant: 0 });
   assert.deepEqual(s.ownedCosmetics, DEFAULT_COSMETICS);
   assert.equal(s.settings.volume, 0.8);
   assert.equal(s.settings.screenShake, true);

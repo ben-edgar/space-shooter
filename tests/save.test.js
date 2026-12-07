@@ -57,7 +57,7 @@ test('round-trip: saveGame then loadSave returns the same save', () => {
     highScore: 990,
     equippedShip: 'wasp',
     unlockedShips: ['whisper', 'wasp'],
-    perm: { hull: 1, precision: 2, magnetism: 0, scavenger: 3 },
+    perm: { hull: 1, precision: 2, magnetism: 0, scavenger: 3, coolant: 1 },
     ownedCosmetics: [...DEFAULT_COSMETICS, 'color.amber', 'trail.plasma'],
     equippedCosmetics: { color: 'color.amber', trail: 'trail.plasma', boom: 'boom.ring' },
     settings: { volume: 0.35, screenShake: false },
@@ -206,7 +206,10 @@ test('perm tiers clamp to 0..maxTier per track; unknown tracks dropped', () => {
       perm: { hull: -3, precision: 1.9, magnetism: 'x', scavenger: null },
     }),
   }));
-  assert.deepEqual(nasty.perm, { hull: 0, precision: 1, magnetism: 0, scavenger: 0 });
+  // v3 M4: Coolant rides the same per-track sanitization — a save without
+  // the field (every v2 save written before M4) loads as coolant: 0.
+  assert.deepEqual(nasty.perm,
+    { hull: 0, precision: 1, magnetism: 0, scavenger: 0, coolant: 0 });
 
   const noPerm = loadSave(mockStorage({
     [SAVE_KEY]: stored({ version: SAVE_VERSION, perm: 'nope' }),

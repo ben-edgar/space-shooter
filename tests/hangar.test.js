@@ -74,6 +74,21 @@ test('buyPerm refuses unknown, maxed and unaffordable tracks', () => {
   assert.equal(buyPerm(rich(), 'hull').shards, 350);
 });
 
+test('buyPerm: Coolant (v3 M4) buys 125 then 300, maxes at tier 2', () => {
+  const one = buyPerm(rich(), 'coolant');
+  assert.equal(one.perm.coolant, 1);
+  assert.equal(one.shards, 375); // 500 - 125
+  const two = buyPerm(one, 'coolant');
+  assert.equal(two.perm.coolant, 2);
+  assert.equal(two.shards, 75); // 375 - 300
+  assert.equal(buyPerm(two, 'coolant'), null); // maxed (maxTier 2)
+  assert.equal(buyPerm(rich({ shards: 124 }), 'coolant'), null); // unaffordable
+  assert.equal(buyPerm(rich({ shards: 125 }), 'coolant').shards, 0);
+  // Other tracks untouched; the input save is never mutated.
+  assert.equal(one.perm.hull, 0);
+  assert.equal(rich().perm.coolant, 0);
+});
+
 // --- cosmetics --------------------------------------------------------------
 
 test('buyCosmetic deducts, owns and auto-equips in its category', () => {

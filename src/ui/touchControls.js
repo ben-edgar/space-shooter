@@ -14,8 +14,8 @@ import { playfieldOf, onViewportResize } from './viewport.js';
 import { clamp } from '../logic/layout.js';
 import { PLAYFIELD_MARGIN } from '../logic/playfield.js';
 import {
-  flipButtonRect, pauseButtonRect, isInDragZone, FLIP_BUTTON_RADIUS,
-  PAUSE_BUTTON_SIZE,
+  flipButtonRect, pauseButtonRect, abilityButtonRect, isInDragZone,
+  FLIP_BUTTON_RADIUS, ABILITY_BUTTON_RADIUS, PAUSE_BUTTON_SIZE,
 } from '../logic/touch.js';
 
 const BTN_ALPHA = 0.5; // translucent: the playfield stays readable underneath
@@ -38,6 +38,30 @@ function buildFlipTexture(scene) {
   g.destroy();
 }
 
+/**
+ * Ability icon (v3 M4): circle outline with a four-point star (✦) in the
+ * middle — deliberately distinct from the ◆ flip diamond next door.
+ */
+function buildAbilityTexture(scene) {
+  const key = 'touchAbility';
+  if (scene.textures.exists(key)) return;
+  const size = ABILITY_BUTTON_RADIUS * 2;
+  const c = ABILITY_BUTTON_RADIUS;
+  const g = scene.make.graphics({ x: 0, y: 0, add: false });
+  g.lineStyle(2, 0xffffff, 1);
+  g.strokeCircle(c, c, c - 2);
+  // Four-point star: two thin diamonds crossed (vertical + horizontal).
+  const d = 15; // point reach
+  const w = 5; // waist half-width
+  g.fillStyle(0xffffff, 1);
+  g.fillTriangle(c, c - d, c - w, c, c + w, c);
+  g.fillTriangle(c, c + d, c - w, c, c + w, c);
+  g.fillTriangle(c - d, c, c, c - w, c, c + w);
+  g.fillTriangle(c + d, c, c, c - w, c, c + w);
+  g.generateTexture(key, size, size);
+  g.destroy();
+}
+
 /** Pause icon: rounded square outline with two bars. */
 function buildPauseTexture(scene) {
   const key = 'touchPause';
@@ -56,14 +80,19 @@ function buildPauseTexture(scene) {
 /**
  * Wire the touch UI and the drag zone for one scene. Call from create()
  * AFTER the player exists; everything unregisters itself on scene shutdown.
+ * v3 M4 adds the ability button bottom-LEFT (the mirror of the ◆ flip
+ * button), with a per-frame cooldown ring drawn by the scene's ability
+ * module (scene.abilityButtonRing).
  * @param {Phaser.Scene} scene the Game scene (uses scene.player)
- * @param {{onFlip: () => void, onPause: () => void}} handlers
+ * @param {{onFlip: () => void, onPause: () => void, onAbility: () => void}} handlers
  * @returns {{flipButton: Phaser.GameObjects.Image,
- *            pauseButton: Phaser.GameObjects.Image}}
+ *            pauseButton: Phaser.GameObjects.Image,
+ *            abilityButton: Phaser.GameObjects.Image}}
  */
 export function wireTouchControls(scene, handlers) {
   buildFlipTexture(scene);
   buildPauseTexture(scene);
+  buildAbilityTexture(scene);
 
   const flipButton = scene.add.image(0, 0, 'touchFlip')
     .setAlpha(BTN_ALPHA)
@@ -78,6 +107,20 @@ export function wireTouchControls(scene, handlers) {
     .setAlpha(BTN_ALPHA)
     .setDepth(BTN_DEPTH)
     .setInteractive({ useHandCursor: true }); // 48px square texture bounds
+  // Ability button (v3 M4): bottom-LEFT mirror of the flip button. The
+  // cooldown ring is a graphics layer UNDER the button, redrawn every frame
+  // by updateAbilityHud (src/scenes/game/ability.js).
+  const abilityButtonRing = scene.add.graphics().setDepth(BTN_DEPTH - 1);
+  scene.abilityButtonRing = abilityButtonRing;
+  const abilityButton = scene.add.image(0, 0, 'touchAbility')
+    .setAlpha(BTN_ALPHA)
+    .setDepth(BTN_DEPTH)
+    .setInteractive({
+      // Exact 72px-diameter thumb target, same as the flip button.
+      hitArea: new Phaser.Geom.Circle(ABILITY_BUTTON_RADIUS, ABILITY_BUTTON_RADIUS, ABILITY_BUTTON_RADIUS),
+      hitAreaCallback: Phaser.Geom.Circle.Contains,
+      useHandCursor: true,
+    });
 
   const place = () => {
     // v3 M1a: the buttons pin to the CANVAS corners (the playfield spans the
@@ -87,6 +130,10 @@ export function wireTouchControls(scene, handlers) {
     const { width, height } = scene.scale;
     const f = flipButtonRect({ right: width, bottom: height });
     flipButton.setPosition(f.cx, f.cy);
+    // v3 M4: the ability button mirrors the flip button on the LEFT edge.
+    const a = abilityButtonRect({ x: 0, bottom: height });
+    abilityButton.setPosition(a.cx, a.cy);
+    abilityButtonRing.clear(); // the arc is redrawn per frame; keep placement sane
     const p = pauseButtonRect({ right: width, y: field.y });
     pauseButton.setPosition(p.x + p.width / 2, p.y + p.height / 2);
   };
@@ -154,6 +201,7 @@ export function wireTouchControls(scene, handlers) {
   scene.input.on('pointerupoutside', onUp);
   flipButton.on('pointerdown', () => handlers.onFlip());
   pauseButton.on('pointerdown', () => handlers.onPause());
+  abilityButton.on('pointerdown', () => handlers.onAbility());
   scene.events.once('shutdown', () => {
     scene.input.off('pointerdown', onDown);
     scene.input.off('pointermove', onMove);
@@ -161,7 +209,10 @@ export function wireTouchControls(scene, handlers) {
     scene.input.off('pointerupoutside', onUp);
     flipButton.off('pointerdown');
     pauseButton.off('pointerdown');
+    abilityButton.off('pointerdown');
+    abilityButtonRing.destroy();
+    scene.abilityButtonRing = null;
   });
 
-  return { flipButton, pauseButton };
+  return { flipButton, pauseButton, abilityButton };
 }

@@ -110,6 +110,11 @@ export default class Player {
     this.lastFlipAt = null;
     /** Hue the autopilot is committed to (anti-strobe), or null. */
     this.commitHue = null;
+    /**
+     * Facing (v3 M4): the last horizontal direction the ship moved (+1 right,
+     * -1 left; default +1). The Whisper's Dash bursts toward it.
+     */
+    this.facing = 1;
     /** Touch steering (v2 M2): finger x to follow, or null when not dragging. */
     this.touchTargetX = null;
     /** True while a touch is held in the drag zone (auto-fire). */
@@ -228,6 +233,9 @@ export default class Player {
     if (!this.keys) return; // attract-mode ship is autopilot-driven only
     const goingLeft = this.keys.left.isDown || this.keys.a.isDown;
     const goingRight = this.keys.right.isDown || this.keys.d.isDown;
+    // Facing tracks the last direction actually moved (v3 M4: the Dash aims).
+    if (goingRight && !goingLeft) this.facing = 1;
+    else if (goingLeft && !goingRight) this.facing = -1;
     const speed = this.moveSpeed();
     this.sprite.setVelocityX((goingRight ? speed : 0) - (goingLeft ? speed : 0));
     this.placeAccent();
@@ -283,6 +291,7 @@ export default class Player {
       committedHue: this.commitHue,
     });
     this.commitHue = decision.commitHue;
+    if (decision.moveDir !== 0) this.facing = decision.moveDir;
     this.sprite.setVelocityX(decision.moveDir * this.moveSpeed() * AUTO_SPEED_MULT);
     this.placeAccent();
 
