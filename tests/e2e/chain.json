@@ -1,0 +1,285 @@
+[
+ {
+  "name": "chain: kills build the chain, the score multiplier rides the score, a bare wrong-hue touch breaks it",
+  "viewport": "small",
+  "query": "scene=Game&seed=1&god=1",
+  "steps": [
+   {
+    "waitFor": "window.game.scene.getScene('Game').waveCardStart === null",
+    "timeout": 10000
+   },
+   {
+    "wait": 400
+   },
+   {
+    "expectScene": "Game"
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.enemies.group.countActive(true), g.chain.chain, g.chain.best, g.chainText.visible]; })()",
+    "expect": {
+     "equals": [
+      8,
+      0,
+      0,
+      false
+     ]
+    }
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const out = []; for (let k = 0; k < 3; k++) { const e = g.enemies.group.getChildren().find((x) => x.active && x.hp > 0); if (!e) break; const s0 = g.score; g.debugHitType(e.type, 99, (x) => x === e); out.push([g.score - s0, g.chain.chain, g.chain.best]); } return out; })()",
+    "expect": {
+     "equals": [
+      [
+       11,
+       1,
+       1
+      ],
+      [
+       12,
+       2,
+       2
+      ],
+      [
+       13,
+       3,
+       3
+      ]
+     ]
+    }
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.score, g.chainText.visible, g.scoreText.text]; })()",
+    "expect": {
+     "equals": [
+      36,
+      false,
+      "SCORE 36"
+     ]
+    }
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').debugWrongHueTouch()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "wait": 500
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.chain.chain, g.chain.best, g.chainText.visible]; })()",
+    "expect": {
+     "equals": [
+      0,
+      3,
+      false
+     ]
+    },
+    "_comment": "the bare wrong-hue touch broke the chain; the best survives"
+   }
+  ]
+ },
+ {
+  "name": "chain: a fully-missed volley that passed the rows fizzles (-2); drone shots and drone kills are exempt/building",
+  "viewport": "small",
+  "query": "scene=Game&seed=1&god=1",
+  "steps": [
+   {
+    "waitFor": "window.game.scene.getScene('Game').waveCardStart === null",
+    "timeout": 10000
+   },
+   {
+    "wait": 300
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); g.diveNextAt = Number.MAX_SAFE_INTEGER; for (let k = 0; k < 6; k++) { const e = g.enemies.group.getChildren().find((x) => x.active && x.hp > 0); if (!e) break; g.debugHitType(e.type, 99, (x) => x === e); } return g.chain.chain; })()",
+    "expect": {
+     "equals": 6
+    }
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const xs = g.enemies.group.getChildren().filter((e) => e.active && e.hp > 0).map((e) => e.x); if (xs.length === 0) return 'noenemies'; const f = g.playfield; let bestX = null; let bestD = -1; for (let x = f.x + 30; x <= f.right - 30; x += 10) { let d = Infinity; for (const ex of xs) d = Math.min(d, Math.abs(ex - x)); if (d > bestD) { bestD = d; bestX = x; } } if (bestD < 22) return 'nogap:' + bestD; const hue = g.enemies.group.getChildren().find((e) => e.active && e.hp > 0).hue; const b = g.bullets.fire(bestX, f.bottom - 60, hue); return [bestD >= 22, Boolean(b), g.chain.chain]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      6
+     ]
+    },
+    "_comment": "fire ONE real player volley (no upgrades = a single bullet) through the widest gap: nothing to hit, matching-hue enemies still on screen"
+   },
+   {
+    "wait": 2200
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.chain.chain, g.chain.best]; })()",
+    "expect": {
+     "equals": [
+      4,
+      6
+     ]
+    },
+    "_comment": "the volley passed the rows and hit nothing: the fizzle cost 2"
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').debugWrongHueTouch({ drone: true })",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "wait": 500
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return g.chain.chain; })()",
+    "expect": {
+     "equals": 4
+    },
+    "_comment": "a wing-drone shot's wrong-hue touch is EXEMPT: the chain survives"
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const e = g.enemies.group.getChildren().find((x) => x.active && x.hp > 0); if (!e) return 'noenemies'; g.bullets.fire(e.x, e.y, e.hue, { fan: false }); return g.chain.chain; })()",
+    "expect": {
+     "equals": 4
+    }
+   },
+   {
+    "wait": 400
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.chain.chain, g.chain.best, g.chainText.visible, g.chainText.text]; })()",
+    "expect": {
+     "equals": [
+      5,
+      6,
+      true,
+      "CHAIN \u00d75"
+     ]
+    },
+    "_comment": "a drone-style kill builds the chain; at 5 the HUD counter appears"
+   }
+  ]
+ },
+ {
+  "name": "chain: a Phase Rounds chip on a wrong-hue touch does NOT break (a bare touch does \u2014 first spec)",
+  "viewport": "small",
+  "query": "scene=Game&wave=8&seed=5&god=1&upgrade=phaseRounds:1",
+  "steps": [
+   {
+    "waitFor": "window.game.scene.getScene('Game').waveCardStart === null",
+    "timeout": 10000
+   },
+   {
+    "wait": 300
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); g.diveNextAt = Number.MAX_SAFE_INTEGER; for (let k = 0; k < 2; k++) { const e = g.enemies.group.getChildren().find((x) => x.active && x.hp > 0 && x.type !== 'tank'); if (!e) break; g.debugHitType(e.type, 99, (x) => x === e); } const tank = g.enemies.group.getChildren().find((x) => x.active && x.type === 'tank'); return [g.chain.chain, Boolean(tank), g.runEffects.phaseRounds, g.runEffects.wrongHueChip]; })()",
+    "expect": {
+     "equals": [
+      2,
+      true,
+      true,
+      1
+     ]
+    },
+    "_comment": "chain 2 built; a tank (hp 4) is alive so the chip cannot kill it mid-test"
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').debugWrongHueTouch({ type: 'tank' })",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "wait": 600
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.chain.chain > 0, g.chain.chain >= 2]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    },
+    "_comment": "the chipped wrong-hue touch did not break: the chain is intact"
+   }
+  ]
+ },
+ {
+  "name": "chain: ?chain=N seeds the HUD, GameOver shows BEST CHAIN and the save persists bestChain",
+  "viewport": "small",
+  "query": "scene=Game&seed=2&god=1&chain=6",
+  "steps": [
+   {
+    "waitFor": "window.game.scene.getScene('Game').waveCardStart === null",
+    "timeout": 10000
+   },
+   {
+    "wait": 300
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.chain.chain, g.chain.best, g.chainText.visible, g.chainText.text]; })()",
+    "expect": {
+     "equals": [
+      6,
+      6,
+      true,
+      "CHAIN \u00d76"
+     ]
+    }
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const e = g.enemies.group.getChildren().find((x) => x.active && x.hp > 0); const s0 = g.score; g.debugHitType(e.type, 99, (x) => x === e); return [g.chain.chain, g.chain.best, g.score - s0]; })()",
+    "expect": {
+     "equals": [
+      7,
+      7,
+      17
+     ]
+    },
+    "_comment": "kill at chain 7 scores 10 \u00d7 1.7 = 17 \u2014 the multiplier rides the score"
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').debugEndRun()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "waitForScene": "GameOver",
+    "timeout": 5000
+   },
+   {
+    "wait": 300
+   },
+   {
+    "eval": "window.game.scene.getScene('GameOver').chainText.text",
+    "expect": {
+     "contains": "BEST CHAIN \u00d77"
+    }
+   },
+   {
+    "eval": "JSON.parse(localStorage.getItem('huebreaker.save.v2')).bestChain",
+    "expect": {
+     "equals": 7
+    }
+   },
+   {
+    "goto": "scene=GameOver"
+   },
+   {
+    "wait": 600
+   },
+   {
+    "expectScene": "GameOver"
+   },
+   {
+    "eval": "window.game.scene.getScene('GameOver').chainText.text",
+    "expect": {
+     "contains": "BEST CHAIN \u00d77"
+    },
+    "_comment": "the saved bestChain re-renders on a fresh GameOver from the save"
+   }
+  ]
+ }
+]

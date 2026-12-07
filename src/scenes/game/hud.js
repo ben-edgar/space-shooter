@@ -5,6 +5,7 @@
 // every resize (layoutHud, called from Game.layoutViewport).
 import { buildShardTexture } from '../../entities/ShardPickups.js';
 import { abilityFor } from '../../logic/abilities.js';
+import { CHAIN_HUD_AT } from '../../logic/chain.js';
 
 /**
  * Create every HUD object (score, shard counter, lives, wave, hue swatch)
@@ -48,6 +49,16 @@ export function buildHud(scene, field) {
     color: '#9aa0b4',
   }).setOrigin(1, 0).setDepth(10);
 
+  // Hue chain counter (v3-M7): under the score on the LEFT edge, shown
+  // only from CHAIN_HUD_AT up (updateChainHud); a break flashes it grey
+  // (scenes/game/chain.js flashChainBreak) before it hides.
+  scene.chainBreakFlash = false;
+  scene.chainText = scene.add.text(field.x + 16, field.y + 32, 'CHAIN ×0', {
+    fontFamily: 'monospace',
+    fontSize: '14px',
+    color: '#ffffff',
+  }).setOrigin(0, 0).setDepth(10).setVisible(false);
+
   // HUD hue indicator: a "HUE" swatch top-center of the CANVAS, filled
   // with the player's current hue (readable at a glance during the twist).
   const hudY = field.y + 16;
@@ -90,6 +101,7 @@ export function buildHud(scene, field) {
     scene.scoreText.setVisible(false);
     scene.livesText.setVisible(false);
     scene.waveText.setVisible(false);
+    scene.chainText.setVisible(false);
     scene.hueLabel.setVisible(false);
     scene.hueSwatch.setVisible(false);
     if (scene.altHueTag) scene.altHueTag.setVisible(false);
@@ -114,6 +126,7 @@ export function layoutHud(scene, field) {
   scene.shardText.setPosition(field.right - 16, field.y + 121);
   scene.livesText.setPosition(field.right - 16, field.y + 8);
   scene.waveText.setPosition(field.right - 16, field.y + 34);
+  scene.chainText.setPosition(field.x + 16, field.y + 32);
   scene.hueLabel.setPosition(field.cx - 22, field.y + 16);
   scene.hueSwatch.setPosition(field.cx - 10, field.y + 16);
   if (scene.altHueTag) scene.altHueTag.setPosition(field.cx + 8, field.y + 16);
@@ -128,6 +141,24 @@ export function layoutHud(scene, field) {
 /** Repaint the HUD hue swatch from the player's current hue. */
 export function updateHueHud(scene) {
   scene.hueSwatch.setFillStyle(scene.player.hue);
+}
+
+/**
+ * Hue-chain HUD (v3-M7): show "CHAIN ×N" from CHAIN_HUD_AT up, hide below
+ * it. A break flash in flight (flashChainBreak, grey fade) owns the text
+ * until it completes — this never fights it.
+ * @param {import('../Game.js').default} scene
+ */
+export function updateChainHud(scene) {
+  const text = scene.chainText;
+  if (!text || scene.attract) return;
+  const chain = scene.chain ? scene.chain.chain : 0;
+  if (chain >= CHAIN_HUD_AT) {
+    text.setText(`CHAIN ×${chain}`);
+    text.setVisible(true);
+  } else if (!scene.chainBreakFlash) {
+    text.setVisible(false);
+  }
 }
 
 /**

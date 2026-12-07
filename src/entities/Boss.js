@@ -18,6 +18,7 @@ import { playfieldOf } from '../ui/viewport.js';
 import { HUE_MAGENTA, HUE_CYAN } from '../logic/hues.js';
 import { clamp } from '../logic/layout.js';
 import { playSfxInScene } from '../audio/Sfx.js';
+import { noteChainKill, killPitchSemisOf } from '../scenes/game/chain.js';
 import {
   BOSS_FLYIN_MS, BOSS_TELEGRAPH_MS, BOSS_SLOWMO_MS, BOSS_SLOWMO_SCALE,
   BOSS_DEATH_MS, partHpFor, radialAngles, radialOffsetDeg,
@@ -802,9 +803,14 @@ export default class Boss {
       return true;
     }
     if (this.kind === 'warden') {
+      // The shield FALLING is the exposure mechanic, not a kill: no chain.
       this.breakShield();
       return true;
     }
+    // v3-M7 hue chain: a boss part kill (pylon or Queen segment) builds
+    // the chain like any other kill — the pops below pitch up with the
+    // fresh chain (killPylon/killSegment read killPitchSemisOf).
+    noteChainKill(this.scene, part.x, part.y);
     if (this.kind === 'hiveQueen') {
       this.killSegment(part);
       return true;
@@ -821,7 +827,7 @@ export default class Boss {
     en.embers.setParticleTint(part.hue);
     en.embers.explode(8, part.x, part.y);
     en.expandRing(part.x, part.y, part.hue, 3.6, 320);
-    playSfxInScene(this.scene, 'explosion');
+    playSfxInScene(this.scene, 'explosion', killPitchSemisOf(this.scene));
     this.scene.shake(140, 0.006);
     this.scene.tweens.killTweensOf(part);
     part.destroy();
@@ -884,7 +890,7 @@ export default class Boss {
     // The destroyed segment opens a weak point: a bright ring where the
     // port was, in the segment's own hue.
     en.expandRing(part.x, part.y, part.hue, 2.6, 260);
-    playSfxInScene(this.scene, 'explosion');
+    playSfxInScene(this.scene, 'explosion', killPitchSemisOf(this.scene));
     this.scene.shake(90, 0.004);
     this.scene.tweens.killTweensOf(part);
     part.destroy();

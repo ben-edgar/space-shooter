@@ -17,6 +17,7 @@
 import { waveConfig } from '../logic/waves.js';
 import { columnSpacing } from '../logic/playfield.js';
 import { playSfxInScene } from '../audio/Sfx.js';
+import { killPitchSemisOf } from '../scenes/game/chain.js';
 import {
   buildEnemyTexture, buildSparkTexture, buildShardLineTexture,
   buildDiamondShardTexture,
@@ -189,7 +190,10 @@ export default class Enemies {
       // Deferred to the next update (see pendingSplits).
       this.pendingSplits.push({ x: enemy.x, y: enemy.y, hue: enemy.hue });
     }
-    playSfxInScene(this.scene, 'explosion');
+    // v3-M7 hue chain: the kill sound rises a semitone per chain step
+    // (cap +12). The chain was already incremented by noteChainKill in
+    // the damage pipeline before kill() runs.
+    playSfxInScene(this.scene, 'explosion', killPitchSemisOf(this.scene));
     enemy.destroy();
   }
 

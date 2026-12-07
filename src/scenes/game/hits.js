@@ -7,6 +7,7 @@ import { playSfx } from '../../audio/Sfx.js';
 import { AEGIS_RING_SCALE } from './setup.js';
 import { refreshFireRate } from './fire.js';
 import { damageEnemy, shockwave, isGuardianShielded } from './combat.js';
+import { notePlayerHit } from './chain.js';
 
 // Hit/respawn tuning (ms).
 const SHIP_RESPAWN_DELAY_MS = 1200; // wreck pause before the ship is back
@@ -112,6 +113,9 @@ export function updateAegisVisual(scene) {
 /** Lose a life: explode the ship, shake, flash, then respawn or end.
  * @param {import('../Game.js').default} scene */
 export function hitPlayer(scene) {
+  // v3-M7 hue chain: being hit is the one other thing that breaks it
+  // (Aegis/dodge blocks never reach here — they return before hitPlayer).
+  notePlayerHit(scene);
   scene.lives = loseLife(scene.lives);
   scene.livesText.setText(`LIVES ${scene.lives.lives}`);
   // M5 juice: bigger white + cyan burst, a medium camera shake and a brief

@@ -2,6 +2,7 @@
 // the hit flash and the roster debug seam (extracted from
 // src/scenes/Game.js unchanged — M2 split).
 import { canDamage } from '../../logic/hues.js';
+import { flipHue } from '../../logic/hues.js';
 import { effectiveStats } from '../../logic/enemyTypes.js';
 import { mergeDropMods } from '../../logic/shards.js';
 import { rollDrop } from '../../logic/economy.js';
@@ -9,6 +10,10 @@ import { spawnScorePopup } from './fx.js';
 import { debugHitBoss } from './boss.js';
 import { NOVA_COOLDOWN_MS } from '../../logic/runEffects.js';
 import { noteExecutorKill } from './fire.js';
+import {
+  noteChainKill, noteBulletTouched, noteWrongHueTouch,
+  chainScoreMul, chainDropBonus,
+} from './chain.js';
 import { FROST_TINT } from '../../entities/enemies/constants.js';
 
 // Wrong-hue spark retrigger gate: one flicker per this many ms per bullet,
@@ -41,6 +46,9 @@ export function onBulletHitEnemy(scene, bullet, enemy) {
   // GameOver must equal the score shown on the HUD.
   if (scene.stoppingAt !== null) return;
   if (!bullet.active || !enemy.active || enemy.hp <= 0) return;
+  // v3-M7 hue chain: the bullet TOUCHED this enemy whatever happens next,
+  // so its volley can never fizzle.
+  noteBulletTouched(scene, bullet);
   // Guardian link (v3 M5): while a living guardian shields this enemy, it
   // takes NO damage from ANY source — matching hits, wrong-hue chips and
   // shockwaves alike — and every hit just sparks gray at the impact point.
@@ -67,9 +75,14 @@ export function onBulletHitEnemy(scene, bullet, enemy) {
       // Phase Rounds / Hue Storm: wrong-hue shots chip wrongHueChip damage
       // on the same cooldown gate, so a lingering bullet can't melt a tank
       // per frame.
-      if (eff.phaseRounds && (eff.wrongHueChip ?? 0) > 0) {
+      const chipped = Boolean(eff.phaseRounds && (eff.wrongHueChip ?? 0) > 0);
+      if (chipped) {
         chipEnemy(scene, enemy, eff.wrongHueChip);
       }
+      // v3-M7 hue chain: a bare wrong-hue touch BREAKS the chain; the
+      // exempt cases (drone shot, homing overshoot, Prism's purified gun —
+      // all bullet.chainSafe) and a landed Phase Rounds chip do not.
+      noteWrongHueTouch(scene, bullet, chipped);
     }
     return; // pass-through: the bullet is NOT destroyed
   }
@@ -176,26 +189,34 @@ export function damageEnemy(scene, enemy, dmg = 1, crit = false) {
   const dropType = enemy.type;
   const wasElite = enemy.elite === true;
   const eff = scene.runEffects;
+  // v3-M7 hue chain: the kill builds the chain FIRST (the kill sound —
+  // played inside enemies.kill — pitches up with the fresh chain, and the
+  // score/drop below read the fresh multiplier/bonus).
+  noteChainKill(scene, enemy.x, enemy.y);
   scene.enemies.kill(enemy);
   // Shard drop (M6): one roll on the dedicated drop-rng channel with the
-  // run + permanent Scavenger/Wealth mods merged in. Singularity (v3 M3)
+  // run + permanent Scavenger/Wealth mods merged in — and the chain's
+  // +1%/chain drop bonus (cap +20%) merged into the SAME mods object, so
+  // the roll stays ONE draw and ?seed= stays honest. Singularity (v3 M3)
   // skips the roll: EVERY enemy drops. Midas Touch multiplies the value.
   // Elites (v3 M5) roll with dropChance ×1.5 (cap 1) and shardValue +2.
+  const mods = mergeDropMods(eff, scene.permDropMods);
+  mods.dropBonus += chainDropBonus(scene);
   const amount = eff.dropAll
     ? 1
-    : rollDrop(
-      dropType, scene.dropRng,
-      { ...mergeDropMods(eff, scene.permDropMods), elite: wasElite });
+    : rollDrop(dropType, scene.dropRng, { ...mods, elite: wasElite });
   if (amount > 0) {
     scene.shardPickups.spawn(
       dropX, dropY, Math.max(1, Math.round(amount * (eff.shardMul ?? 1))));
   }
   // Kills award the type's points (diver 10, splitling 5, sniper 25, ... —
   // src/logic/enemyTypes.js; elites score ×2). Midas Touch halves the
-  // score for the rest of the run.
+  // score for the rest of the run. The hue chain multiplies it too
+  // (1 + 0.1 × chain, cap ×3 — v3-M7), and the popup shows the same
+  // multiplied number.
   const points = Math.max(
     1, Math.round(effectiveStats(dropType, wasElite).points
-      * (eff.scoreMul ?? 1)));
+      * (eff.scoreMul ?? 1) * chainScoreMul(scene)));
   scene.score += points;
   scene.scoreText.setText(`SCORE ${scene.score}`);
   // M9: floating "+N" at the kill position (bounded, white, tank bigger).
@@ -353,4 +374,52 @@ export function tryNovaFlip(scene, time) {
   scene.novaReadyAt = time;
   shockwave(scene, scene.player.sprite.x, scene.player.sprite.y,
     scene.runEffects.novaRadius, 1);
+}
+
+/**
+ * Debug seam (v3-M7 hue chain): fire ONE real wrong-hue bullet INTO an
+ * alive formation enemy, exercising the exact pass-through path a real
+ * missed shot takes (the bullet spawns inside the enemy, so the overlap
+ * handler runs on the next physics step). The chain break (or its
+ * exemption) is then whatever the real rules say — this seam only places
+ * the bullet, it never touches the chain itself.
+ * Enemy choice: the alive enemy with the most clear space ABOVE it (no
+ * other enemy within 150 px), so the wrong-hue touch is the bullet's
+ * first contact and no matching enemy above can swallow the bullet before
+ * the spec checks the result. Guardian-linked allies are skipped.
+ * @param {import('../Game.js').default} scene
+ * @param {{drone?: boolean, type?: string}} [opts] drone=true fires it as a
+ *        WING-DRONE shot ({ fan: false }) — the chainSafe exemption case;
+ *        type prefers an alive enemy of that type (e2e: hit a TANK so a
+ *        Phase Rounds chip can't kill it mid-test)
+ * @returns {boolean} whether a bullet was fired
+ */
+export function debugWrongHueTouch(scene, opts = {}) {
+  if (scene.stoppingAt !== null || scene.player.dead) return false;
+  let alive = scene.enemies.group.getChildren()
+    .filter((e) => e.active && e.hp > 0 && !isGuardianShielded(e));
+  if (alive.length === 0) return false;
+  // A preferred type narrows the pick (falling back to any alive enemy).
+  if (opts.type) {
+    const typed = alive.filter((e) => e.type === opts.type);
+    if (typed.length > 0) alive = typed;
+  }
+  let best = alive[0];
+  let bestClear = -1;
+  for (const e of alive) {
+    let clear = Infinity;
+    for (const o of alive) {
+      if (o === e) continue;
+      const dy = e.y - o.y;
+      if (dy > 0 && Math.abs(o.x - e.x) < 40 && dy < clear) clear = dy;
+    }
+    if (clear > bestClear) {
+      bestClear = clear;
+      best = e;
+    }
+  }
+  const wrongHue = flipHue(best.hue);
+  scene.bullets.fire(best.x, best.y, wrongHue,
+    opts.drone === true ? { fan: false } : {});
+  return true;
 }

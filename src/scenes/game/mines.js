@@ -7,6 +7,7 @@
 // i-frames, Warp Drive dodge (rolled once, cached on the mine) and Aegis.
 import { rollDodge } from '../../logic/dodge.js';
 import { consumeAegis, hitPlayer } from './hits.js';
+import { noteBulletTouched } from './chain.js';
 
 /**
  * Player bullet vs mine: matching hue destroys the mine (the bullet is
@@ -17,6 +18,9 @@ import { consumeAegis, hitPlayer } from './hits.js';
 export function onBulletHitMine(scene, bullet, mine) {
   if (scene.stoppingAt !== null) return;
   if (!bullet.active || !mine.active) return;
+  // v3-M7 hue chain: the bullet touched a mine — its volley never fizzles
+  // (matching OR pass-through: the shot met something).
+  noteBulletTouched(scene, bullet);
   if (bullet.hitSet && bullet.hitSet.has(mine)) return;
   if (!scene.mines.canDestroy(bullet.hue, mine)) return; // pass through
   scene.mines.destroyMine(mine);

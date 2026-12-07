@@ -5,6 +5,7 @@
 // rules are src/logic/bosses.js.
 import Boss from '../../entities/Boss.js';
 import { bossForWave, bossLoopScale } from '../../logic/bosses.js';
+import { noteBulletTouched, noteWrongHueTouch } from './chain.js';
 
 // Wrong-hue / blocked-hit spark retrigger gate: one gray spark per this
 // many ms per bullet (same doctrine as the formation spark in combat.js).
@@ -52,6 +53,9 @@ export function bossBlocksWaveClear(scene) {
 export function onBulletHitBossPart(scene, bullet, part) {
   if (scene.stoppingAt !== null) return;
   if (!bullet.active || !part.active || part.hp <= 0) return;
+  // v3-M7 hue chain: the bullet touched a boss part whatever happens
+  // next — its volley can never fizzle.
+  noteBulletTouched(scene, bullet);
   const boss = scene.boss;
   if (!boss || boss.state === 'dying' || boss.state === 'cleared') return;
   const now = scene.time.now;
@@ -71,6 +75,11 @@ export function onBulletHitBossPart(scene, bullet, part) {
   // No chip upgrades chip a boss part.
   if (part.hue != null && bullet.hue !== part.hue) {
     spark();
+    // v3-M7 hue chain: a bare wrong-hue touch on a hued part breaks the
+    // chain; the exempt bullets (drone / homing / Prism's purified gun —
+    // bullet.chainSafe) do not. The hue-less exposed core never reaches
+    // here (part.hue == null), so it can never break a chain.
+    noteWrongHueTouch(scene, bullet, false);
     return;
   }
   // Piercing: a bullet that survived a hit must not re-damage the same part

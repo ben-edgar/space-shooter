@@ -181,7 +181,7 @@
   ]
  },
  {
-  "name": "roster: tank has 4 hp, survives non-fatal hits (flash path), dies on the 4th and scores 40",
+  "name": "roster: tank has 4 hp, survives non-fatal hits (flash path), dies on the 4th and scores 40x chain mul",
   "viewport": "small",
   "query": "scene=Game&wave=6&seed=5&god=1",
   "steps": [
@@ -230,8 +230,8 @@
     }
    },
    {
-    "name": "the 4th hit kills each tank: gone from the field, +40 each",
-    "eval": "(() => { const g = window.game.scene.getScene('Game'); const tanks = g.enemies.group.getChildren().filter((e) => e.active && e.type === 'tank'); return [tanks.length, g.score === window.__score0 + 160]; })()",
+    "name": "the 4th hit kills each tank: gone from the field, +40x chain mul each (4 kills at chain 1-4: 44+48+52+56 = 200)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const tanks = g.enemies.group.getChildren().filter((e) => e.active && e.type === 'tank'); return [tanks.length, g.score === window.__score0 + 200]; })()",
     "expect": {
      "equals": [
       0,
@@ -242,7 +242,7 @@
   ]
  },
  {
-  "name": "roster: killing a splitter spawns 2 splitlings per splitter (5 pts each, wave keeps going)",
+  "name": "roster: killing a splitter spawns 2 splitlings per splitter (splitlings 5 pts, wave keeps going)",
   "viewport": "small",
   "query": "scene=Game&wave=6&seed=42&god=1",
   "steps": [
@@ -265,7 +265,7 @@
     "timeout": 3000
    },
    {
-    "eval": "(() => { const g = window.game.scene.getScene('Game'); const kids = g.enemies.group.getChildren().filter((e) => e.active && e.type === 'splitling'); return [kids.length, kids.every((e) => e.hp === 1 && e.state === 'diving'), g.score === window.__score0 + 60]; })()",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const kids = g.enemies.group.getChildren().filter((e) => e.active && e.type === 'splitling'); return [kids.length, kids.every((e) => e.hp === 1 && e.state === 'diving'), g.score === window.__score0 + 76]; })()",
     "expect": {
      "equals": [
       8,

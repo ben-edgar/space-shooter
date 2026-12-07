@@ -226,6 +226,8 @@ export function quitToHangar(scene) {
     const updated = recordRunResult(loadSave(storage), {
       score: scene.score,
       shardsEarned: scene.shardsEarned,
+      // v3-M7: the run's best hue chain banks like the score does.
+      bestChain: scene.chain ? scene.chain.best : 0,
     });
     saveGame(storage, updated);
     // e2e seam: the save as persisted by this quit.
@@ -282,6 +284,7 @@ export function timeBookkeeping(scene) {
       'executorUntil', // Executor buff window (v3 M3)
       'abilityReadyAt', // ship ability cooldown (v3 M4)
       'aegisWallUntil', // Bulwark Aegis Wall invulnerability (v3 M4)
+      'chainFizzleUntil', // hue-chain fizzle cooldown (v3 M7)
     ] },
     { obj: scene.player, keys: ['nextFireAt', 'lastFlipAt'] },
   ];

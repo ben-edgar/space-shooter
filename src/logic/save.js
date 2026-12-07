@@ -35,6 +35,9 @@ export function defaultSave() {
     ownedCosmetics: [...DEFAULT_COSMETICS],
     equippedCosmetics: { color: 'color.neon', trail: 'trail.dot', boom: 'boom.burst' },
     settings: { volume: 0.8, screenShake: true },
+    // Best hue chain ever (v3-M7): rides the v2 format (no version bump —
+    // older saves simply sanitize to 0).
+    bestChain: 0,
   };
 }
 
@@ -137,6 +140,9 @@ function sanitize(raw) {
 
   // highScore is folded in by the caller (it depends on the v1 key).
   save.highScore = toCount(raw.highScore);
+  // Best hue chain (v3-M7): a non-negative integer like every other count;
+  // saves without the field (all v2 saves written before M7) get 0.
+  save.bestChain = toCount(raw.bestChain);
   return save;
 }
 
@@ -240,16 +246,20 @@ export function saveGame(storage, save) {
 
 /**
  * Fold a finished run's results into a save — pure, returns a NEW object.
- * highScore only rises; shards accumulate (sanitised, never below 0).
+ * highScore only rises; shards accumulate (sanitised, never below 0);
+ * bestChain (v3-M7) only rises too.
  * @param {object} save the current save
- * @param {{score?: number, shardsEarned?: number}} result the run's results
+ * @param {{score?: number, shardsEarned?: number, bestChain?: number}} result
+ *        the run's results
  * @returns {object} the updated save
  */
 export function recordRunResult(save, result) {
   const score = toCount(result && result.score);
   const earned = toCount(result && result.shardsEarned);
+  const bestChain = toCount(result && result.bestChain);
   const next = { ...save };
   next.highScore = Math.max(toCount(save.highScore), score);
   next.shards = toCount(save.shards) + earned;
+  next.bestChain = Math.max(toCount(save.bestChain), bestChain);
   return next;
 }

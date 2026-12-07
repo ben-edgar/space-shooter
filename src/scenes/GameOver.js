@@ -39,6 +39,10 @@ export default class GameOver extends Phaser.Scene {
     const shardsEarned = data && typeof data.shards === 'number'
       && Number.isFinite(data.shards) && data.shards > 0
       ? Math.floor(data.shards) : 0;
+    // Best hue chain this run (v3-M7): same defensive read.
+    const bestChain = data && typeof data.bestChain === 'number'
+      && Number.isFinite(data.bestChain) && data.bestChain > 0
+      ? Math.floor(data.bestChain) : 0;
     initSfx();
     // Touch devices get the touch retry hint and tap-to-retry (M2).
     this.touch = isTouchDevice();
@@ -51,7 +55,7 @@ export default class GameOver extends Phaser.Scene {
     // the v1 high-score key; saveGame only stamps the current version.
     const storage = persistentStorage();
     const loaded = loadSave(storage);
-    const updated = recordRunResult(loaded, { score, shardsEarned });
+    const updated = recordRunResult(loaded, { score, shardsEarned, bestChain });
     saveGame(storage, updated);
     // Exposed for e2e/debug: the save as persisted after this run.
     this.saveData = updated;
@@ -78,6 +82,14 @@ export default class GameOver extends Phaser.Scene {
     }).setOrigin(0.5);
 
     this.highText = this.add.text(0, 0, `HIGH SCORE ${result.highScore}`, {
+      fontFamily: 'monospace',
+      fontSize: '16px',
+      color: '#9aa0b4',
+    }).setOrigin(0.5);
+
+    // v3-M7: the best hue chain ever (the save's stat AFTER this run's
+    // fold-in — a record run shows its own chain).
+    this.chainText = this.add.text(0, 0, `BEST CHAIN ×${updated.bestChain}`, {
       fontFamily: 'monospace',
       fontSize: '16px',
       color: '#9aa0b4',
@@ -176,6 +188,7 @@ export default class GameOver extends Phaser.Scene {
     for (const layer of this.title) layer.setPosition(base.cx, base.y + 300);
     this.scoreText.setPosition(base.cx, base.y + 435);
     this.highText.setPosition(base.cx, base.y + 489);
+    this.chainText.setPosition(base.cx, base.y + 513);
     this.shardText.setPosition(base.cx, base.y + 537);
     this.shardTotalText.setPosition(base.cx, base.y + 566);
     if (this.flourish) this.flourish.setPosition(base.cx, base.y + 612);

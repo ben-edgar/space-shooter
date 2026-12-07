@@ -11,6 +11,7 @@ import { projectX, clampIntoField } from '../logic/playfield.js';
 import {
   NO_EFFECTS, steerToward, HOMING_RANGE_PX, HOMING_TURN_RATE,
 } from '../logic/runEffects.js';
+import { openVolley, volleyBulletAdded } from '../logic/chain.js';
 
 // Twin Cannon: the parallel shots of a twin volley sit this far either side
 // of the muzzle.
@@ -84,15 +85,45 @@ export default class Bullets {
     const angles = droneShot || eff.volley <= 1
       ? [0]
       : eff.volleyAngles;
+    // v3-M7 hue chain: everything ONE fire() spawns is a "volley" the
+    // fizzle rule tracks. Exempt bullets (DESIGN): wing-drone shots, homing
+    // curve-overshoots and Prism's alternating gun — its off-hue bullets
+    // pass through "purified" and never break the chain.
+    const chainSafe = droneShot || eff.homing === true
+      || this.scene.player?.altHue === true;
+    // Exempt volleys (drone / homing / Prism alternation) don't open chain
+    // tracking at all: their misses must never fizzle (the player didn't
+    // fire them) and their hits don't need tracking. Exempt KILLS still
+    // build the chain via the kill path.
+    const volleyId = this.scene.chain && !chainSafe
+      ? openVolley(this.scene.chain, hue)
+      : null;
+    let spawned = 0;
     let first = null;
     for (const a of angles) {
       const bullet = this.spawnOne(x, y, hue, eff, a, opts.dmg);
-      if (bullet && !first) first = bullet;
+      if (bullet) {
+        bullet.volleyId = volleyId;
+        bullet.chainSafe = chainSafe;
+        if (volleyId != null) volleyBulletAdded(this.scene.chain, volleyId);
+        spawned += 1;
+        if (!first) first = bullet;
+      }
     }
     if (twin) {
       // Twin Cannon: one extra parallel bolt rides the volley.
       const bolt = this.spawnOne(x + TWIN_OFFSET_PX, y, hue, eff, 0, opts.dmg);
-      if (bolt && !first) first = bolt;
+      if (bolt) {
+        bolt.volleyId = volleyId;
+        bolt.chainSafe = chainSafe;
+        if (volleyId != null) volleyBulletAdded(this.scene.chain, volleyId);
+        spawned += 1;
+        if (!first) first = bolt;
+      }
+    }
+    if (spawned === 0 && volleyId != null) {
+      // Nothing spawned: close the volley so it can't dangle in the map.
+      this.scene.chain.volleys.delete(volleyId);
     }
     if (first) playSfxInScene(this.scene, 'shoot'); // quiet blip per volley
     return first;
@@ -114,6 +145,11 @@ export default class Bullets {
     bullet.pierceUsed = 0; // Prism Lance: +damage per pierce already spent
     bullet.bouncesLeft = eff.ricochetBounces ?? 0; // Ricochet wall bounces
     bullet.homing = eff.homing === true; // Homing Rounds
+    // v3-M7 hue chain: fresh volley/miss bookkeeping per (re)spawn — a
+    // pooled bullet never carries a stale volley into its next life.
+    bullet.volleyId = null;
+    bullet.chainSafe = false;
+    bullet.passedRows = false;
     // Enemies this bullet already chipped: a piercing bullet must not hit the
     // same drone again on the next overlap frame while still inside it.
     if (!bullet.hitSet) bullet.hitSet = new Set();
@@ -195,7 +231,19 @@ export default class Bullets {
         continue;
       }
       if (b.y < field.y - BULLET_H
-        || b.x < field.x - 30 || b.x > field.right + 30) b.destroy();
+        || b.x < field.x - 30 || b.x > field.right + 30) {
+        // v3-M7 hue chain: a bullet leaving via the TOP crossed the whole
+        // formation (the enemy rows) — that is the fizzle rule's
+        // "passed the enemy rows" condition. Side exits never count.
+        if (b.y < field.y - BULLET_H) b.passedRows = true;
+        // Resolve the volley's fizzle question (grey puff, -2, no sound)
+        // BEFORE the bullet goes away — only a miss reaches here; hits
+        // mark their volley in the overlap handlers.
+        if (typeof this.scene.notePlayerBulletMiss === 'function') {
+          this.scene.notePlayerBulletMiss(b);
+        }
+        b.destroy();
+      }
     }
   }
 

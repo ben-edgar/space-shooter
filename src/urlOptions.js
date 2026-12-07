@@ -24,6 +24,8 @@
 //                  8 s so specs and screenshots can capture it
 // ?ship=<id>       debug seam: boot the Game with that ship (src/logic/
 //                  ships.js id; unknown ids fall back to the equipped ship)
+// ?chain=N         debug seam: start the run with the hue chain at N
+//                  (v3-M7; clamped 0..50, for chain HUD/screenshot tests)
 import { makeRng, makeRngChannels } from './logic/rng.js';
 
 function getParams() {
@@ -219,4 +221,19 @@ export function holdCardMs() {
  */
 export function requestedShipId() {
   return getParams().get('ship');
+}
+
+/**
+ * The ?chain=N value as a non-negative integer, or 0 when absent/invalid
+ * (v3-M7 debug seam): the run starts with the hue chain already at N
+ * (clamped 0..50) — used to capture the CHAIN HUD / shimmer without
+ * grinding a chain first. The run's best-chain stat starts at N too.
+ * @returns {number} 0, or the clamped chain start
+ */
+export function requestedChain() {
+  const raw = getParams().get('chain');
+  if (raw === null) return 0;
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return 0;
+  return Math.min(50, Math.max(0, Math.floor(n)));
 }

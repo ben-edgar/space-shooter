@@ -15,6 +15,35 @@ flip your hue at the same time. Enemy bullets are white and hurt either way.
 You have lives (3 on the starter ship — see Ships below); clearing a formation
 starts the next (bigger, faster, more mixed-hue) wave.
 
+### Hue chain
+
+Clean hue play is rewarded with a **chain**: every kill adds +1 (drone kills
+and boss part kills count too). The chain pays while it lives:
+
+- **Score multiplier** `×1.1 … ×3` (1 + 0.1 per chain, capped at chain 20) —
+  it rides the score and the `+N` popups.
+- **Shard drops** get `+1%` chance per chain (cap +20%).
+- The **kill sound** climbs a semitone per chain step (cap +12).
+- From chain 5 the HUD shows **CHAIN ×N** under the score, and kills add a
+  shimmer ring.
+
+**What breaks it — exactly two things:**
+
+1. Your bullet **touching an enemy whose hue does NOT match the bullet**
+   (the gray pass-through flicker).
+2. **The player being hit** (an Aegis block or a dodge does not count).
+
+**Exempt from breaking:** wing-drone shots, homing curve-overshoots,
+Phase Rounds / Hue Storm chips, and Prism's alternating gun — its off-hue
+bullets pass through "purified". Missed shots never break the chain either,
+but a **fizzle** stings: a volley that hits *nothing* while a matching-hue
+enemy is on screen, after the bullets have passed the enemy rows, costs the
+chain 2 (a gray puff, no sound). Deliberate spraying is mildly punished;
+normal aimed play never notices it.
+
+The run's **best chain** shows on the Game Over screen (`BEST CHAIN ×N`) and
+persists in the save as the all-time best.
+
 ### The flow
 
 Every screen leads somewhere; there are no dead ends.
@@ -335,6 +364,9 @@ Then open <http://localhost:8080>.
   screenshots, e.g. `?scene=Game&ship=prism`. Without it, a run started from
   ship select (or from a Game Over retry) flies the save's equipped ship;
   the attract/demo backdrop is always the Whisper.
+- `?chain=N` — debug seam: start the run with the hue chain already at N
+  (clamped to 0..50), for capturing the CHAIN HUD / shimmer without grinding
+  a chain first, e.g. `?scene=Game&chain=8`.
 - `?touch=1` (or `?touch=true`) — force touch mode (touch UI, drag controls
   and touch hints) on any device. Used by the e2e specs and screenshots;
   real touch devices are detected automatically.
@@ -344,7 +376,8 @@ Then open <http://localhost:8080>.
 
 Progress is stored locally in one versioned JSON object under the
 localStorage key **`huebreaker.save.v2`** (format in `DESIGN.md`, code in
-`src/logic/save.js`): shards, high score, equipped/unlocked ships, permanent
+`src/logic/save.js`): shards, high score, best hue chain (`bestChain`, v3-M7
+— rides the v2 format, no version bump), equipped/unlocked ships, permanent
 upgrade tiers, owned/equipped cosmetics, and settings (volume, screen shake).
 The Hangar's purchases (and ship/cosmetic equips) are saved immediately via
 the pure transitions in `src/logic/hangar.js`.

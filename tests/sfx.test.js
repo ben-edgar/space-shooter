@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 
 import {
   SFX, initSfx, playSfx, isMuted, setMuted, toggleMuted,
-  setVolume, getVolume, resetSfxForTests,
+  setVolume, getVolume, resetSfxForTests, freqForSemitones,
 } from '../src/audio/Sfx.js';
 
 beforeEach(() => {
@@ -66,4 +66,31 @@ test('M10 master volume: set clamps to 0..1, hostile values fall back to 1', () 
   setVolume(0);
   assert.doesNotThrow(() => playSfx('shoot'));
   setVolume(1);
+});
+
+test('M7 hue chain: freqForSemitones steps the pitch one semitone at a time', () => {
+  // jsfxr pitch ∝ 1/(f*f + 0.001): the shifted parameter must multiply the
+  // frequency by 2^(semis/12), i.e. divide the period by the same ratio.
+  const period = (f) => 100 / (f * f + 0.001);
+  const f0 = 0.45;
+  assert.equal(freqForSemitones(f0, 0), f0, 'zero semitones: unchanged');
+  for (let semis = 1; semis <= 12; semis++) {
+    const f1 = freqForSemitones(f0, semis);
+    const ratio = period(f0) / period(f1);
+    assert.ok(Math.abs(ratio - Math.pow(2, semis / 12)) < 1e-9,
+      `+${semis} semitones doubles the frequency every 12`);
+  }
+  // +12 semitones is exactly one octave (frequency doubled).
+  const octave = freqForSemitones(f0, 12);
+  assert.ok(Math.abs(octave * octave + 0.001
+    - 2 * (f0 * f0 + 0.001)) < 1e-9);
+  // Hostile inputs degrade, never NaN or throw.
+  assert.equal(freqForSemitones(NaN, 3), freqForSemitones(0, 3));
+  assert.equal(freqForSemitones(0.5, -4), 0.5, 'negative semitones: no shift');
+  assert.equal(freqForSemitones(0.5, NaN), 0.5);
+  assert.ok(freqForSemitones(1, 12) <= 2, 'clamped sane');
+  // Playing a pitched sound is safe with no jsfxr present (falls back).
+  assert.doesNotThrow(() => playSfx('explosion', 7));
+  assert.doesNotThrow(() => playSfx('explosion', 99));
+  assert.doesNotThrow(() => playSfx('explosion', NaN));
 });

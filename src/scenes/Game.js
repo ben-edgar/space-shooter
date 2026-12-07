@@ -27,13 +27,14 @@ import {
 } from './game/setup.js';
 import {
   buildHud, layoutHud, updateHueHud, updateShardHud, pulseShardHud,
-  runShardBalance,
+  runShardBalance, updateChainHud,
 } from './game/hud.js';
 import { tickExecutor } from './game/fire.js';
 import { scatterDebugShards } from './game/fx.js';
 import {
-  onBulletHitEnemy, debugHitType, debugKillN, tryNovaFlip,
+  onBulletHitEnemy, debugHitType, debugKillN, debugWrongHueTouch, tryNovaFlip,
 } from './game/combat.js';
+import { noteBulletMiss } from './game/chain.js';
 import { onBulletHitMine, onMineHitPlayer } from './game/mines.js';
 import {
   onEnemyBulletHitPlayer, onDivingEnemyHitPlayer, consumeAegis,
@@ -119,6 +120,9 @@ export default class Game extends Phaser.Scene {
     // ?runShards=N already rode through initRunState.
     applyForcedStacks(this);
     this.updateHueHud();
+    // Paint the chain counter once at start: the ?chain=N debug seam
+    // (v3-M7) can seed the chain at or above the HUD threshold.
+    updateChainHud(this);
     // Paint the shard counter once at start: the ?runShards=N debug grant
     // (v3 M3 card-shop tests) is spendable from the first card screen.
     this.updateShardHud();
@@ -283,6 +287,9 @@ export default class Game extends Phaser.Scene {
           this.scene.start('GameOver', {
             score: this.score,
             shards: this.shardsEarned,
+            // v3-M7: the run's best hue chain rides along so GameOver
+            // shows it and folds it into the save's bestChain stat.
+            bestChain: this.chain ? this.chain.best : 0,
           });
         }
       }
@@ -504,6 +511,22 @@ export default class Game extends Phaser.Scene {
 
   /** Debug seam: kill up to n individual enemies via the real pipeline. */
   debugKillN(n = 1) { return debugKillN(this, n); }
+
+  /**
+   * v3-M7 debug seam: fire one real wrong-hue bullet into an alive enemy
+   * (combat.js) to exercise the chain break — or its exemption — through
+   * the real pass-through path.
+   * @param {{drone?: boolean}} [opts] drone=true fires a chainSafe
+   *        wing-drone shot instead
+   */
+  debugWrongHueTouch(opts) { return debugWrongHueTouch(this, opts); }
+
+  /**
+   * v3-M7 hue chain: a player bullet left the screen (Bullets despawn
+   * path) — resolve its volley's fizzle question (chain.js).
+   * @param {Phaser.GameObjects.Sprite} bullet
+   */
+  notePlayerBulletMiss(bullet) { noteBulletMiss(this, bullet); }
 
   /**
    * v3 M4: fire the ship's ability if it is ready (E key / touch button

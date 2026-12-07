@@ -9,13 +9,14 @@ import Enemies from '../../entities/Enemies.js';
 import Mines from '../../entities/Mines.js';
 import ShardPickups from '../../entities/ShardPickups.js';
 import {
-  seededRngChannels, godMode, requestedShipId, runShardGrant,
+  seededRngChannels, godMode, requestedShipId, runShardGrant, requestedChain,
 } from '../../urlOptions.js';
 import { shipById, STARTER_SHIP_ID } from '../../logic/ships.js';
 import { cosmeticById } from '../../logic/shop.js';
 import { loadSave } from '../../logic/save.js';
 import { freshStacks } from '../../logic/upgrades.js';
 import { permDropMods } from '../../logic/shards.js';
+import { createChainState } from '../../logic/chain.js';
 import { waveConfig, WAVE_CARD_MS } from '../../logic/waves.js';
 import { setVolume } from '../../audio/Sfx.js';
 import { volumeFor } from '../../logic/settings.js';
@@ -41,6 +42,18 @@ export function initRunState(scene) {
   // scene.runEffects holds every derived stat (src/logic/runEffects.js).
   scene.runStacks = freshStacks();
   scene.runEffects = deriveEffects(scene.runStacks);
+  // --- v3-M7 hue chain (src/logic/chain.js) -------------------------------
+  /** The run's chain state {chain, best, volleys}; kills, wrong-hue
+   *  touches, player hits and fizzles all route through it. The
+   *  ?chain=N debug seam starts the chain (and the run's best) at N. */
+  scene.chain = createChainState();
+  const chainStart = requestedChain();
+  if (chainStart > 0) {
+    scene.chain.chain = chainStart;
+    scene.chain.best = chainStart;
+  }
+  /** Scene time the next fizzle may land (FIZZLE_COOLDOWN_MS throttle). */
+  scene.chainFizzleUntil = 0;
   /** Aegis shield charges left (refilled to runStacks.aegis each wave). */
   scene.aegisCharges = 0;
   /** Scene time the next Nova Flip shockwave may fire (cooldown gate). */
