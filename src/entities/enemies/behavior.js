@@ -16,7 +16,7 @@ import { playfieldOf } from '../../ui/viewport.js';
 import {
   ENEMY_W, SPACING_Y, TOP_Y,
   SWAY_AMPLITUDE, SWAY_FREQUENCY, SWAY_PHASE_STEP, SWAY_RAMP_S,
-  FLY_IN_DURATION, FLY_IN_STAGGER,
+  FLY_IN_DURATION, FLY_IN_STAGGER, FROST_TINT, MIN_SLOW_FACTOR, MAX_STEP_MS,
 } from './constants.js';
 import { enemyTextureKey } from './textures.js';
 import {
@@ -105,6 +105,9 @@ export function spawnFormation(mgr, cfg = waveConfig(1), rng = Math.random, type
         if (enemy.active) {
           enemy.state = 'formation';
           enemy.settleTimeMs = mgr.scene.time.now;
+          // Sway clock: per-enemy accumulated time so Slow Field / Frost
+          // (v3 M3) scale the sway speed without snapping the phase.
+          enemy.swayT = 0;
           // Snipers arm their aimed-shot clock when they settle.
           if (enemy.behavior === 'sniper') {
             enemy.nextShotAt = enemy.settleTimeMs + SNIPER_FIRST_SHOT_MS;
@@ -114,6 +117,29 @@ export function spawnFormation(mgr, cfg = waveConfig(1), rng = Math.random, type
     });
   });
   return true;
+}
+
+/**
+ * The dive-fire schedule config for `mgr`, HOISTED out of the per-frame /
+ * per-diver loop (v3 M3 review fix): one object per (waveCfg, fireMul)
+ * pair, rebuilt only when the wave config or the Fever Dream multiplier
+ * changes instead of every diving enemy on every frame.
+ * @param {import('../Enemies.js').default} mgr
+ * @param {number} fireMul
+ */
+function diveFireConfig(mgr, fireMul) {
+  let cfg = mgr.diveFireCfg;
+  if (!cfg || cfg.wave !== mgr.waveCfg || cfg.mul !== fireMul) {
+    cfg = {
+      wave: mgr.waveCfg,
+      mul: fireMul,
+      firstShotMs: mgr.waveCfg.fire.firstShotMs / fireMul,
+      intervalMs: mgr.waveCfg.fire.intervalMs / fireMul,
+      maxShots: mgr.waveCfg.fire.maxShots,
+    };
+    mgr.diveFireCfg = cfg;
+  }
+  return cfg;
 }
 
 /**
@@ -128,10 +154,37 @@ export function updateFormation(mgr, timeMs, player = null) {
     const split = mgr.pendingSplits.pop();
     spawnSplitlings(mgr, split.x, split.y, split.hue);
   }
-  const t = timeMs / 1000;
   let anyFlying = false;
+  // Slow Field / Frost Rounds (v3 M3): movement runs on clamped per-frame
+  // deltas scaled by the slow factor, accumulated into per-enemy clocks
+  // (swayT / dive.effMs) instead of wall time — a chill landing mid-dive
+  // slows the remaining path smoothly, and a paused/frozen frame (no update
+  // calls, clamped dt) can never teleport anything.
+  const last = mgr.lastFrameMs ?? timeMs;
+  mgr.lastFrameMs = timeMs;
+  const dt = Math.min(MAX_STEP_MS, Math.max(0, timeMs - last));
+  const eff = mgr.scene.runEffects;
+  const globalSlow = Number.isFinite(eff?.enemySlow) ? eff.enemySlow : 0;
+  const frostPct = Number.isFinite(eff?.frostSlowPct) ? eff.frostSlowPct : 0;
+  // Fever Dream (v3 M3): enemies open fire more often — the dive shot
+  // schedule and the sniper cooldown both shrink by this factor.
+  const fireMul = 1 + (Number.isFinite(eff?.enemyFireRateUp)
+    ? eff.enemyFireRateUp : 0);
   for (const enemy of mgr.group.getChildren()) {
     if (!enemy.active) continue;
+    // Frost Rounds: a chilled enemy moves slower and tints ice-blue until
+    // frostUntil lapses (a hit re-arms the deadline; see combat.js).
+    const chilled = Number.isFinite(enemy.frostUntil)
+      && timeMs < enemy.frostUntil;
+    if (chilled !== !!enemy.chilled) {
+      enemy.chilled = chilled;
+      if (!enemy.flashTimer) {
+        if (chilled) enemy.setTint(FROST_TINT);
+        else enemy.clearTint();
+      }
+    }
+    const slow = Math.max(MIN_SLOW_FACTOR,
+      1 - globalSlow - (chilled ? frostPct : 0));
     if (enemy.state === 'formation') {
       if (enemy.behavior === 'kamikaze') {
         // Kamikazes skip the sway: parked dead straight, they launch one
@@ -145,20 +198,26 @@ export function updateFormation(mgr, timeMs, player = null) {
         // Ramp the sway in from the settle moment: the fly-in tween ends at
         // baseX, but the sine offset can be far from zero then, so without
         // the ramp the enemy would snap sideways by up to ±swayAmplitude.
-        const settleMs = enemy.settleTimeMs ?? timeMs;
-        const ramp = swayRamp((timeMs - settleMs) / 1000, SWAY_RAMP_S);
+        enemy.swayT = (enemy.swayT ?? 0) + dt * slow;
+        const swaySeconds = enemy.swayT / 1000;
+        const ramp = swayRamp(swaySeconds, SWAY_RAMP_S);
         const amplitude = enemy.swayAmplitude ?? SWAY_AMPLITUDE;
-        const offset = swayOffset(t, amplitude, SWAY_FREQUENCY, enemy.swayPhase);
+        const offset = swayOffset(
+          swaySeconds, amplitude, SWAY_FREQUENCY, enemy.swayPhase);
         enemy.x = enemy.baseX + offset * ramp;
         // Snipers hold the top row and fire one aimed shot per cooldown.
         if (enemy.behavior === 'sniper' && player
           && enemy.nextShotAt !== null && timeMs >= enemy.nextShotAt) {
-          fireSniperShot(mgr, enemy, player, timeMs);
+          fireSniperShot(mgr, enemy, player, timeMs, fireMul);
         }
       }
     } else if (enemy.state === 'diving') {
       const d = enemy.dive;
-      const elapsed = timeMs - d.startedAt;
+      // Scaled elapsed: this is the dive's own clock, slowed by Slow Field
+      // and the enemy's chill (position, shot schedule and the return check
+      // all read it, so a slowed diver is slow in every respect).
+      d.effMs = (d.effMs ?? 0) + dt * slow;
+      const elapsed = d.effMs;
       if (d.linear) {
         // Kamikaze: constant velocity, dead straight (no bezier).
         const s = elapsed / 1000;
@@ -172,9 +231,10 @@ export function updateFormation(mgr, timeMs, player = null) {
         enemy.y = p.y;
       }
       // Drop fire on a deterministic schedule while diving; the schedule
-      // (first shot, interval, cap) comes from the wave config. Only count
-      // a shot when a bullet was actually created (fireAt can return null).
-      const due = diveShotsDue(elapsed, mgr.waveCfg.fire);
+      // (first shot, interval, cap) comes from the wave config (cached per
+      // wave x fireMul — see diveFireConfig). Only count a shot when a
+      // bullet was actually created (fireAt can return null).
+      const due = diveShotsDue(elapsed, diveFireConfig(mgr, fireMul));
       if (player && due > d.shotsFired) {
         // Dive/scheduled shot: aimed at the player, so marked aimed for
         // the fair-shot chokepoint (v3 M1b fire-line + cone clamp).

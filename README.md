@@ -159,15 +159,25 @@ In the Hangar: `1` `2` `3` (or `Tab`) switch tabs, arrows move the cursor,
 
 Every time you clear a formation the world freezes and **3 upgrade cards**
 appear — pick one to continue into the next wave. Cards show a name, a
-rarity (COMMON grey, RARE cyan, EPIC magenta) and a one-line effect; the pool
-lives in `src/logic/upgrades.js` (15 upgrades, weighted 60/30/10) and derived
-stats in `src/logic/runEffects.js`. Pick with **`1` `2` `3`** directly, or
-move the highlight with **arrows / `A` `D`** and confirm with **`Space` /
-`Enter`**; on touch, **tap a card**. Upgrades stack for the rest of the run
-(fire rate, bullet speed, spread, piercing, a shield, a wing drone, extra
-lives, ...) and reset when the run ends. `P` is ignored while the cards are
-up (the world is already frozen for the pick); the attract-mode backdrop
-skips the screen, while `?demo=1` shows it and the autopilot picks by itself.
+rarity (COMMON grey, RARE cyan, EPIC magenta), a **Lv** badge when you already
+own the upgrade (the line below shows the NEXT level's numbers) and a one-line
+effect; the pool lives in `src/logic/upgrades.js` (37 cards, weighted
+60/30/10, levels 0–III) and derived stats in `src/logic/runEffects.js`.
+Picking a card whose two halves both sit at III offers its **EVOLVED** card
+instead (gold frame). **Cursed cards** (☠, red panel) carry a big upside and a
+permanent downside line. Pick with **`1` `2` `3`** directly, or move the
+highlight with **arrows / `A` `D`** and confirm with **`Space` / `Enter`**;
+on touch, **tap a card**. The card screen doubles as a small shop: **`R`**
+rerolls the non-locked cards and **`L`** locks the highlighted card so it
+rides to your NEXT pick screen — each costs run shards (◆; reroll price climbs
+10 → 20 → 40 → 80 per run, capped at 80, lock is 10) and both have on-screen buttons on touch;
+tap **LOCK** then tap a card to lock there. Upgrades stack for the rest of
+the run (fire rate, bullet speed, spread, piercing, a shield, wing drones,
+extra lives, crits, ricochets, ...) and reset when the run ends; unspent run
+shards are banked at run end, spent ones are not. `P` is ignored while the
+cards are up (the world is already frozen for the pick); the attract-mode
+backdrop skips the screen, while `?demo=1` shows it and the autopilot picks
+by itself.
 
 ### Touch controls
 
@@ -219,7 +229,22 @@ Then open <http://localhost:8080>.
   so the same seed replays the same run at any frame rate.
 - `?upgrade=<id>` — debug seam: the next upgrade screen offers the pool
   upgrade with that id as its FIRST card (unknown ids are ignored), so tests
-  and screenshots can pick a known effect, e.g. `?upgrade=spread`.
+  and screenshots can pick a known effect, e.g. `?upgrade=spread`. It also
+  accepts a comma list, and each entry may be `id` or `id:level`:
+  `?upgrade=spread:3,piercing:3` SEEDS the run owning spread at III and
+  piercing at III from the first frame (the pause BUILD panel and the derived
+  stats see it), which opens the Prism Lance evolution on the very first
+  card screen; bare `id` entries also force that card onto the first screen
+  the old way (`?upgrade=rapidFire` still works).
+- `?offer=<id,id,id>` — debug seam: the next upgrade screen offers exactly
+  these cards in this order (pinned verbatim, no draft), e.g.
+  `?offer=spread,midasTouch,prismLance` for a screenshot showing a level-up,
+  a cursed card and an evolution side by side. Combine with `?upgrade=` to
+  seed levels under the pinned offer.
+- `?runShards=N` — debug seam: start the run with N unspent run shards
+  (clamped to 0..999), the currency the card screen's REROLL and LOCK buy
+  (spend is deducted from the run's banked shards at run end), e.g.
+  `?runShards=55` to watch the reroll price climb 10 → 20 → 40 → 80 (cap 80).
 - `?god=1` (or `god=true`) — debug seam: the player ignores all enemy damage
   (bullets and dives). Used by the e2e roster tests to check tough waves;
   combined with the in-scene `debugHitType(type, hits)` helper the tests can

@@ -88,10 +88,12 @@ export function beginKamikazeDive(mgr, enemy, playerX) {
 /**
  * A sniper's aimed shot: one bullet straight at the player's CURRENT
  * position (src/logic/roster.js aimVelocity), on the SNIPER_COOLDOWN_MS
- * clock. Only fires when a bullet was actually created.
+ * clock — divided by Fever Dream's fire-rate factor (v3 M3). Only fires
+ * when a bullet was actually created.
  * @param {import('../Enemies.js').default} mgr the Enemies manager
+ * @param {number} [fireMul=1] enemy fire-rate multiplier (Fever Dream)
  */
-export function fireSniperShot(mgr, enemy, player, timeMs) {
+export function fireSniperShot(mgr, enemy, player, timeMs, fireMul = 1) {
   const fromY = enemy.y + 10;
   const v = aimVelocity(
     enemy.x, fromY, player.x, player.y, SNIPER_BULLET_SPEED);
@@ -100,7 +102,9 @@ export function fireSniperShot(mgr, enemy, player, timeMs) {
   // the fire line and the direction into the fair-aim cone.
   const bullet = mgr.enemyBullets.fire(
     enemy.x, fromY, v.vx, v.vy, { aimed: true });
-  if (bullet) enemy.nextShotAt = timeMs + SNIPER_COOLDOWN_MS;
+  if (bullet) {
+    enemy.nextShotAt = timeMs + SNIPER_COOLDOWN_MS / Math.max(0.1, fireMul);
+  }
 }
 
 /**
@@ -178,6 +182,7 @@ export function beginReturn(mgr, enemy) {
         enemy.state = 'formation';
         // Restart the sway ramp from zero so rejoining glides in.
         enemy.settleTimeMs = mgr.scene.time.now;
+        enemy.swayT = 0;
         // A kamikaze attacks once: after its dive it parks in the row as
         // a still target instead of re-launching forever.
         if (enemy.behavior === 'kamikaze') enemy.kamiDelayMs = null;

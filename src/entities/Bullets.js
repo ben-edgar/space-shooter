@@ -12,6 +12,10 @@ import {
   NO_EFFECTS, steerToward, HOMING_RANGE_PX, HOMING_TURN_RATE,
 } from '../logic/runEffects.js';
 
+// Twin Cannon: the parallel shots of a twin volley sit this far either side
+// of the muzzle.
+const TWIN_OFFSET_PX = 7;
+
 const BULLET_W = 4;
 const BULLET_H = 12;
 const SPEED = 520; // fallback only: effects carry the real speed
@@ -49,6 +53,9 @@ export default class Bullets {
     this.effects = NO_EFFECTS;
     // Last update timestamp, for the homing steer's dt.
     this.lastUpdateAt = 0;
+    // Player volley counter (Twin Cannon cadence). Drone shots pass
+    // { fan: false } and never touch it.
+    this.volleyCount = 0;
   }
 
   /**
@@ -58,28 +65,41 @@ export default class Bullets {
    * pass { fan: false } for a single aimed bullet (the Wing Drone). Each
    * bullet carries its hue for overlap damage checks plus the run's damage,
    * pierce budget and homing flag.
+   * Twin Cannon (v3 M3): every `effects.twinEvery`-th PLAYER volley fires a
+   * twin shot — two parallel bolts either side of the muzzle on top of the
+   * normal fan. Drone shots ({ fan: false }) bypass the counter.
    * @param {number} x
    * @param {number} y
    * @param {number} hue the shooter's current hue (required)
-   * @param {{fan?: boolean}} [opts] fan=false fires ONE bullet (drone)
+   * @param {{fan?: boolean, dmg?: number}} [opts] fan=false fires ONE
+   *        bullet (drone); dmg overrides the run damage for this shot
    * @returns {Phaser.GameObjects.Sprite|null} the first bullet (or null)
    */
   fire(x, y, hue, opts = {}) {
     const eff = this.effects ?? NO_EFFECTS;
-    const angles = opts.fan === false || eff.volley <= 1
+    const droneShot = opts.fan === false;
+    if (!droneShot) this.volleyCount += 1;
+    const twin = !droneShot && eff.twinEvery > 0
+      && this.volleyCount % eff.twinEvery === 0;
+    const angles = droneShot || eff.volley <= 1
       ? [0]
       : eff.volleyAngles;
     let first = null;
     for (const a of angles) {
-      const bullet = this.spawnOne(x, y, hue, eff, a);
+      const bullet = this.spawnOne(x, y, hue, eff, a, opts.dmg);
       if (bullet && !first) first = bullet;
+    }
+    if (twin) {
+      // Twin Cannon: one extra parallel bolt rides the volley.
+      const bolt = this.spawnOne(x + TWIN_OFFSET_PX, y, hue, eff, 0, opts.dmg);
+      if (bolt && !first) first = bolt;
     }
     if (first) playSfxInScene(this.scene, 'shoot'); // quiet blip per volley
     return first;
   }
 
   /** One bullet of a volley: speed/angle from the fan, effects stamped on. */
-  spawnOne(x, y, hue, eff, angleRad) {
+  spawnOne(x, y, hue, eff, angleRad, dmgOverride) {
     const bullet = this.group.get(x, y, 'bullet');
     if (!bullet) return null;
     bullet.setActive(true).setVisible(true);
@@ -89,8 +109,10 @@ export default class Bullets {
     bullet.setTint(hue);
     bullet.hue = hue;
     bullet.lastSparkAt = -Infinity; // wrong-hue spark retrigger gate
-    bullet.dmg = eff.damage ?? 1; // Overcharge
+    bullet.dmg = dmgOverride ?? eff.damage ?? 1; // Overcharge / drone bonus
     bullet.pierceLeft = eff.pierceExtra ?? 0; // Piercing budget
+    bullet.pierceUsed = 0; // Prism Lance: +damage per pierce already spent
+    bullet.bouncesLeft = eff.ricochetBounces ?? 0; // Ricochet wall bounces
     bullet.homing = eff.homing === true; // Homing Rounds
     // Enemies this bullet already chipped: a piercing bullet must not hit the
     // same drone again on the next overlap frame while still inside it.
@@ -113,7 +135,11 @@ export default class Bullets {
     const alive = enemies.group.getChildren()
       .filter((e) => e.active && e.hp > 0);
     if (alive.length === 0) return;
-    const maxTurn = (HOMING_TURN_RATE * dt) / 1000;
+    // Homing Rounds levels scale the turn rate (v3 M3); the constant is the
+    // fallback for pre-M3 effect shapes.
+    const turnRate = Number.isFinite(eff.homingTurnRate)
+      ? eff.homingTurnRate : HOMING_TURN_RATE;
+    const maxTurn = (turnRate * dt) / 1000;
     for (const b of this.group.getChildren()) {
       if (!b.active || !b.homing) continue;
       let best = null;
@@ -157,6 +183,17 @@ export default class Bullets {
     // mutating the group mid-iteration would otherwise skip siblings.
     for (const b of [...this.group.getChildren()]) {
       if (!b.active) continue;
+      // Ricochet (v3 M3): a bullet with bounces left reflects off a SIDE
+      // wall instead of despawning — clamp it inside, flip vx, spend one.
+      if (b.bouncesLeft > 0
+        && (b.x <= field.x || b.x >= field.right)
+        && b.y >= field.y) {
+        b.bouncesLeft -= 1;
+        const vx = b.body.velocity.x;
+        b.setVelocity(-vx, b.body.velocity.y);
+        b.x = b.x <= field.x ? field.x + 2 : field.right - 2;
+        continue;
+      }
       if (b.y < field.y - BULLET_H
         || b.x < field.x - 30 || b.x > field.right + 30) b.destroy();
     }

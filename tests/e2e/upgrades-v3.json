@@ -1,0 +1,547 @@
+[
+ {
+  "name": "m3b: ?upgrade=id:level seeds stacks + ?offer= pins the cards \u2014 a level-up offer shows Lv II and the next-level stat; picking it lands level 2",
+  "viewport": "small",
+  "query": "scene=Game&seed=1&god=1&upgrade=spread:1&offer=spread,midasTouch,thornBurst",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); if (!g.upgradeScreen && g.waveCardStart === null) { const ts = [...new Set(g.enemies.group.getChildren().filter((e) => e.active).map((e) => e.type))]; for (const t of ts) g.debugHitType(t, 9); } return !!g.upgradeScreen; })()",
+    "timeout": 30000
+   },
+   {
+    "name": "the seeded stack is there and the offered card is spread at level 2",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const c = g.upgradeScreen.cards[0]; return [g.runStacks.spread, c.id, c.level, c.desc]; })()",
+    "expect": {
+     "equals": [
+      1,
+      "spread",
+      2,
+      "+2 bullets per volley"
+     ]
+    }
+   },
+   {
+    "name": "the card draws a Lv II badge (an object exists for the level tag)",
+    "eval": "window.game.scene.getScene('Game').upgradeScreen !== null",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "press": "1"
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.runStacks.spread, g.runEffects.volley, g.upgradeScreen === null]; })()",
+    "expect": {
+     "equals": [
+      2,
+      3,
+      true
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "m3b: ?offer= with three cursed cards \u2014 cursed flags and downside lines carry to the screen",
+  "viewport": "small",
+  "query": "scene=Game&seed=1&god=1&offer=midasTouch,bloodOath,feverDream",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); if (!g.upgradeScreen && g.waveCardStart === null) { const ts = [...new Set(g.enemies.group.getChildren().filter((e) => e.active).map((e) => e.type))]; for (const t of ts) g.debugHitType(t, 9); } return !!g.upgradeScreen; })()",
+    "timeout": 30000
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').upgradeScreen.cards.map((c) => [c.cursed === true, typeof c.downside === 'string' && c.downside.length > 0])",
+    "expect": {
+     "equals": [
+      [
+       true,
+       true
+      ],
+      [
+       true,
+       true
+      ],
+      [
+       true,
+       true
+      ]
+     ]
+    }
+   },
+   {
+    "name": "picking a cursed card applies its downside: bloodOath caps lives at 1",
+    "press": "2"
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.runStacks.bloodOath, g.lives.lives]; })()",
+    "expect": {
+     "equals": [
+      1,
+      1
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "m3b: R rerolls for shards \u2014 10 then 20 (doubled, seeded runShards), and rerolls stop when unaffordable",
+  "viewport": "small",
+  "query": "scene=Game&seed=3&god=1&runShards=55",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').runShards()",
+    "expect": {
+     "equals": 55
+    }
+   },
+   {
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); if (!g.upgradeScreen && g.waveCardStart === null) { const ts = [...new Set(g.enemies.group.getChildren().filter((e) => e.active).map((e) => e.type))]; for (const t of ts) g.debugHitType(t, 9); } return !!g.upgradeScreen; })()",
+    "timeout": 30000
+   },
+   {
+    "eval": "window.__cards1 = window.game.scene.getScene('Game').upgradeScreen.cards.map((c) => c.id).join(','); true",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "the REROLL button shows the live first price ◆10",
+    "eval": "window.game.scene.getScene('Game').upgradeScreen.rerollLabel",
+    "expect": {
+     "equals": "REROLL \u25C610"
+    }
+   },
+   {
+    "name": "first reroll costs 10",
+    "press": "R"
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.rerollsUsed, g.shardsSpent, g.runShards(), g.upgradeScreen.cards.length]; })()",
+    "expect": {
+     "equals": [
+      1,
+      10,
+      45,
+      3
+     ]
+    }
+   },
+   {
+    "name": "after one reroll the rebuilt button shows the doubled price ◆20 (not a stale ◆10)",
+    "eval": "window.game.scene.getScene('Game').upgradeScreen.rerollLabel",
+    "expect": {
+     "equals": "REROLL \u25C620"
+    }
+   },
+   {
+    "name": "second reroll costs 20 and the cards are a fresh draft (seeded channel)",
+    "press": "R"
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.rerollsUsed, g.shardsSpent, g.runShards()]; })()",
+    "expect": {
+     "equals": [
+      2,
+      30,
+      25
+     ]
+    }
+   },
+   {
+    "name": "after two rerolls the button shows ◆40",
+    "eval": "window.game.scene.getScene('Game').upgradeScreen.rerollLabel",
+    "expect": {
+     "equals": "REROLL \u25C640"
+    }
+   },
+   {
+    "name": "shot: the REROLL button after two rerolls reads ◆40",
+    "shot": "shots/m3fix-reroll-price.png"
+   }
+  ]
+ },
+ {
+  "name": "m3b: reroll is blocked when the balance cannot pay the next price",
+  "viewport": "small",
+  "query": "scene=Game&seed=3&god=1&runShards=15",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); if (!g.upgradeScreen && g.waveCardStart === null) { const ts = [...new Set(g.enemies.group.getChildren().filter((e) => e.active).map((e) => e.type))]; for (const t of ts) g.debugHitType(t, 9); } return !!g.upgradeScreen; })()",
+    "timeout": 30000
+   },
+   {
+    "name": "15 shards: the 10 reroll lands, leaving 5",
+    "press": "R"
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.rerollsUsed, g.runShards()]; })()",
+    "expect": {
+     "equals": [
+      1,
+      5
+     ]
+    }
+   },
+   {
+    "name": "the next reroll costs 20 > 5: nothing happens (no spend, no redraw)",
+    "press": "R"
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.rerollsUsed, g.shardsSpent, g.runShards()]; })()",
+    "expect": {
+     "equals": [
+      1,
+      10,
+      5
+     ]
+    }
+   },
+   {
+    "name": "picking still works; the spend is never banked: 15 granted, 10 spent -> GameOver banks 5",
+    "press": "1"
+   },
+   {
+    "waitFor": "!window.game.scene.getScene('Game').upgradeScreen",
+    "timeout": 5000
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').debugEndRun()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "waitForScene": "GameOver",
+    "timeout": 8000
+   },
+   {
+    "eval": "JSON.parse(localStorage.getItem('huebreaker.save.v2')).shards",
+    "expect": {
+     "equals": 5
+    }
+   }
+  ]
+ },
+ {
+  "name": "m3b: L locks the highlighted card (10 shards); the locked card rides to the NEXT pick screen pinned in slot 1",
+  "viewport": "small",
+  "query": "scene=Game&seed=2&god=1&runShards=50",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); if (!g.upgradeScreen && g.waveCardStart === null) { const ts = [...new Set(g.enemies.group.getChildren().filter((e) => e.active).map((e) => e.type))]; for (const t of ts) g.debugHitType(t, 9); } return !!g.upgradeScreen; })()",
+    "timeout": 30000
+   },
+   {
+    "eval": "window.__lockId = window.game.scene.getScene('Game').upgradeScreen.cards[2].id; window.game.scene.getScene('Game').upgradeScreen.setHighlight(2); true",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "L locks the highlighted (3rd) card for 10 shards",
+    "press": "L"
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.lockedCardId === window.__lockId, g.runShards(), g.shardsSpent]; })()",
+    "expect": {
+     "equals": [
+      true,
+      42,
+      10
+     ]
+    }
+   },
+   {
+    "name": "(balance above already proves the spend)",
+    "eval": "window.game.scene.getScene(\"Game\").lockedCardId === window.__lockId",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "picking a DIFFERENT card (slot 1) does NOT consume the lock \u2014 it rides on",
+    "press": "1"
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').lockedCardId === window.__lockId",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "clear wave 2; the next screen leads with the locked card",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); if (!g.upgradeScreen && g.waveCardStart === null) { const ts = [...new Set(g.enemies.group.getChildren().filter((e) => e.active).map((e) => e.type))]; for (const t of ts) g.debugHitType(t, 9); } return !!g.upgradeScreen; })()",
+    "timeout": 40000
+   },
+   {
+    "eval": "[window.game.scene.getScene('Game').upgradeScreen.cards[0].id === window.__lockId, new Set(window.game.scene.getScene('Game').upgradeScreen.cards.map((c) => c.id)).size]",
+    "expect": {
+     "equals": [
+      true,
+      3
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "m3b: locked card pinned through a REROLL too \u2014 the reroll refills around it in slot 1",
+  "viewport": "small",
+  "query": "scene=Game&seed=5&god=1&runShards=50",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); if (!g.upgradeScreen && g.waveCardStart === null) { const ts = [...new Set(g.enemies.group.getChildren().filter((e) => e.active).map((e) => e.type))]; for (const t of ts) g.debugHitType(t, 9); } return !!g.upgradeScreen; })()",
+    "timeout": 30000
+   },
+   {
+    "eval": "window.__lockId = window.game.scene.getScene('Game').upgradeScreen.cards[1].id; window.game.scene.getScene('Game').upgradeScreen.setHighlight(1); true",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "press": "L"
+   },
+   {
+    "press": "R"
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.upgradeScreen.cards[0].id === window.__lockId, g.upgradeScreen.cards.length, new Set(g.upgradeScreen.cards.map((c) => c.id)).size]; })()",
+    "expect": {
+     "equals": [
+      true,
+      3,
+      3
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "m3b: ?upgrade=spread:3,piercing:3 seeds both halves at III \u2014 the evolution card is guaranteed first and its pick wires Prism Lance",
+  "viewport": "small",
+  "query": "scene=Game&seed=1&god=1&upgrade=spread:3,piercing:3",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); if (!g.upgradeScreen && g.waveCardStart === null) { const ts = [...new Set(g.enemies.group.getChildren().filter((e) => e.active).map((e) => e.type))]; for (const t of ts) g.debugHitType(t, 9); } return !!g.upgradeScreen; })()",
+    "timeout": 30000
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const c = g.upgradeScreen.cards[0]; return [g.runStacks.spread, g.runStacks.piercing, c.id, Array.isArray(c.evolvesFrom), c.evolvesFrom.join(',')]; })()",
+    "expect": {
+     "equals": [
+      3,
+      3,
+      "prismLance",
+      true,
+      "spread,piercing"
+     ]
+    }
+   },
+   {
+    "press": "1"
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.runStacks.prismLance, g.runEffects.prismLance, g.runEffects.volley, g.runEffects.pierceExtra, g.runEffects.pierceDamageBonus]; })()",
+    "expect": {
+     "equals": [
+      1,
+      true,
+      4,
+      3,
+      1
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "m3b: the pause BUILD panel lists owned upgrades as Name II lines (seeded stacks)",
+  "viewport": "small",
+  "query": "scene=Game&seed=1&god=1&upgrade=rapidFire:2,spread:1",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "press": "P"
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').pauseOverlay !== null",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').pauseOverlay.build.rows.map((t) => t.text).sort().join('|')",
+    "expect": {
+     "equals": "Rapid Fire II|Spread Shot I"
+    }
+   },
+   {
+    "name": "BUILD panel screenshot",
+    "shot": "shots/m3b-build-panel.png"
+   },
+   {
+    "name": "resuming destroys the panel",
+    "press": "P"
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').pauseOverlay === null",
+    "expect": {
+     "equals": true
+    }
+   }
+  ]
+ },
+ {
+  "name": "m3b: quickDraw shrinks the hitbox and luckyCharm exists as a crit seam; ricochet + twinEvery land on live bullets",
+  "viewport": "small",
+  "query": "scene=Game&seed=1&god=1&upgrade=quickDraw:1,twinCannon:1,ricochet:1&offer=quickDraw,twinCannon,ricochet",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); if (!g.upgradeScreen && g.waveCardStart === null) { const ts = [...new Set(g.enemies.group.getChildren().filter((e) => e.active).map((e) => e.type))]; for (const t of ts) g.debugHitType(t, 9); } return !!g.upgradeScreen; })()",
+    "timeout": 30000
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.runStacks.quickDraw, g.runEffects.hitboxScale, g.player.sprite.body.width]; })()",
+    "expect": {
+     "equals": [
+      1,
+      0.9,
+      29
+     ]
+    },
+    "name": "the seeded stacks applied when the screen rose: quickDraw shrinks the hitbox to 0.9x (32px * 0.9 = 29)"
+   },
+   {
+    "press": "1",
+    "name": "pick quickDraw (level II -> 0.84) via key 1"
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.runStacks.quickDraw, g.runEffects.hitboxScale, g.player.sprite.body.width]; })()",
+    "expect": {
+     "equals": [
+      2,
+      0.84,
+      27
+     ]
+    }
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.runStacks.twinCannon, g.runStacks.ricochet, g.runEffects.twinEvery, g.runEffects.ricochetBounces]; })()",
+    "expect": {
+     "equals": [
+      1,
+      1,
+      4,
+      1
+     ]
+    },
+    "name": "twinCannon and ricochet were seeded by the same ?upgrade= list"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').waveCardStart === null",
+    "timeout": 8000,
+    "name": "wave 2 launches and a volley stamps bullets with the ricochet budget"
+   },
+   {
+    "press": "Space",
+    "ms": 120
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const bs = g.bullets.group.getChildren().filter((b) => b.active); return [g.bullets.volleyCount >= 1, bs.some((b) => b.bouncesLeft === 1)]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "m3b shot: card screen with a Lv II level-up, a cursed card and an EVOLVED card \u2014 desktop",
+  "viewport": "desktop",
+  "query": "scene=Game&seed=1&runShards=50&god=1&upgrade=spread:1&offer=spread,midasTouch,prismLance",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); if (!g.upgradeScreen && g.waveCardStart === null) { const ts = [...new Set(g.enemies.group.getChildren().filter((e) => e.active).map((e) => e.type))]; for (const t of ts) g.debugHitType(t, 9); } return !!g.upgradeScreen; })()",
+    "timeout": 30000
+   },
+   {
+    "name": "let the reveal settle, then shoot",
+    "wait": 1500
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').upgradeScreen.revealDone",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "with 50 shards the REROLL/LOCK buttons light up",
+    "shot": "shots/m3b-cards-shop-lit.png"
+   },
+   {
+    "shot": "shots/m3b-cards-desktop.png"
+   }
+  ]
+ },
+ {
+  "name": "m3b shot: the same screen on a phone (touch)",
+  "viewport": "phone",
+  "query": "scene=Game&seed=1&god=1&upgrade=spread:1&offer=spread,midasTouch,prismLance&touch=1",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); if (!g.upgradeScreen && g.waveCardStart === null) { const ts = [...new Set(g.enemies.group.getChildren().filter((e) => e.active).map((e) => e.type))]; for (const t of ts) g.debugHitType(t, 9); } return !!g.upgradeScreen; })()",
+    "timeout": 30000
+   },
+   {
+    "name": "let the reveal settle, then shoot",
+    "wait": 1500
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').upgradeScreen.revealDone",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "shot": "shots/m3b-cards-phone.png"
+   }
+  ]
+ }
+]

@@ -8,7 +8,7 @@ import EnemyBullets from '../../entities/EnemyBullets.js';
 import Enemies from '../../entities/Enemies.js';
 import ShardPickups from '../../entities/ShardPickups.js';
 import {
-  seededRngChannels, godMode, requestedShipId,
+  seededRngChannels, godMode, requestedShipId, runShardGrant,
 } from '../../urlOptions.js';
 import { shipById, STARTER_SHIP_ID } from '../../logic/ships.js';
 import { cosmeticById } from '../../logic/shop.js';
@@ -51,6 +51,26 @@ export function initRunState(scene) {
   scene.droneShotIndex = 0;
   /** The live upgrade card screen {cards, highlight, ...}, or null. */
   scene.upgradeScreen = null;
+  // --- v3 M3 card-screen shop state (src/logic/cardShop.js) --------------
+  /** Drones currently on the wing (Wing Drone levels / Swarm Core). */
+  scene.drones = [];
+  /** Locked card id carried to the next pick screen, or null. */
+  scene.lockedCardId = null;
+  /** Rerolls used THIS run (the price doubles per use, resets per run). */
+  scene.rerollsUsed = 0;
+  /** Shards spent on rerolls/locks this run (never banked at run end). */
+  scene.shardsSpent = 0;
+  /** Shards granted at run start by ?runShards=N (banked like any shard). */
+  scene.shardBonus = runShardGrant();
+  // --- v3 M3 combat buffs (Executor / Shield Battery) --------------------
+  /** Live Executor fire-rate stacks (0 without the upgrade). */
+  scene.executorStacks = 0;
+  /** Scene time the Executor window lapses (pause-shifted). */
+  scene.executorUntil = 0;
+  /** Scene time the next Shield Battery Aegis regen lands, or null. */
+  scene.shieldRegenAt = null;
+  /** Lives the run started with (Berserk counts the difference). */
+  scene.runStartLives = null;
 
   scene.respawnSince = null; // scene time the formation was cleared, or null
   scene.sweepUntil = null; // scene time the wave-end shard sweep ends, or null

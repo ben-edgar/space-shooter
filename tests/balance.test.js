@@ -33,6 +33,10 @@ import { pickWaveTypes } from '../src/logic/roster.js';
 import { rollDrop } from '../src/logic/economy.js';
 import { makeRng } from '../src/logic/rng.js';
 import { shipById } from '../src/logic/ships.js';
+import {
+  UPGRADE_POOL, draftUpgrades, freshStacks, takeUpgrade, isEvolved,
+  rarityWeightsFor,
+} from '../src/logic/upgrades.js';
 
 /** Per-type EXPECTED shards per kill (dropChance x shardValue, mods 0). */
 function expectedDropPerKill(type) {
@@ -209,4 +213,46 @@ test('economy: the projection matches economy.rollDrop in expectation', () => {
     assert.ok(Math.abs(avg - perKill) < 0.01,
       `${type}: sampled ${avg.toFixed(3)} vs table ${perKill}`);
   }
+});
+// --- M3: upgrade draft projection over a 15-wave run -------------------------
+
+test('M3 draft projection: ~45 cards, epic-rich late waves, no early exhaustion', () => {
+  // One draft per cleared wave (waves 1..15 -> 15 drafts x 3 = ~45 cards).
+  // Policy: take the FIRST offered card (a greedy player proxy). The rarity
+  // curve (rarityWeightsFor) feeds each draft.
+  for (const seed of [1, 2, 3]) {
+    const rng = makeRng(seed * 7919);
+    let stacks = freshStacks();
+    let cards = 0;
+    let epics = 0;
+    let minOffersByWave12 = 3;
+    for (let w = 1; w <= 15; w++) {
+      const offer = draftUpgrades({ stacks, wave: w, rng });
+      cards += offer.length;
+      epics += offer.filter((c) => c.rarity === 'epic').length;
+      if (w <= 12) minOffersByWave12 = Math.min(minOffersByWave12, offer.length);
+      if (offer.length) stacks = takeUpgrade(stacks, offer[0].id);
+    }
+    // ~45 cards over a 15-wave run (full screens, no stalls).
+    assert.ok(cards >= 42 && cards <= 45, `seed ${seed}: ${cards} cards`);
+    // The epic curve pays off: >= 15% of all drafted cards are epic.
+    assert.ok(epics / cards >= 0.15,
+      `seed ${seed}: epic share ${(epics / cards).toFixed(3)}`);
+    // No impossible pool exhaustion before wave 12: 33 base upgrades x 3
+    // levels = 99 picks of capacity vs at most 11 drafts x 3 = 33 picks.
+    const capacity = UPGRADE_POOL
+      .filter((u) => !isEvolved(u.id))
+      .reduce((sum, u) => sum + u.maxLevel, 0);
+    assert.ok(capacity >= 99 && capacity > 12 * 3, 'capacity vs picks');
+    assert.equal(minOffersByWave12, 3,
+      `seed ${seed}: a draft came up short before wave 12`);
+  }
+  // At wave 15 the rarity weights themselves guarantee the epic share:
+  // 25 epic / (45 common + 30 rare + 25 epic) = 23.8% >= 15% whenever the
+  // epic pool is not exhausted (pool exhaustion is a PLAY outcome, checked
+  // above only for the greedy-policy seeds, and can never happen before
+  // wave 12 by capacity alone).
+  const w15 = rarityWeightsFor(15);
+  assert.ok(w15.epic / (w15.common + w15.rare + w15.epic) >= 0.15);
+  assert.deepEqual(w15, { common: 45, rare: 30, epic: 25 });
 });

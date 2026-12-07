@@ -3,6 +3,7 @@
 // lives/wave to the RIGHT canvas edge, hue swatch top-center — all with 16px
 // margins and a 960-tall full-width playfield. Positions are re-applied on
 // every resize (layoutHud, called from Game.layoutViewport).
+import { buildShardTexture } from '../../entities/ShardPickups.js';
 
 /**
  * Create every HUD object (score, shard counter, lives, wave, hue swatch)
@@ -12,6 +13,10 @@
  * @param {{x: number, y: number, cx: number, right: number}} field playfield
  */
 export function buildHud(scene, field) {
+  // The shard icon below needs its texture: build it FIRST (idempotent) —
+  // buildHud runs before setupWorld constructs the ShardPickups manager that
+  // used to build it, so without this the icon is a missing-texture box.
+  buildShardTexture(scene);
   scene.scoreText = scene.add.text(field.x + 16, field.y + 8, 'SCORE 0', {
     fontFamily: 'monospace',
     fontSize: '16px',
@@ -101,10 +106,30 @@ export function updateHueHud(scene) {
   scene.hueSwatch.setFillStyle(scene.player.hue);
 }
 
-/** Repaint the HUD shard count from the run counter. */
+/**
+ * Repaint the HUD shard count from the run counter: collected pickups, plus
+ * any ?runShards=N debug grant, minus what the run SPENT on card-screen
+ * rerolls/locks (v3 M3 — spent shards never reach the bank).
+ */
 export function updateShardHud(scene) {
-  scene.shardsEarned = scene.shardPickups.collected;
+  scene.shardsEarned = Math.max(0,
+    scene.shardPickups.collected
+    + (scene.shardBonus ?? 0)
+    - (scene.shardsSpent ?? 0));
   scene.shardText.setText(String(scene.shardsEarned));
+}
+
+/**
+ * The run's spendable shard balance (v3 M3 card-screen shop): same math as
+ * the HUD counter, computed fresh (the HUD only repaints on collect/spend).
+ * @param {import('../Game.js').default} scene
+ * @returns {number}
+ */
+export function runShardBalance(scene) {
+  return Math.max(0,
+    scene.shardPickups.collected
+    + (scene.shardBonus ?? 0)
+    - (scene.shardsSpent ?? 0));
 }
 
 /**

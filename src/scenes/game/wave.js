@@ -29,6 +29,12 @@ export function startWave(scene, n, now) {
   // including the first): charges = stacks, so a fresh Aegis pick is live
   // from the next wave on (M5; the Bulwark ship reuses this in M7).
   scene.aegisCharges = scene.runEffects.aegis;
+  // Shield Battery (v3 M3): arm the regen clock for one Aegis charge every
+  // shieldRegenMs; null without the upgrade (or until it is picked — the
+  // next wave boundary arms it).
+  scene.shieldRegenAt = scene.runEffects.shieldRegenMs > 0
+    ? now + scene.runEffects.shieldRegenMs
+    : null;
   updateAegisVisual(scene);
   scene.waveCardStart = now;
   scene.physicsPausedByCard = true; // the world is frozen while the card is up

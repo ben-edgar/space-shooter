@@ -86,6 +86,9 @@ export default class Player {
     this.hitboxScale = this.ship.hitboxScale;
     const bodyW = Math.round(draw.width * this.hitboxScale);
     const bodyH = Math.round(draw.height * this.hitboxScale);
+    /** Draw size — Quick Draw (v3 M3) rescales the body around it. */
+    this.drawW = draw.width;
+    this.drawH = draw.height;
     this.sprite.body.setSize(bodyW, bodyH);
     this.sprite.body.setOffset(
       (draw.width - bodyW) / 2, (draw.height - bodyH) / 2);
@@ -140,6 +143,21 @@ export default class Player {
         shift: 'SHIFT',
       });
     }
+  }
+
+  /**
+   * Quick Draw (v3 M3): scale the physics hitbox around the ship's own
+   * hitboxScale (mul < 1 shrinks it — the derived runEffects.hitboxScale).
+   * Cosmetic size never changes; only the body that enemy shots check.
+   * @param {number} mul >= ~0.3; clamped so the body can never vanish
+   */
+  applyHitboxScale(mul) {
+    const m = Number.isFinite(mul) && mul > 0.3 ? mul : 1;
+    const bodyW = Math.max(8, Math.round(this.drawW * this.hitboxScale * m));
+    const bodyH = Math.max(8, Math.round(this.drawH * this.hitboxScale * m));
+    this.sprite.body.setSize(bodyW, bodyH);
+    this.sprite.body.setOffset(
+      (this.drawW - bodyW) / 2, (this.drawH - bodyH) / 2);
   }
 
   /** Recolor the ship (and remember the hue for bullets/damage checks).

@@ -2,8 +2,11 @@
 // death/respawn flow and the run-end debug seam (extracted from
 // src/scenes/Game.js unchanged — M2 split).
 import { isGameOver, loseLife } from '../../logic/lives.js';
+import { rollDodge } from '../../logic/dodge.js';
 import { playSfx } from '../../audio/Sfx.js';
 import { AEGIS_RING_SCALE } from './setup.js';
+import { refreshFireRate } from './fire.js';
+import { damageEnemy, shockwave } from './combat.js';
 
 // Hit/respawn tuning (ms).
 const SHIP_RESPAWN_DELAY_MS = 1200; // wreck pause before the ship is back
@@ -20,6 +23,24 @@ export function onEnemyBulletHitPlayer(scene, _sprite, bullet) {
   if (!bullet || !bullet.active) return;
   if (scene.player.dead || scene.stoppingAt !== null) return;
   if (scene.god || scene.time.now < scene.invulnUntil) return; // pass through
+  // Warp Drive (v3 M3): each enemy bullet rolls ONCE on first contact —
+  // a dodged shot flickers translucent and passes harmlessly through,
+  // forever (the roll is cached so overlapping frames can't re-roll or
+  // destroy it). fire() clears the flags on every (re)spawn, so a pooled
+  // sprite can never carry a stale roll into its next life.
+  if (!bullet.dodgeRolled
+    && (scene.runEffects.dodgeChance ?? 0) > 0) {
+    bullet.dodgeRolled = true;
+    bullet.dodged = rollDodge(scene.runEffects.dodgeChance ?? 0);
+    if (bullet.dodged) {
+      scene.tweens.add({
+        targets: bullet, alpha: 0.25, duration: 120, yoyo: true,
+      });
+    }
+  }
+  // A dodged bullet passes through on EVERY overlap frame — it is never
+  // destroyed here and never reaches the Aegis/lives path.
+  if (bullet.dodged === true) return;
   bullet.destroy();
   if (consumeAegis(scene)) return;
   hitPlayer(scene);
@@ -33,9 +54,16 @@ export function onDivingEnemyHitPlayer(scene, _sprite, enemy) {
   if (scene.player.dead || scene.stoppingAt !== null) return;
   if (scene.god || scene.time.now < scene.invulnUntil) return;
   if (enemy.state !== 'diving') return;
-  // Colliding with the ship is not a kill-by-shot: no score, no shard drop
-  // roll (deliberate — reaching you is the enemy's win, not your reward).
-  scene.enemies.kill(enemy);
+  // Kinetic Leap (v3 M3): ramming now DEALS damage through the real kill
+  // pipeline (score, drops, Executor all behave like a shot kill) — an
+  // armored diver can even survive the low levels. Without the upgrade the
+  // collision is still "not a kill-by-shot": the enemy pops silently and
+  // reaches the player (reaching you is the enemy's win, not your reward).
+  if ((scene.runEffects.ramDamage ?? 0) > 0) {
+    damageEnemy(scene, enemy, scene.runEffects.ramDamage);
+  } else {
+    scene.enemies.kill(enemy);
+  }
   if (consumeAegis(scene)) return;
   hitPlayer(scene);
 }
@@ -85,6 +113,15 @@ export function hitPlayer(scene) {
   scene.shake(SHAKE_HIT_MS, SHAKE_HIT_INTENSITY);
   scene.cameras.main.flash(150, 255, 70, 90);
   if (!scene.attract) playSfx('playerDeath');
+  // Thorn Burst (v3 M3): the hit itself bursts a shockwave that damages
+  // everything around the wreck — a last-word trade, fired after the
+  // death fx so the visuals stack readably.
+  if ((scene.runEffects.thornRadius ?? 0) > 0) {
+    shockwave(scene, scene.player.sprite.x, scene.player.sprite.y,
+      scene.runEffects.thornRadius, 1, 0xff2bd6);
+  }
+  // Berserk (v3 M3): a life lost is exactly when its fire-rate bonus moves.
+  refreshFireRate(scene);
   // Kill any leftover invuln-blink tween so it can't write alpha back onto
   // the wrecked ship later.
   scene.tweens.killTweensOf(scene.player.sprite);

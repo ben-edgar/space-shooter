@@ -24,7 +24,7 @@
     "eval": "[window.game.scene.getScene('Game').upgradeScreen.cards.map((c) => c.id).join(','), window.game.scene.getScene('Game').physics.world.isPaused]",
     "expect": {
      "equals": [
-      "phaseRounds,thrust,wealth",
+      "phaseRounds,overcharge,midasTouch",
       true
      ]
     }
@@ -54,11 +54,11 @@
     }
    },
    {
-    "name": "key 2 picks the SECOND card (thrust) and increments its stack",
+    "name": "key 2 picks the SECOND card (overcharge) and increments its level",
     "press": "2"
    },
    {
-    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.runStacks.thrust, g.upgradeScreen === null, Object.values(g.runStacks).filter((v) => v > 0).length, g.waveNumber]; })()",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.runStacks.overcharge, g.upgradeScreen === null, Object.values(g.runStacks).filter((v) => v > 0).length, g.waveNumber]; })()",
     "expect": {
      "equals": [
       1,
@@ -69,7 +69,7 @@
     }
    },
    {
-    "name": "clear wave 2 the same way; the draft continues on the seeded channel",
+    "name": "clear wave 2 the same way; the draft continues on the seeded channel (wave-aware rarities, M3)",
     "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 12",
     "timeout": 8000
    },
@@ -126,7 +126,7 @@
     "press": "Space"
    },
    {
-    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.runStacks.spread, g.runStacks.thrust, g.upgradeScreen === null, g.waveNumber]; })()",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.runStacks.spread, g.runStacks.overcharge, g.upgradeScreen === null, g.waveNumber]; })()",
     "expect": {
      "equals": [
       1,

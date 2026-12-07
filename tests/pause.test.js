@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 
 import { shiftTimestamps } from '../src/logic/pause.js';
 
@@ -55,4 +56,31 @@ test('works across many objects at once (the scene bookkeeping shape)', () => {
 test('returns the same targets array for chaining', () => {
   const targets = [{ obj: { t: 0 }, keys: ['t'] }];
   assert.equal(shiftTimestamps(targets, 10), targets);
+});
+
+// v3 M3: the run-effect clocks (Shield Battery regen, Executor window,
+// Frost Rounds chill deadline) are loop-clock timestamps like every other
+// deadline, so the scene's timeBookkeeping must list them for shiftTimestamps.
+// timeBookkeeping lives in a Phaser-importing module, so the contract is
+// pinned by reading the source and by shifting a bag with the same keys.
+test('v3 M3: timeBookkeeping shifts the new run-effect deadlines', () => {
+  const src = readFileSync(new URL('../src/scenes/game/pause.js', import.meta.url), 'utf8');
+  const fn = src.slice(src.indexOf('export function timeBookkeeping'));
+  for (const key of ['shieldRegenAt', 'executorUntil', 'frostUntil']) {
+    assert.match(fn, new RegExp(`'${key}'`), `timeBookkeeping should list ${key}`);
+  }
+  // And shiftTimestamps does the right thing with those exact keys, including
+  // per-enemy frostUntil left null on un-chilled enemies.
+  const scene = { shieldRegenAt: 1000, executorUntil: 2000 };
+  const chilled = { frostUntil: 5000 };
+  const fresh = { frostUntil: null };
+  shiftTimestamps([
+    { obj: scene, keys: ['shieldRegenAt', 'executorUntil'] },
+    { obj: chilled, keys: ['frostUntil'] },
+    { obj: fresh, keys: ['frostUntil'] },
+  ], 3000);
+  assert.equal(scene.shieldRegenAt, 4000);
+  assert.equal(scene.executorUntil, 5000);
+  assert.equal(chilled.frostUntil, 8000);
+  assert.equal(fresh.frostUntil, null);
 });

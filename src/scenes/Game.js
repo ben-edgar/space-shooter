@@ -27,17 +27,19 @@ import {
 } from './game/setup.js';
 import {
   buildHud, layoutHud, updateHueHud, updateShardHud, pulseShardHud,
+  runShardBalance,
 } from './game/hud.js';
+import { tickExecutor } from './game/fire.js';
 import { scatterDebugShards } from './game/fx.js';
 import {
   onBulletHitEnemy, debugHitType, debugKillN, tryNovaFlip,
 } from './game/combat.js';
 import {
   onEnemyBulletHitPlayer, onDivingEnemyHitPlayer, consumeAegis,
-  debugEndRun, respawnPlayer, hitPlayer,
+  debugEndRun, respawnPlayer, hitPlayer, updateAegisVisual,
 } from './game/hits.js';
 import { startWave, launchWave } from './game/wave.js';
-import { showUpgradeScreen } from './game/cards.js';
+import { showUpgradeScreen, applyForcedStacks } from './game/cards.js';
 import { updateDrone } from './game/drone.js';
 import { maybeStartDive } from './game/dive.js';
 import { pauseGame, resumeFromPause, layoutPauseOverlay } from './game/pause.js';
@@ -85,8 +87,9 @@ export default class Game extends Phaser.Scene {
     this.shardsEarned = 0;
 
     // Hull perm track (M8): starting lives are the ship's own plus one per
-    // Hull tier.
+    // Hull tier. Berserk (v3 M3) counts the difference from this baseline.
     this.lives = createLivesState(startLives(this.ship, runSave.perm.hull));
+    this.runStartLives = this.lives.lives;
 
     // HUD (v3 M1a): score pinned to the LEFT canvas edge, lives/wave to the
     // RIGHT canvas edge, hue swatch top-center — all with 16px margins and a
@@ -102,7 +105,14 @@ export default class Game extends Phaser.Scene {
     // Entities, overlaps, the player and the particle emitters (setup.js
     // setupWorld, in the original creation order).
     setupWorld(this, rngs, runSave);
+    // v3 M3 debug seams: ?upgrade=id:level seeds the run stacks BEFORE the
+    // first frame plays (the pause BUILD panel and derived stats see it);
+    // ?runShards=N already rode through initRunState.
+    applyForcedStacks(this);
     this.updateHueHud();
+    // Paint the shard counter once at start: the ?runShards=N debug grant
+    // (v3 M3 card-shop tests) is spendable from the first card screen.
+    this.updateShardHud();
 
     // P key, ?pauseat seam, fullscreen and touch controls (input.js).
     wireSceneInput(this);
@@ -309,6 +319,18 @@ export default class Game extends Phaser.Scene {
     this.bullets.update(time);
     if (this.trailFx) this.trailFx.update(time);
     this.enemyBullets.update();
+    // Executor (v3 M3): the kill-buff window lapses on this clock (its
+    // deadline is pause-shifted via timeBookkeeping).
+    tickExecutor(this, time);
+    // Shield Battery (v3 M3): regen one Aegis charge every shieldRegenMs
+    // while the shield is below its cap (startWave arms the first tick).
+    if (this.shieldRegenAt !== null && time >= this.shieldRegenAt) {
+      if (this.aegisCharges < this.runEffects.aegis) {
+        this.aegisCharges += 1;
+        updateAegisVisual(this);
+      }
+      this.shieldRegenAt = time + this.runEffects.shieldRegenMs;
+    }
     this.enemies.update(time, this.player.dead ? null : this.player.sprite);
     maybeStartDive(this, time);
     updateDrone(this, time);
@@ -334,6 +356,15 @@ export default class Game extends Phaser.Scene {
       this.respawnSince = time;
       // Soft rumble marks the wave-clear moment (not a per-kill shake).
       this.shake(SHAKE_WAVE_CLEAR_MS, SHAKE_WAVE_CLEAR_INTENSITY);
+      // Greed (v3 M3): the wave-clear bonus shards drop AT the player —
+      // inside the pickup radius, so the sweep below collects them like
+      // any other drop (and the HUD counter stays the single source).
+      const greedy = this.runEffects.waveShardBonus ?? 0;
+      for (let i = 0; i < greedy; i++) {
+        this.shardPickups.spawn(
+          this.player.sprite.x + (i - (greedy - 1) / 2) * 18,
+          this.player.sprite.y - 24, 1);
+      }
       // Sweep leftover enemy bullets so the frozen screen starts clean.
       for (const b of [...this.enemyBullets.group.getChildren()]) {
         if (b.active) b.destroy();
@@ -383,6 +414,27 @@ export default class Game extends Phaser.Scene {
 
   /** Spend an Aegis charge to block a hit (hits.js; e2e seam). */
   consumeAegis() { return consumeAegis(this); }
+
+  /**
+   * The run's spendable shard balance (v3 M3 card-shop): collected + the
+   * ?runShards grant, minus reroll/lock spends (hud.js runShardBalance).
+   * @returns {number}
+   */
+  runShards() { return runShardBalance(this); }
+
+  /**
+   * Spend run shards on card-screen rerolls/locks (v3 M3): the spend is
+   * tracked separately from collections so the run-end bank only ever
+   * carries the NET balance. False (no spend) when unaffordable.
+   * @param {number} n shards to spend
+   * @returns {boolean} whether the spend went through
+   */
+  spendRunShards(n) {
+    if (runShardBalance(this) < n) return false;
+    this.shardsSpent += n;
+    this.updateShardHud();
+    return true;
+  }
 
   /** Lose a life: explode the ship, shake, flash, respawn or end (hits.js;
    * called directly by the m9 screenShake e2e specs). */

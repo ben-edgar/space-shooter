@@ -129,7 +129,7 @@ test('precision: fire cooldown divided by (1 + 0.08*tier)', () => {
   assert.equal(fireCooldownMs({}, 220, -2), 220);
 });
 
-test('deriveEffects folds perm precision with the ship and rapidFire stacks', () => {
+test('deriveEffects folds perm precision with the ship and rapidFire levels', () => {
   // No perm arg: identical to the old two-arg behaviour.
   const base = deriveEffects({}, null);
   assert.equal(base.fireCooldownMs, 220);
@@ -138,10 +138,10 @@ test('deriveEffects folds perm precision with the ship and rapidFire stacks', ()
   // Ship + precision: 160 / 1.08.
   const eff = deriveEffects({}, wasp, { precision: 1 });
   assert.ok(Math.abs(eff.fireCooldownMs - 160 / 1.08) < 1e-9);
-  // Precision + Rapid Fire stack: both divisors apply.
+  // Precision + Rapid Fire level II (+40%, M3 level table): both apply.
   const both = deriveEffects({ rapidFire: 2 }, wasp, { precision: 1 });
   assert.ok(Math.abs(
-    both.fireCooldownMs - 160 / (1 + 0.18 * 2) / (1 + 0.08)) < 1e-9);
+    both.fireCooldownMs - 160 / (1 + 0.40) / (1 + 0.08)) < 1e-9);
   // Hostile perm objects are safe.
   assert.equal(deriveEffects({}, null, { precision: NaN }).fireCooldownMs, 220);
   assert.equal(deriveEffects({}, null, null).fireCooldownMs, 220);

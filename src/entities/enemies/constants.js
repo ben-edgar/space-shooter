@@ -31,3 +31,13 @@ export const DIVE_MARGIN = 16; // keep dive paths this far inside the field edge
 export const RETURN_SPEED = 380; // px/s back to the formation slot
 // Tanks are heavy: their swoop is a tighter arc (swing scaled by this).
 export const TANK_SWING_FACTOR = 0.5;
+
+// Frost Rounds (v3 M3): chilled enemies tint ice-blue while the chill
+// stands (cleared again when frostUntil lapses; flashEnemy re-checks).
+export const FROST_TINT = 0x8fd8ff;
+// Slow floor: enemySlow + frost can stack, but enemies never crawl below
+// this fraction of normal speed (a full stop would stall wave cleanup).
+export const MIN_SLOW_FACTOR = 0.35;
+// Frame-delta clamp (ms) for the slow accumulators: a frame hitch (or a
+// freeze/resume jump) must never teleport a diver or snap a sway phase.
+export const MAX_STEP_MS = 64;

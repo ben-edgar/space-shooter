@@ -31,6 +31,12 @@ export default class EnemyBullets {
     this.scene = scene;
     /** @type {Phaser.Physics.Arcade.Group} */
     this.group = scene.physics.add.group({ runChildUpdate: false });
+    /**
+     * Fever Dream (v3 M3): multiplies every shot's SPEED (direction kept).
+     * The Game sets this from the run effects (1 = untouched); reading it
+     * in the fire() chokepoint covers dive, scheduled and sniper shots.
+     */
+    this.speedMul = 1;
   }
 
   /**
@@ -67,6 +73,12 @@ export default class EnemyBullets {
       outVx = clamped.vx;
       outVy = clamped.vy;
     }
+    // Fever Dream: slower enemy bullets, direction untouched (the cursed
+    // half of the trade is enemyFireRateUp on the schedules instead).
+    if (Number.isFinite(this.speedMul) && this.speedMul !== 1) {
+      outVx *= this.speedMul;
+      outVy *= this.speedMul;
+    }
     // Test seam (v3 M1b): e2e specs set window.game.__shotLog = [] to record
     // every fired shot's ACTUAL origin/velocity. Costs nothing in play (the
     // array doesn't exist unless a test asked for it) and is capped.
@@ -83,6 +95,13 @@ export default class EnemyBullets {
     bullet.setActive(true).setVisible(true);
     bullet.body.reset(x, originY);
     bullet.setVelocity(outVx, outVy);
+    // Warp Drive (v3 M3): clear the dodge roll — pooled/reused sprites must
+    // never carry a stale roll (stale true = free pass, stale false-block =
+    // instant hit) into their next life. alpha also back to 1 in case a
+    // dodge flicker tween was cut short by despawn.
+    bullet.dodgeRolled = false;
+    bullet.dodged = false;
+    bullet.setAlpha(1);
     return bullet;
   }
 

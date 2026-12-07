@@ -10,6 +10,8 @@ import { baseOf } from '../../ui/viewport.js';
 import { neonText } from '../../ui/neonText.js';
 import { loadSave, saveGame, recordRunResult } from '../../logic/save.js';
 import { shiftTimestamps } from '../../logic/pause.js';
+import { UPGRADE_POOL } from '../../logic/upgrades.js';
+import { romanNumeral } from '../../logic/cards.js';
 import { browserStorage } from './storage.js';
 
 /**
@@ -87,7 +89,11 @@ export function buildPauseOverlay(scene) {
       fontSize: '14px',
       color: '#9aa0b4',
     }).setOrigin(0.5).setDepth(31);
-  scene.pauseOverlay = { dim, label, hint, rows, highlight };
+  // v3 M3 BUILD panel: the run's owned upgrades as compact "Name II" lines
+  // under the menu (e2e seam: pauseOverlay.build.rows). Scroll-free by
+  // design — >10 entries split into two columns.
+  const build = buildBuildPanel(scene);
+  scene.pauseOverlay = { dim, label, hint, rows, highlight, build };
   scene.pauseMenuIndex = 0;
   // Menu keys live only while the menu is up (removed on resume): up/down
   // move, Space/Enter confirm, R/Q act directly (src/logic/pauseMenu.js).
@@ -95,6 +101,43 @@ export function buildPauseOverlay(scene) {
   scene.input.keyboard.on('keydown', scene.onPauseMenuKey);
   layoutPauseOverlay(scene);
   refreshPauseMenu(scene);
+}
+
+/**
+ * The BUILD panel (v3 M3): "Name II" lines for every owned upgrade, in
+ * pool order, split into two columns past 10 rows (37 cards never all get
+ * owned; two columns of 10+ fit the base without scrolling). Returns null
+ * when nothing is owned yet (a fresh run pauses to an unchanged menu).
+ * @param {import('../Game.js').default} scene
+ * @returns {?{label: Phaser.GameObjects.Text, rows:
+ *             Array<Phaser.GameObjects.Text>, twoCol: boolean}}
+ */
+function buildBuildPanel(scene) {
+  const levels = scene.runEffects?.levels ?? {};
+  const owned = [];
+  for (const u of UPGRADE_POOL) {
+    const lvl = levels[u.id] ?? 0;
+    if (lvl > 0) owned.push(`${u.name} ${romanNumeral(lvl)}`);
+  }
+  if (owned.length === 0) return null;
+  const twoCol = owned.length > 10;
+  const perCol = twoCol ? Math.ceil(owned.length / 2) : owned.length;
+  const label = scene.add.text(0, 0, 'BUILD', {
+    fontFamily: 'monospace',
+    fontSize: '14px',
+    fontStyle: 'bold',
+    color: '#9aa0b4',
+  }).setOrigin(0.5).setDepth(31);
+  const rows = owned.slice(0, perCol * 2).map((line, i) => {
+    const col = twoCol ? Math.floor(i / perCol) : 0;
+    const text = scene.add.text(0, 0, line, {
+      fontFamily: 'monospace',
+      fontSize: '13px',
+      color: '#d5d9e6',
+    }).setOrigin(col === 0 ? 0 : 1, 0.5).setDepth(31);
+    return text;
+  });
+  return { label, rows, twoCol, perCol };
 }
 
 /**
@@ -194,7 +237,7 @@ export function quitToHangar(scene) {
 
 /** Position the pause dim (whole canvas) and the menu (base centre). */
 export function layoutPauseOverlay(scene) {
-  const { dim, label, hint, rows, highlight } = scene.pauseOverlay;
+  const { dim, label, hint, rows, highlight, build } = scene.pauseOverlay;
   const base = baseOf(scene);
   const cy = base.y + base.height / 2;
   dim.setPosition(0, 0).setSize(scene.scale.width, scene.scale.height);
@@ -207,6 +250,17 @@ export function layoutPauseOverlay(scene) {
     row.hit.setPosition(base.cx, y).setSize(340, 52);
   });
   hint.setPosition(base.cx, cy + 110);
+  // BUILD panel (v3 M3): under the hint, inside the base.
+  if (build) {
+    build.label.setPosition(base.cx, cy + 148);
+    build.rows.forEach((text, i) => {
+      const col = build.twoCol ? Math.floor(i / build.perCol) : 0;
+      const rowIndex = build.twoCol ? i % build.perCol : i;
+      text.setPosition(
+        col === 0 ? base.cx - 150 : base.cx + 150,
+        cy + 174 + rowIndex * 21);
+    });
+  }
   // The highlight rides the cursor (refreshPauseMenu keeps it in sync).
   const row = rows[scene.pauseMenuIndex] ?? rows[0];
   highlight.setPosition(row.text.x, row.text.y);
@@ -224,6 +278,8 @@ export function timeBookkeeping(scene) {
       'waveCardStart', 'respawnAt', 'stoppingAt', 'invulnUntil',
       'respawnSince', 'diveNextAt', 'autoPauseAt',
       'novaReadyAt', 'droneNextShotAt', 'sweepUntil',
+      'shieldRegenAt', // Shield Battery (v3 M3)
+      'executorUntil', // Executor buff window (v3 M3)
     ] },
     { obj: scene.player, keys: ['nextFireAt', 'lastFlipAt'] },
   ];
@@ -232,7 +288,8 @@ export function timeBookkeeping(scene) {
   }
   for (const e of scene.enemies.group.getChildren()) {
     if (!e.active) continue;
-    targets.push({ obj: e, keys: ['settleTimeMs', 'nextShotAt'] });
+    // frostUntil: the Frost Rounds chill deadline (v3 M3).
+    targets.push({ obj: e, keys: ['settleTimeMs', 'nextShotAt', 'frostUntil'] });
     if (e.dive) targets.push({ obj: e.dive, keys: ['startedAt'] });
   }
   return targets;
@@ -259,6 +316,10 @@ export function resumeFromPause(scene) {
   }
   scene.pauseOverlay.highlight.destroy();
   scene.pauseOverlay.hint.destroy();
+  if (scene.pauseOverlay.build) {
+    scene.pauseOverlay.build.label.destroy();
+    for (const text of scene.pauseOverlay.build.rows) text.destroy();
+  }
   scene.pauseOverlay = null;
   // Shift BEFORE unfreezing so the first resumed frame already sees the
   // shifted deadlines (dive gaps, respawns, wave card, cooldowns).

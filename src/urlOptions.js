@@ -7,8 +7,17 @@
 // ?god=1         debug seam: the player is invulnerable (for testing tough
 //                waves and the debug damage helpers in tests/e2e)
 // ?touch=1        force touch mode (touch UI + drag controls) on any device
-// ?upgrade=<id>    debug seam: the next upgrade screen's FIRST card is that
-//                  upgrade (must be a pool id; unknown ids are ignored)
+// ?upgrade=<list>  debug seam: a COMMA LIST of `id` or `id:level` entries.
+//                  Bare ids force that upgrade as the next card screen's
+//                  first card (multiple bare ids stack in order); `id:level`
+//                  entries SEED the run's stacks (the id is owned at that
+//                  level from run start, so e.g. ?upgrade=spread:3,piercing:3
+//                  opens the Prism Lance evolution). Unknown ids ignored.
+// ?offer=<ids>     debug seam: a comma list of pool ids the FIRST card screen
+//                  offers verbatim (cardFor at the seeded level); used to
+//                  screenshot level-up / cursed / evolved cards on demand.
+// ?runShards=N     debug seam: start the run with N spendable run shards
+//                  (for card-screen reroll/lock tests; clamped to 0..999).
 // ?shards=N        debug seam: spawn N shard pickups mid-screen at Game
 //                  start (for shard screenshots; clamped to 1..40)
 // ?ship=<id>       debug seam: boot the Game with that ship (src/logic/
@@ -96,14 +105,70 @@ export function seededRngChannels(count = 2) {
 }
 
 /**
- * The raw ?upgrade=<id> value, or null when absent. Debug seam for the M5
- * upgrade flow: when it names a pool id, the next upgrade screen offers that
- * upgrade as its first card (the rest are a normal draft), so tests can pick
- * a known effect. Unknown ids are ignored by the Game.
+ * The ?upgrade=<list> value parsed into entries (v3 M3). Syntax: a comma
+ * list of `id` or `id:level` items. A BARE id is FORCED: the next card
+ * screen offers it as its first card (several bare ids stack, in order).
+ * An `id:level` item SEEDS the run's stacks: the id starts owned at that
+ * level (clamped to the pool's maxLevel), so `?upgrade=spread:3,piercing:3`
+ * opens the Prism Lance evolution without playing nine waves first.
+ * @returns {Array<{id: string, level: number|null}>} empty when absent
+ */
+export function forcedUpgrades() {
+  const raw = getParams().get('upgrade');
+  if (raw === null) return [];
+  const out = [];
+  for (const part of raw.split(',')) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    const colon = trimmed.indexOf(':');
+    if (colon < 0) {
+      out.push({ id: trimmed, level: null });
+    } else {
+      const level = Number(trimmed.slice(colon + 1));
+      out.push({
+        id: trimmed.slice(0, colon),
+        level: Number.isFinite(level) ? Math.max(1, Math.floor(level)) : 1,
+      });
+    }
+  }
+  return out;
+}
+
+/**
+ * The raw ?upgrade=<id> value, or null when absent (kept for the v2 call
+ * shape; the Game now uses forcedUpgrades()).
  * @returns {string|null}
  */
 export function forcedUpgrade() {
   return getParams().get('upgrade');
+}
+
+/**
+ * The ?offer=<ids> value parsed into a comma list of pool ids (v3 M3 debug
+ * seam): the FIRST card screen offers exactly these cards (cardFor at the
+ * seeded stack levels) instead of a draft — used to screenshot level-up,
+ * cursed and evolved cards on demand. Unknown ids are dropped; short lists
+ * are topped up from a normal draft.
+ * @returns {string[]}
+ */
+export function offeredCardIds() {
+  const raw = getParams().get('offer');
+  if (raw === null) return [];
+  return raw.split(',').map((s) => s.trim()).filter(Boolean);
+}
+
+/**
+ * The ?runShards=N value as a non-negative integer, or 0 when absent:
+ * spendable run shards the run starts with (card-screen reroll/lock tests;
+ * banked at run end like any other shard).
+ * @returns {number} 0 when absent, else clamped to 0..999
+ */
+export function runShardGrant() {
+  const raw = getParams().get('runShards');
+  if (raw === null) return 0;
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return 0;
+  return Math.min(999, Math.max(0, Math.floor(n)));
 }
 
 /**

@@ -6,9 +6,9 @@ import { statsFor } from '../../logic/enemyTypes.js';
 import { mergeDropMods } from '../../logic/shards.js';
 import { rollDrop } from '../../logic/economy.js';
 import { spawnScorePopup } from './fx.js';
-import {
-  NOVA_RADIUS_PX, NOVA_COOLDOWN_MS,
-} from '../../logic/runEffects.js';
+import { NOVA_COOLDOWN_MS } from '../../logic/runEffects.js';
+import { noteExecutorKill } from './fire.js';
+import { FROST_TINT } from '../../entities/enemies/constants.js';
 
 // Wrong-hue spark retrigger gate: one flicker per this many ms per bullet,
 // so a bullet lingering inside a pass-through enemy doesn't strobe.
@@ -23,7 +23,16 @@ const SHAKE_DIVER_KILL_INTENSITY = 0.008;
  * (unless Piercing still has budget — the bullet passes on through and
  * damages each enemy at most once). Wrong hue: the bullet passes through
  * with a gray flicker at the impact point (rate-limited); with Phase
- * Rounds the SAME gate also chips 1 damage per cooldown window instead.
+ * Rounds the SAME gate also chips wrongHueChip damage per cooldown window
+ * (1 base, 2 with the Hue Storm evolution — v3 M3).
+ *
+ * v3 M3 damage layers, all on this one handler:
+ * - Lucky Charm crits: matching hits roll critChance for double damage
+ *   (Math.random — crits are juice, not a pinned determinism domain);
+ * - Frost Rounds: every damage instance (matching, chip or crit) chills
+ *   the enemy (frostUntil) for frostDuration;
+ * - Prism Lance: a bullet that has already pierced deals +pierceDamageBonus
+ *   per pierce spent on top of its base damage.
  * @param {import('../Game.js').default} scene
  */
 export function onBulletHitEnemy(scene, bullet, enemy) {
@@ -31,6 +40,7 @@ export function onBulletHitEnemy(scene, bullet, enemy) {
   // GameOver must equal the score shown on the HUD.
   if (scene.stoppingAt !== null) return;
   if (!bullet.active || !enemy.active || enemy.hp <= 0) return;
+  const eff = scene.runEffects;
   if (!canDamage(bullet.hue, enemy.hue)) {
     const now = scene.time.now;
     if (now - bullet.lastSparkAt >= SPARK_COOLDOWN_MS) {
@@ -39,37 +49,76 @@ export function onBulletHitEnemy(scene, bullet, enemy) {
       // Subtle white flicker on the drone itself: the bullet passed, but
       // the hull acknowledges the hit. Rate gate keeps it from strobing.
       flashEnemy(scene, enemy);
-      // Phase Rounds (M5): wrong-hue shots chip 1 damage on the same
-      // cooldown gate, so a lingering bullet can't melt a tank per frame.
-      if (scene.runEffects.phaseRounds) damageEnemy(scene, enemy);
+      // Phase Rounds / Hue Storm: wrong-hue shots chip wrongHueChip damage
+      // on the same cooldown gate, so a lingering bullet can't melt a tank
+      // per frame.
+      if (eff.phaseRounds && (eff.wrongHueChip ?? 0) > 0) {
+        chipEnemy(scene, enemy, eff.wrongHueChip);
+      }
     }
     return; // pass-through: the bullet is NOT destroyed
   }
   // Piercing: a bullet that survived a hit must not re-chip the same enemy
   // on the next overlap frame while it is still inside it.
   if (bullet.hitSet && bullet.hitSet.has(enemy)) return;
-  damageEnemy(scene, enemy, bullet.dmg ?? 1);
+  let dmg = bullet.dmg ?? 1;
+  // Prism Lance: +1 damage per pierce already spent on this bullet.
+  dmg += (eff.pierceDamageBonus ?? 0) * (bullet.pierceUsed ?? 0);
+  // Lucky Charm: crits roll on every matching hit (never on chips).
+  const crit = (eff.critChance ?? 0) > 0
+    && Math.random() < eff.critChance;
+  if (crit) dmg *= 2;
+  damageEnemy(scene, enemy, dmg, crit);
   if (bullet.pierceLeft > 0) {
     bullet.hitSet.add(enemy);
     bullet.pierceLeft -= 1; // bullet keeps flying to the next enemy
+    bullet.pierceUsed = (bullet.pierceUsed ?? 0) + 1;
   } else {
     bullet.destroy();
   }
 }
 
 /**
- * A hit landed: `dmg` hp of damage (1 base, +1 per Overcharge stack; Nova
- * Flips and Phase Rounds always chip 1). Non-fatal hits (the tank has 4)
- * flash white and award nothing; the fatal hit pops the enemy, runs the
- * nearby-kill shake and awards the type's points (enemyTypes stats).
- * @param {import('../Game.js').default} scene
+ * A wrong-hue chip landed (Phase Rounds / Hue Storm): damage goes through
+ * the normal pipeline (which chills for Frost Rounds too — a chip is a hit).
  */
-export function damageEnemy(scene, enemy, dmg = 1) {
+function chipEnemy(scene, enemy, dmg) {
+  damageEnemy(scene, enemy, dmg);
+}
+
+/**
+ * Frost Rounds (v3 M3): re-arm an enemy's chill deadline. The slow itself
+ * is applied in the formation/dive loop (enemies/behavior.js); this just
+ * owns the timestamp (pause-shifted via timeBookkeeping).
+ */
+export function applyFrost(scene, enemy) {
+  const eff = scene.runEffects;
+  if (!eff || !enemy.active || !(eff.frostDuration > 0)) return;
+  enemy.frostUntil = scene.time.now + eff.frostDuration * 1000;
+}
+
+/**
+ * A hit landed: `dmg` hp of damage (1 base, +1 per Overcharge level; Nova
+ * Flips and Phase Rounds chip wrongHueChip). Non-fatal hits (the tank has
+ * 4) flash white and award nothing; the fatal hit pops the enemy, runs the
+ * nearby-kill shake and awards the type's points (enemyTypes stats).
+ *
+ * v3 M3 kill layers: Frost Rounds chill on the way in (matching-hue path
+ * only — chips chill in chipEnemy); Midas Touch multiplies the drop and
+ * halves the score; Singularity guarantees a drop on every kill; Executor
+ * stacks the fire-rate buff; Storm Barrel may burst a shockwave.
+ * @param {import('../Game.js').default} scene
+ * @param {boolean} [crit=false] the killing hit critted (gold flash)
+ */
+export function damageEnemy(scene, enemy, dmg = 1, crit = false) {
   if (!enemy.active || enemy.hp <= 0) return;
+  // Frost Rounds (v3 M3): matching hits chill the enemy as they land.
+  applyFrost(scene, enemy);
   enemy.hp -= dmg;
   if (enemy.hp > 0) {
     // Armored, not dead: the white hit flash sells the "chipping it down".
     flashEnemy(scene, enemy);
+    if (crit) critFlash(scene, enemy.x, enemy.y);
     return;
   }
   // Juice: shooting a diver down right next to the ship is a big moment —
@@ -83,32 +132,102 @@ export function damageEnemy(scene, enemy, dmg = 1) {
   const dropX = enemy.x;
   const dropY = enemy.y;
   const dropType = enemy.type;
+  const eff = scene.runEffects;
   scene.enemies.kill(enemy);
   // Shard drop (M6): one roll on the dedicated drop-rng channel with the
-  // run + permanent Scavenger/Wealth/Magnetism-free mods merged in. The
-  // enemy is already destroyed, so the position/type were captured above.
-  const amount = rollDrop(
-    dropType, scene.dropRng, mergeDropMods(scene.runEffects, scene.permDropMods));
-  if (amount > 0) scene.shardPickups.spawn(dropX, dropY, amount);
+  // run + permanent Scavenger/Wealth mods merged in. Singularity (v3 M3)
+  // skips the roll: EVERY enemy drops. Midas Touch multiplies the value.
+  const amount = eff.dropAll
+    ? 1
+    : rollDrop(
+      dropType, scene.dropRng, mergeDropMods(eff, scene.permDropMods));
+  if (amount > 0) {
+    scene.shardPickups.spawn(
+      dropX, dropY, Math.max(1, Math.round(amount * (eff.shardMul ?? 1))));
+  }
   // Kills award the type's points (diver 10, splitling 5, sniper 25, ... —
   // src/logic/enemyTypes.js; wave 1 divers score exactly the v1 10).
-  scene.score += statsFor(enemy.type).points;
+  // Midas Touch halves the score for the rest of the run.
+  const points = Math.max(
+    1, Math.round(statsFor(enemy.type).points * (eff.scoreMul ?? 1)));
+  scene.score += points;
   scene.scoreText.setText(`SCORE ${scene.score}`);
   // M9: floating "+N" at the kill position (bounded, white, tank bigger).
-  spawnScorePopup(scene, dropX, dropY, statsFor(enemy.type).points, dropType);
+  spawnScorePopup(scene, dropX, dropY, points, dropType);
+  // Executor (v3 M3): the kill feeds the fire-rate buff stacks.
+  noteExecutorKill(scene, scene.time.now);
+  // Storm Barrel (v3 M3): kills may burst a small shockwave nearby.
+  if ((eff.stormNovaChance ?? 0) > 0
+    && Math.random() < eff.stormNovaChance) {
+    shockwave(scene, dropX, dropY, eff.stormNovaRadius, 1, 0xffd23f);
+  }
+  if (crit) critFlash(scene, dropX, dropY);
+}
+
+/** Lucky Charm feedback: a quick gold ring at the impact point. */
+function critFlash(scene, x, y) {
+  const ring = scene.add.image(x, y, 'ring')
+    .setTint(0xffd23f).setDepth(6).setScale(0.4).setAlpha(0.9);
+  scene.tweens.add({
+    targets: ring,
+    scale: 1.4,
+    alpha: 0,
+    duration: 220,
+    ease: 'Cubic.easeOut',
+    onComplete: () => ring.destroy(),
+  });
+}
+
+/**
+ * A shockwave at (x, y): an expanding white/tinted ring plus `dmg` damage
+ * to every enemy within `radius` px (ANY hue). Shared by Nova Flip, Thorn
+ * Burst and Storm Barrel (v3 M3). Purely scene-side juice + damage.
+ * @param {import('../Game.js').default} scene
+ * @param {number} x
+ * @param {number} y
+ * @param {number} radius px
+ * @param {number} dmg damage per enemy in range
+ * @param {number} tint ring color (0xffffff = white)
+ */
+export function shockwave(scene, x, y, radius, dmg, tint = 0xffffff) {
+  if (!(radius > 0)) return;
+  // Ring expands to exactly the damage radius (texture is 28px across).
+  const ring = scene.add.image(x, y, 'ring')
+    .setTint(tint).setDepth(6).setScale(0.5).setAlpha(0.95);
+  scene.tweens.add({
+    targets: ring,
+    scale: (radius * 2) / 28,
+    alpha: 0,
+    duration: 300,
+    ease: 'Cubic.easeOut',
+    onComplete: () => ring.destroy(),
+  });
+  for (const e of [...scene.enemies.group.getChildren()]) {
+    if (!e.active) continue;
+    if (Math.hypot(e.x - x, e.y - y) <= radius) {
+      damageEnemy(scene, e, dmg); // chip, any hue
+    }
+  }
 }
 
 /**
  * Very brief solid-white tint on an enemy (wrong-hue pass-through feedback).
  * Rate-limited by the caller's spark cooldown; the pending clear is stored
- * on the enemy so re-hits restart instead of stacking.
+ * on the enemy so re-hits restart instead of stacking. A frost-chilled
+ * enemy (v3 M3) lands back on its ice-blue tint, not a clean hull.
  */
 export function flashEnemy(scene, enemy) {
   if (enemy.flashTimer) enemy.flashTimer.remove(false);
   enemy.setTintFill(0xffffff);
   enemy.flashTimer = scene.time.delayedCall(WRONG_HUE_FLASH_MS, () => {
     enemy.flashTimer = null;
-    if (enemy.active) enemy.clearTint();
+    if (!enemy.active) return;
+    if (Number.isFinite(enemy.frostUntil)
+      && scene.time.now < enemy.frostUntil) {
+      enemy.setTint(FROST_TINT);
+    } else {
+      enemy.clearTint();
+    }
   });
 }
 
@@ -157,9 +276,10 @@ export function debugKillN(scene, n = 1) {
 }
 
 /**
- * Nova Flip (M5): a hue flip emits a shockwave dealing 1 damage to every
- * enemy within NOVA_RADIUS_PX (ANY hue). Cooldown-gated (NOVA_COOLDOWN_MS)
- * so mashing the flip key can't fire one per frame.
+ * Nova Flip (M5, v3 M3): a hue flip emits a shockwave dealing 1 damage to
+ * every enemy within the derived nova radius (ANY hue; Nova Flip levels
+ * grow it 140/180/230, the Hue Storm evolution doubles it). Cooldown-gated
+ * (NOVA_COOLDOWN_MS) so mashing the flip key can't fire one per frame.
  * @param {import('../Game.js').default} scene
  * @param {number} time scene time in ms
  */
@@ -167,23 +287,6 @@ export function tryNovaFlip(scene, time) {
   if (!scene.runEffects.novaFlip || scene.player.dead) return;
   if (time - scene.novaReadyAt < NOVA_COOLDOWN_MS) return;
   scene.novaReadyAt = time;
-  const x = scene.player.sprite.x;
-  const y = scene.player.sprite.y;
-  // White shockwave ring expanding to exactly the damage radius.
-  const ring = scene.add.image(x, y, 'ring')
-    .setTint(0xffffff).setDepth(6).setScale(0.5).setAlpha(0.95);
-  scene.tweens.add({
-    targets: ring,
-    scale: (NOVA_RADIUS_PX * 2) / 28, // the ring texture is 28px across
-    alpha: 0,
-    duration: 300,
-    ease: 'Cubic.easeOut',
-    onComplete: () => ring.destroy(),
-  });
-  for (const e of [...scene.enemies.group.getChildren()]) {
-    if (!e.active) continue;
-    if (Math.hypot(e.x - x, e.y - y) <= NOVA_RADIUS_PX) {
-      damageEnemy(scene, e); // 1 chip, any hue
-    }
-  }
+  shockwave(scene, scene.player.sprite.x, scene.player.sprite.y,
+    scene.runEffects.novaRadius, 1);
 }
