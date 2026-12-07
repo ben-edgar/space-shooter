@@ -41,6 +41,11 @@ Keep `window.game` (the Phaser game) exposed; the test tools rely on it.
 ## Commands
 
 - Unit tests: `node --test tests/` (Node's built-in runner, no packages).
+- Always redirect long test output to a temp file and grep/read it instead of
+  scrolling or re-running, e.g. `node scripts/play.mjs tests/e2e/*.json
+  >/tmp/hb-e2e.log 2>&1; tail -1 /tmp/hb-e2e.log` then
+  `grep -B2 -A8 FAIL /tmp/hb-e2e.log` to inspect failures. Clean up the temp
+  file when you are fully done with it.
 - Syntax check a file: `node --check src/path/file.js`. There is no linter in
   this repo; don't run `npx` anything.
 - Input and UI tests: `node scripts/play.mjs tests/e2e/<spec>.json` (or several
