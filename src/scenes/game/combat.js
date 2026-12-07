@@ -6,6 +6,7 @@ import { flipHue } from '../../logic/hues.js';
 import { effectiveStats } from '../../logic/enemyTypes.js';
 import { mergeDropMods } from '../../logic/shards.js';
 import { rollDrop } from '../../logic/economy.js';
+import { modifierEffects } from '../../logic/modifiers.js';
 import { spawnScorePopup } from './fx.js';
 import { debugHitBoss } from './boss.js';
 import { NOVA_COOLDOWN_MS } from '../../logic/runEffects.js';
@@ -205,9 +206,13 @@ export function damageEnemy(scene, enemy, dmg = 1, crit = false) {
   const amount = eff.dropAll
     ? 1
     : rollDrop(dropType, scene.dropRng, { ...mods, elite: wasElite });
+  // v3-M8 wave modifiers: Shard Rush drops ×2, Iron Rain ×1.5 (the wave's
+  // modifier scales the haul of every kill while it stands).
+  const waveDropMul = modifierEffects(scene.waveModifier)?.dropMul ?? 1;
   if (amount > 0) {
     scene.shardPickups.spawn(
-      dropX, dropY, Math.max(1, Math.round(amount * (eff.shardMul ?? 1))));
+      dropX, dropY,
+      Math.max(1, Math.round(amount * (eff.shardMul ?? 1) * waveDropMul)));
   }
   // Kills award the type's points (diver 10, splitling 5, sniper 25, ... —
   // src/logic/enemyTypes.js; elites score ×2). Midas Touch halves the

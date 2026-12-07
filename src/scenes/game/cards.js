@@ -24,7 +24,7 @@ import { showUpgradeCards } from '../../ui/upgradeCards.js';
 import { runShardBalance } from './hud.js';
 import { refreshFireRate } from './fire.js';
 import { refreshDrones } from './drone.js';
-import { startWave } from './wave.js';
+import { startWave, refreshEnemyBulletSpeed } from './wave.js';
 
 // Demo/attract autopilot picks a card this long after the screen appears,
 // so attract mode never stalls.
@@ -330,8 +330,9 @@ export function applyRunEffects(scene) {
   scene.player.applyHitboxScale(scene.runEffects.hitboxScale);
   scene.bullets.effects = scene.runEffects;
   // Fever Dream: enemy shots travel slower (the fire-rate half of the trade
-  // is read off the run effects by the enemy schedules).
-  scene.enemyBullets.speedMul
-    = 1 - (scene.runEffects.enemyBulletSlow ?? 0);
+  // is read off the run effects by the enemy schedules). The v3-M8 wave
+  // growth curve (waveCfg.bulletSpeedMul) multiplies in via the shared
+  // refresh, so both factors stay live whatever lands first.
+  refreshEnemyBulletSpeed(scene);
   refreshDrones(scene);
 }

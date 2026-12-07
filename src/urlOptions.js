@@ -26,7 +26,15 @@
 //                  ships.js id; unknown ids fall back to the equipped ship)
 // ?chain=N         debug seam: start the run with the hue chain at N
 //                  (v3-M7; clamped 0..50, for chain HUD/screenshot tests)
+// ?modifier=<id>   debug seam: force the wave modifier (v3-M8; a src/logic/
+//                  modifiers.js id, e.g. swiftWinds) for EVERY non-boss
+//                  wave instead of the seeded 30% roll. Unknown ids ignored.
+// ?shape=<id>      debug seam: force the formation shape (v3-M8; a
+//                  src/logic/formation.js id, e.g. wedge) for every non-boss
+//                  wave instead of the seeded pick. Unknown ids ignored.
 import { makeRng, makeRngChannels } from './logic/rng.js';
+import { MODIFIER_IDS } from './logic/modifiers.js';
+import { FORMATION_SHAPES } from './logic/formation.js';
 
 function getParams() {
   const search = (window.location?.search ?? '').replace(/^[?#]+/, '');
@@ -236,4 +244,28 @@ export function requestedChain() {
   const n = Number(raw);
   if (!Number.isFinite(n)) return 0;
   return Math.min(50, Math.max(0, Math.floor(n)));
+}
+
+/**
+ * The ?modifier=<id> value (v3-M8 debug seam): the wave modifier forced
+ * for every non-boss wave instead of the seeded roll. Validated against
+ * MODIFIER_IDS; unknown ids fall back to no forcing (the seeded roll runs).
+ * @returns {string|null} a MODIFIER_IDS entry, or null
+ */
+export function requestedModifier() {
+  const raw = getParams().get('modifier');
+  if (raw === null) return null;
+  return MODIFIER_IDS.includes(raw) ? raw : null;
+}
+
+/**
+ * The ?shape=<id> value (v3-M8 debug seam): the formation shape forced for
+ * every non-boss wave instead of the seeded pick. Validated against
+ * FORMATION_SHAPES; unknown ids fall back to no forcing.
+ * @returns {string|null} a FORMATION_SHAPES entry, or null
+ */
+export function requestedShape() {
+  const raw = getParams().get('shape');
+  if (raw === null) return null;
+  return FORMATION_SHAPES.includes(raw) ? raw : null;
 }

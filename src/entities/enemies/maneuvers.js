@@ -1,7 +1,8 @@
 // Per-enemy maneuvers: dive launches, sniper shots, splitter bursts and the
 // fly-home tween (extracted from src/entities/Enemies.js unchanged — M2
 // split). Every function takes the Enemies manager as its first argument.
-import { divePath, chooseDiveSide } from '../../logic/dive.js';
+import { divePath, chooseDiveSide, sweepPath, pincerPath } from '../../logic/dive.js';
+import { modifierEffects } from '../../logic/modifiers.js';
 import {
   statsFor, SPLITTER_CHILD, SPLITTER_CHILD_COUNT,
 } from '../../logic/enemyTypes.js';
@@ -23,10 +24,19 @@ import { clamp } from '../../logic/layout.js';
  * bezier that swings out to the side first, fires aimed shots on a fixed
  * schedule (src/logic/dive.js), then flies back to its slot. The dive ends
  * just above the player's row, so playerY isn't needed.
+ *
+ * v3-M8 patterns (opts.pattern, rolled per dive on the seeded dive channel):
+ * - 'arc' (default): the original swoop bezier,
+ * - 'sweep': an S-curve across the screen to the OPPOSITE side,
+ * - 'pincer': bulge outward, then hook across so the descent arrives at the
+ *   ship's x from the far side (the scheduler pairs it with a diver from
+ *   the other side; both converge on the ship x captured at dive start).
+ * Swift Winds (v3-M8 modifier) shrinks every formation dive's duration.
  * @param {import('../Enemies.js').default} mgr the Enemies manager
+ * @param {object} [opts] { pattern: 'arc'|'sweep'|'pincer' }
  * @returns {boolean} whether the dive started
  */
-export function beginDive(mgr, enemy, playerX) {
+export function beginDive(mgr, enemy, playerX, opts = {}) {
   if (!enemy || !enemy.active || enemy.state !== 'formation') return false;
   const field = playfieldOf(mgr.scene);
   let swing = DIVE_SWING_MIN + mgr.rng() * DIVE_SWING_JITTER;
@@ -39,19 +49,45 @@ export function beginDive(mgr, enemy, playerX) {
     swing *= TANK_SWING_FACTOR;
     duration = tankDiveDurationMs(duration, enemy.hp / statsFor('tank').hp);
   }
-  // Swing outward where there's room; near the field edges the side is
-  // flipped inward so the path can't bulge off-screen (src/logic/dive.js).
-  const side = chooseDiveSide(enemy.x - field.x, field.width, swing);
+  // Swift Winds (v3-M8): every formation dive runs 40% faster.
+  const waveMod = modifierEffects(mgr.scene.waveModifier);
+  duration *= waveMod?.diveDurationMul ?? 1;
+  const pattern = opts.pattern ?? 'arc';
   const endY = field.bottom - 70; // just above the player's row
-  const path = divePath(enemy.x, enemy.y, playerX, endY, {
-    swing,
-    side,
+  const bounds = {
     minX: field.x + DIVE_MARGIN,
     maxX: field.right - DIVE_MARGIN,
-  });
+  };
+  let path;
+  if (pattern === 'sweep') {
+    // Cross to the far side of the screen (src/logic/dive.js sweepPath):
+    // a diver on the left ends up right, and vice versa.
+    const toRight = enemy.x < field.x + field.width / 2;
+    const endX = toRight
+      ? field.right - DIVE_MARGIN - 48
+      : field.x + DIVE_MARGIN + 48;
+    path = sweepPath(enemy.x, enemy.y, endX, endY, bounds);
+  } else if (pattern === 'pincer') {
+    // Converge on the ship's x from the far side (src/logic/dive.js
+    // pincerPath); the pair's other half launches alongside.
+    path = pincerPath(enemy.x, enemy.y, playerX, endY, {
+      swing: Math.max(swing, 90),
+      ...bounds,
+    });
+  } else {
+    // Swing outward where there's room; near the field edges the side is
+    // flipped inward so the path can't bulge off-screen (src/logic/dive.js).
+    const side = chooseDiveSide(enemy.x - field.x, field.width, swing);
+    path = divePath(enemy.x, enemy.y, playerX, endY, {
+      swing,
+      side,
+      ...bounds,
+    });
+  }
   enemy.state = 'diving';
   enemy.dive = {
     path,
+    pattern,
     startedAt: mgr.scene.time.now,
     duration,
     shotsFired: 0,

@@ -197,6 +197,12 @@ export default class Game extends Phaser.Scene {
       const cx = field.cx;
       const cy = field.y + field.height / 2 - 40;
       for (const layer of this.waveCardText) layer.setPosition(cx, cy);
+      // The v3-M8 sub-line (SECTOR / modifier) rides 44 px under the label.
+      if (this.waveCardSubText) {
+        for (const layer of this.waveCardSubText) {
+          layer.setPosition(cx, cy + 44);
+        }
+      }
     }
     if (this.upgradeScreen) this.upgradeScreen.relayout();
     if (this.pauseOverlay) layoutPauseOverlay(this);

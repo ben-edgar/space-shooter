@@ -89,6 +89,9 @@ export default class Enemies {
     // Guardian link lines (v3 M5): one graphics layer redrawn every frame
     // from updateFormation — the visible proof of the shielding link.
     this.linkFx = scene.add.graphics().setDepth(3);
+    // Sector accent under-glow (v3-M8): faint dots under the formation on a
+    // layer BELOW the enemies (the hue-locked sprites stay untinted).
+    this.accentFx = scene.add.graphics().setDepth(-5);
   }
 
   /**
@@ -114,9 +117,10 @@ export default class Enemies {
     return spawnFormation(this, cfg, rng, types);
   }
 
-  /** Break one settled enemy off the formation (see ./enemies/maneuvers.js). */
-  beginDive(enemy, playerX) {
-    return beginDive(this, enemy, playerX);
+  /** Break one settled enemy off the formation (see ./enemies/maneuvers.js).
+   * `opts.pattern` selects the v3-M8 dive pattern ('arc' default). */
+  beginDive(enemy, playerX, opts = {}) {
+    return beginDive(this, enemy, playerX, opts);
   }
 
   /** Launch a kamikaze's one-shot straight dive (see maneuvers.js). */

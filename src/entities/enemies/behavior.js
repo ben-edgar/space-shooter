@@ -3,12 +3,13 @@
 import {
   swayOffset,
   swayRamp,
-  formationSlots,
+  shapeSlots,
   flyInDelay,
   flyInStart,
   guardianNeighborCol,
 } from '../../logic/formation.js';
 import { diveShotsDue } from '../../logic/dive.js';
+import { modifierEffects } from '../../logic/modifiers.js';
 import { assignWaveHues } from '../../logic/hues.js';
 import { waveConfig } from '../../logic/waves.js';
 import {
@@ -57,12 +58,15 @@ export function spawnFormation(mgr, cfg = waveConfig(1), rng = Math.random, type
   // Spread the grid wider on wide screens (spacing scales with the width),
   // capped so it still fits its margins even with many columns.
   const spacingX = mgr.spacingFor(field.width, cols);
-  const slots = formationSlots(rows, cols, spacingX, SPACING_Y);
+  // v3-M8: the wave's SHAPE (grid/wedge/pillars/stagger, seeded from wave 6
+  // on) places the slots; shapeSlots centers x on 0 and keeps the slot count
+  // and row/col indices, so 'grid' lands on exactly the old pixels.
+  const slots = shapeSlots(cfg.shape, rows, cols, spacingX, SPACING_Y);
   const hues = assignWaveHues(rows * cols, cfg.cyanRatio, rng);
   mgr.flying = true;
 
   slots.forEach((slot, i) => {
-    const targetX = centerX + slot.x - ((cols - 1) * spacingX) / 2;
+    const targetX = centerX + slot.x;
     const targetY = field.y + TOP_Y + slot.y;
     const start = flyInStart(i, { x: targetX, y: targetY }, {
       above: TOP_Y + 40, // start above the top of the screen
@@ -263,9 +267,11 @@ export function updateFormation(mgr, timeMs, player = null) {
   const globalSlow = Number.isFinite(eff?.enemySlow) ? eff.enemySlow : 0;
   const frostPct = Number.isFinite(eff?.frostSlowPct) ? eff.frostSlowPct : 0;
   // Fever Dream (v3 M3): enemies open fire more often — the dive shot
-  // schedule and the sniper cooldown both shrink by this factor.
-  const fireMul = 1 + (Number.isFinite(eff?.enemyFireRateUp)
-    ? eff.enemyFireRateUp : 0);
+  // schedule and the sniper cooldown both shrink by this factor. Iron Rain
+  // (v3-M8 wave modifier) multiplies in on top of it.
+  const ironRain = modifierEffects(mgr.scene.waveModifier)?.fireRateMul ?? 1;
+  const fireMul = (1 + (Number.isFinite(eff?.enemyFireRateUp)
+    ? eff.enemyFireRateUp : 0)) * ironRain;
   for (const enemy of mgr.group.getChildren()) {
     if (!enemy.active) continue;
     // Frost Rounds: a chilled enemy moves slower and tints ice-blue until
@@ -394,6 +400,21 @@ export function updateFormation(mgr, timeMs, player = null) {
       // are not counted as flying in.
       anyFlying = true;
     }
+  }
+  // Sector accent under-glow (v3-M8): a faint dot of the sector's accent
+  // color under every alive enemy — the palette's presence in the formation
+  // without tinting the hue-locked sprites (the hue rule needs those pixels
+  // pure). Drawn on its own graphics layer BELOW the enemies (depth -5).
+  const accent = mgr.scene.sectorAccent;
+  if (accent !== null && accent !== undefined) {
+    mgr.accentFx.clear();
+    mgr.accentFx.fillStyle(accent, 0.1);
+    for (const enemy of mgr.group.getChildren()) {
+      if (!enemy.active) continue;
+      mgr.accentFx.fillCircle(enemy.x, enemy.y + 5, 16);
+    }
+  } else if (!mgr.accentFx.isEmpty()) {
+    mgr.accentFx.clear();
   }
   // Guardian link lines (v3 M5): one hue-tinted line per alive guardian
   // whose linked ally is still alive — visible proof of who is shielded.

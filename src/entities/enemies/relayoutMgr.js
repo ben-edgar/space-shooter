@@ -1,6 +1,6 @@
 // Viewport-resize re-projection for the Enemies manager (extracted from
 // src/entities/Enemies.js unchanged — M2 split).
-import { formationSlots } from '../../logic/formation.js';
+import { shapeSlots } from '../../logic/formation.js';
 import { playfieldOf } from '../../ui/viewport.js';
 import {
   SNIPER_FIRST_SHOT_MS, MINER_HOVER_RATIO, MINER_FIRST_DROP_MS,
@@ -36,7 +36,9 @@ export function relayoutFormation(mgr, oldField = null, newField = null) {
   const field = newField ?? playfieldOf(mgr.scene);
   const { rows, cols } = mgr.waveCfg;
   const spacingX = mgr.spacingFor(field.width, cols);
-  const slots = formationSlots(rows, cols, spacingX, SPACING_Y);
+  // v3-M8: same shape-aware slot math as spawnFormation, so a resize keeps
+  // wedge/pillar/stagger enemies on their (re-scaled) slots.
+  const slots = shapeSlots(mgr.waveCfg.shape, rows, cols, spacingX, SPACING_Y);
   const centerX = field.cx;
   const formW = (cols - 1) * spacingX + ENEMY_W;
   const swayRoom = Math.max(0, Math.min(
@@ -44,7 +46,7 @@ export function relayoutFormation(mgr, oldField = null, newField = null) {
   for (const enemy of active) {
     const slot = slots[enemy.slotIndex];
     if (slot) {
-      enemy.baseX = centerX + slot.x - ((cols - 1) * spacingX) / 2;
+      enemy.baseX = centerX + slot.x;
       enemy.baseY = field.y + TOP_Y + slot.y;
       enemy.swayAmplitude = swayRoom;
       // Miners (v3 M5) hover ABOVE the grid: their baseY is the hover line,

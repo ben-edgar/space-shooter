@@ -69,12 +69,36 @@ test('wave formation size grows (or holds) with the wave number', () => {
   assert.ok(waveConfig(7).count >= waveConfig(6).count);
 });
 
-test('wave difficulty plateaus around wave 7-8', () => {
+test('wave difficulty plateaus TO wave 7, then keeps growing (v3-M8)', () => {
+  // Waves 1-7 keep their exact pre-M8 numbers (the balance pins).
   const plateau = waveConfig(7);
-  const later = waveConfig(9);
-  assert.deepEqual(later.dive, plateau.dive);
-  assert.deepEqual(later.fire, plateau.fire);
-  assert.equal(later.cyanRatio, plateau.cyanRatio);
+  assert.deepEqual(plateau.dive, {
+    firstDelayMs: 1200, minGapMs: 900, maxGapMs: 1600,
+    durationMinMs: 1600, durationJitterMs: 350,
+  });
+  assert.deepEqual(plateau.fire, { firstShotMs: 300, intervalMs: 380, maxShots: 5 });
+  assert.equal(plateau.bulletSpeedMul, 1);
+  assert.equal(waveConfig(8).bulletSpeedMul, 1.01); // growth starts at 8
+  // Wave 8 starts the continued growth (v3-M8): dive gaps ×0.97, fire
+  // interval ×0.98 per wave past the plateau...
+  const w8 = waveConfig(8);
+  assert.equal(w8.dive.minGapMs, Math.round(900 * 0.97));
+  assert.equal(w8.dive.maxGapMs, Math.round(1600 * 0.97));
+  assert.equal(w8.fire.intervalMs, Math.round(380 * 0.98));
+  // ...the dive-gap floor (600 ms) lands around wave 21...
+  assert.equal(waveConfig(21).dive.minGapMs, 600);
+  assert.equal(waveConfig(30).dive.minGapMs, 600);
+  // ...the fire-interval floor (260 ms) around wave 25-26...
+  assert.equal(waveConfig(25).fire.intervalMs, 264);
+  assert.equal(waveConfig(26).fire.intervalMs, 260);
+  // ...and the bullet-speed growth caps at +40% (wave 47).
+  assert.equal(waveConfig(47).bulletSpeedMul, 1.4);
+  assert.equal(waveConfig(99).bulletSpeedMul, 1.4);
+  // The untouched knobs stay put past the plateau.
+  assert.deepEqual(waveConfig(30).dive.firstDelayMs,
+    waveConfig(7).dive.firstDelayMs);
+  assert.equal(waveConfig(30).dive.durationMinMs, 1600);
+  assert.equal(waveConfig(30).cyanRatio, plateau.cyanRatio);
 });
 
 test('wave dive knobs get harder with the wave number (then hold)', () => {

@@ -190,7 +190,7 @@ test('difficulty: no wave fields more than 8 snipers (mix caps + hard cap)', () 
   assert.equal(MAX_SNIPERS_PER_FORMATION, 8);
 });
 
-test('difficulty: dive pressure rises to the wave-7 plateau and stays', () => {
+test('difficulty: dive pressure rises to the wave-7 plateau, then keeps growing to its floors (v3-M8)', () => {
   for (let w = 2; w <= 7; w++) {
     const a = waveConfig(w - 1).dive;
     const b = waveConfig(w).dive;
@@ -198,9 +198,48 @@ test('difficulty: dive pressure rises to the wave-7 plateau and stays', () => {
     assert.ok(b.minGapMs <= a.minGapMs);
     assert.ok(b.maxGapMs <= a.maxGapMs);
   }
-  for (let w = 8; w <= 15; w++) {
-    assert.deepEqual(waveConfig(w).dive, waveConfig(7).dive);
-    assert.deepEqual(waveConfig(w).fire, waveConfig(7).fire);
+  // Waves 1-7 keep their exact pre-M8 numbers (intended-change guard: the
+  // growth below only ever touches wave 8 and beyond).
+  assert.deepEqual(waveConfig(7).dive, {
+    firstDelayMs: 1200, minGapMs: 900, maxGapMs: 1600,
+    durationMinMs: 1600, durationJitterMs: 350,
+  });
+  assert.deepEqual(waveConfig(7).fire, { firstShotMs: 300, intervalMs: 380, maxShots: 5 });
+  // Past the plateau (v3-M8) the gaps shrink ×0.97/wave to a 600 ms floor,
+  // the fire interval ×0.98/wave to a 260 ms floor and the enemy bullet
+  // speed climbs +1%/wave to a +40% cap — projected over waves 8-25.
+  let prevMin = waveConfig(7).dive.minGapMs;
+  let prevInt = waveConfig(7).fire.intervalMs;
+  for (let w = 8; w <= 25; w++) {
+    const g = w - 7; // growth steps past the plateau
+    const cfg = waveConfig(w);
+    assert.equal(cfg.dive.minGapMs,
+      Math.max(600, Math.round(900 * Math.pow(0.97, g))), `minGap w${w}`);
+    assert.equal(cfg.dive.maxGapMs,
+      Math.max(600, Math.round(1600 * Math.pow(0.97, g))), `maxGap w${w}`);
+    assert.equal(cfg.fire.intervalMs,
+      Math.max(260, Math.round(380 * Math.pow(0.98, g))), `interval w${w}`);
+    assert.ok(Math.abs(cfg.bulletSpeedMul - Math.min(1.4, 1 + 0.01 * g)) < 1e-9,
+      `bulletSpeedMul w${w}`);
+    // Monotone tightening that never crosses its floor...
+    assert.ok(cfg.dive.minGapMs <= prevMin, `minGap rose at w${w}`);
+    assert.ok(cfg.fire.intervalMs <= prevInt, `interval rose at w${w}`);
+    prevMin = cfg.dive.minGapMs;
+    prevInt = cfg.fire.intervalMs;
+  }
+  // ...and the floors are the landing zone: gaps floor around wave 21, the
+  // fire interval around wave 25-26 (DESIGN: "reaches final values ≈ wave 25").
+  assert.equal(waveConfig(21).dive.minGapMs, 600);
+  assert.equal(waveConfig(25).fire.intervalMs, 264);
+  assert.equal(waveConfig(26).fire.intervalMs, 260);
+  assert.equal(waveConfig(60).bulletSpeedMul, 1.4);
+  // The knobs the growth deliberately does NOT touch stay at their plateau.
+  for (let w = 8; w <= 25; w++) {
+    assert.equal(waveConfig(w).dive.firstDelayMs, 1200);
+    assert.equal(waveConfig(w).dive.durationMinMs, 1600);
+    assert.equal(waveConfig(w).dive.durationJitterMs, 350);
+    assert.equal(waveConfig(w).fire.firstShotMs, 300);
+    assert.equal(waveConfig(w).fire.maxShots, 5);
   }
 });
 

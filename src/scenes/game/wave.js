@@ -1,8 +1,11 @@
 // Wave flow: the WAVE N intro card, the formation launch and the spawn
 // retry (extracted from src/scenes/Game.js unchanged — M2 split).
 import { hueHex } from '../../logic/hues.js';
-import { holdCardMs } from '../../urlOptions.js';
+import { holdCardMs, requestedModifier, requestedShape } from '../../urlOptions.js';
 import { waveConfig, WAVE_CARD_MS } from '../../logic/waves.js';
+import { sectorFor, paletteForSector, isSectorBoundary } from '../../logic/sectors.js';
+import { pickFormationShape } from '../../logic/formation.js';
+import { rollModifier, modifierEffects } from '../../logic/modifiers.js';
 import { bossForWave, BOSS_WARNING_MS } from '../../logic/bosses.js';
 import { pickWaveTypes } from '../../logic/roster.js';
 import { baseOf } from '../../ui/viewport.js';
@@ -15,6 +18,39 @@ import { spawnBossWave } from './boss.js';
 // (ms). Should never happen in normal play; better loud-and-safe than a
 // silently skipped wave.
 const SPAWN_RETRY_MS = 250;
+
+/**
+ * Apply the sector palette (v3-M8): the camera background takes the
+ * palette's bg, the starfield layers take its star tint, and the formation
+ * accent (read by the Enemies under-glow each frame) rides on the scene.
+ * Called from startWave for EVERY wave, so a sector change repaints exactly
+ * at its boundary. Boss waves keep the palette (a boss fight still happens
+ * inside its sector) while their own red WARNING card is untouched.
+ * @param {import('../Game.js').default} scene
+ * @param {number} sector 1-based sector number
+ */
+export function applySectorPalette(scene, sector) {
+  scene.sector = sector;
+  scene.sectorPalette = paletteForSector(sector);
+  scene.sectorAccent = scene.sectorPalette.accent;
+  scene.cameras.main.setBackgroundColor(scene.sectorPalette.bg);
+  for (const { ts } of scene.starfield.layers) {
+    ts.setTint(scene.sectorPalette.star);
+  }
+}
+
+/**
+ * Re-derive the enemy bullet speed multiplier (v3-M8): the wave growth
+ * curve (waveCfg.bulletSpeedMul, +1%/wave past the plateau, cap +40%) times
+ * Fever Dream's slowdown. Called from startWave (wave change) and from
+ * applyRunEffects (an upgrade landed mid-run), so both factors stay live.
+ * @param {import('../Game.js').default} scene
+ */
+export function refreshEnemyBulletSpeed(scene) {
+  const slow = scene.runEffects?.enemyBulletSlow ?? 0;
+  scene.enemyBullets.speedMul
+    = (1 - slow) * (scene.waveBulletSpeedMul ?? 1);
+}
 
 /**
  * Show the "WAVE N" intro card for wave n and freeze the world; when the
@@ -31,12 +67,36 @@ export function startWave(scene, n, now) {
   // boss, and the intro card becomes the 1.5 s "⚠ WARNING" (src/logic/
   // bosses.js owns the rotation and the timings).
   scene.waveIsBoss = bossForWave(n) !== null;
+  // v3-M8 endless variety, all decided here on their dedicated seeded
+  // channels so ?seed=N stays honest: the formation shape (one draw per
+  // non-boss wave from wave 6 on) and the wave modifier (30% roll from wave
+  // 8 on, never on a boss wave). Both have debug forces (?shape=, ?modifier=)
+  // that skip the draw entirely.
+  const forcedShape = requestedShape();
+  scene.waveShape = scene.waveIsBoss ? 'grid'
+    : (forcedShape ?? pickFormationShape(n, scene.shapeRng));
+  scene.waveModifier = scene.waveIsBoss ? null
+    : (requestedModifier() ?? rollModifier(n, scene.modifierRng));
+  // Sector palette (v3-M8): background + starfield tint + formation accent.
+  applySectorPalette(scene, sectorFor(n));
+  // v3-M8 growth: enemy bullet speed follows the wave's growth curve.
+  scene.waveBulletSpeedMul = scene.waveCfg.bulletSpeedMul ?? 1;
+  refreshEnemyBulletSpeed(scene);
   scene.waveCardMs = (scene.waveIsBoss ? BOSS_WARNING_MS : WAVE_CARD_MS)
     + holdCardMs(); // ?holdcard=1 stretches the card for tests/screenshots
   // A finished boss is done: drop the reference so a normal wave never
   // carries one (startWave only runs after the previous wave fully cleared).
   if (!scene.waveIsBoss) scene.boss = null;
   scene.waveText.setText(`WAVE ${n}`);
+  // v3-M8 card sub-line: "SECTOR n" at every sector boundary and the wave
+  // modifier's name when one is active (plain-string e2e seam kept below).
+  const subParts = [];
+  if (!scene.waveIsBoss && isSectorBoundary(n)) {
+    subParts.push(`SECTOR ${scene.sector}`);
+  }
+  const waveMod = modifierEffects(scene.waveModifier);
+  if (waveMod) subParts.push(waveMod.name);
+  scene.waveCardSub = subParts.length > 0 ? subParts.join(' · ') : null;
   // Aegis recharges at every wave boundary (startWave runs once per wave,
   // including the first): charges = stacks, so a fresh Aegis pick is live
   // from the next wave on (M5; the Bulwark ship reuses this in M7).
@@ -66,6 +126,20 @@ export function startWave(scene, n, now) {
       depth: 20,
     });
   for (const layer of scene.waveCardText) layer.setAlpha(0);
+  // The sub-line (SECTOR / modifier) rides 46 px under the main label, in
+  // the sector accent color — same layered-glow helper, same fade shape.
+  if (scene.waveCardSub) {
+    const subGlow = hueHex(scene.sectorPalette.accent);
+    scene.waveCardSubText = neonText(
+      scene, base.cx, base.y + base.height / 2 + 4, scene.waveCardSub, {
+        fontSize: '20px',
+        color: '#ffffff',
+        glow: subGlow,
+        outer: 5,
+        depth: 20,
+      });
+    for (const layer of scene.waveCardSubText) layer.setAlpha(0);
+  }
   // Fade via a proxy value scaled onto each layer's designed alpha (the
   // halo layers sit at 0.3/0.55 under the core — tweening all of them to
   // 1 would make the glow fully opaque).
@@ -94,8 +168,35 @@ export function startWave(scene, n, now) {
         for (const layer of scene.waveCardText) layer.destroy();
         scene.waveCardText = null;
       }
+      if (scene.waveCardSubText) {
+        for (const layer of scene.waveCardSubText) layer.destroy();
+        scene.waveCardSubText = null;
+      }
     },
   });
+  // The sub-line fades on the SAME timeline as the main label (same
+  // duration/hold math — see the comment above).
+  if (scene.waveCardSubText) {
+    scene.tweens.add({
+      targets: { a: 0 },
+      a: 1,
+      duration: 250,
+      yoyo: true,
+      hold: scene.waveCardMs - 500,
+      onUpdate: (_tween, target) => {
+        if (!scene.waveCardSubText) return;
+        scene.waveCardSubText.forEach((layer, i) => {
+          layer.setAlpha(baseAlpha[i] * target.a);
+        });
+      },
+      onComplete: () => {
+        if (scene.waveCardSubText) {
+          for (const layer of scene.waveCardSubText) layer.destroy();
+          scene.waveCardSubText = null;
+        }
+      },
+    });
+  }
 }
 
 /** The card is done: unfreeze and launch this wave — the boss on a boss
@@ -111,6 +212,10 @@ export function launchWave(scene, now) {
     for (const layer of scene.waveCardText) layer.destroy();
     scene.waveCardText = null;
   }
+  if (scene.waveCardSubText) {
+    for (const layer of scene.waveCardSubText) layer.destroy();
+    scene.waveCardSubText = null;
+  }
   scene.physicsPausedByCard = false;
   scene.syncPhysicsPause();
   if (scene.waveIsBoss) {
@@ -124,15 +229,23 @@ export function launchWave(scene, now) {
 
 /** Spawn a formation and (re)arm the dive scheduler for it. */
 export function spawnFormation(scene, time, cfg = scene.waveCfg) {
+  // v3-M8: the wave's shape rides on the cfg (pure layout math in
+  // src/logic/formation.js), and Mirror Hue INVERTS the wave's cyan ratio —
+  // the hue roles swap, so the wave comes in on the opposite mix.
+  const shaped = { ...cfg, shape: scene.waveShape };
+  const waveMod = modifierEffects(scene.waveModifier);
+  if (waveMod && waveMod.hueMirror) {
+    shaped.cyanRatio = 1 - shaped.cyanRatio;
+  }
   // The roster comes from the wave's type mix (src/logic/enemyTypes.js
   // typeMixFor via pickWaveTypes), drawn on the dedicated type-rng channel
   // so ?seed=N fixes the whole lineup without touching hue/dive streams.
-  const types = pickWaveTypes(cfg.count, cfg.wave, scene.typeRng);
+  const types = pickWaveTypes(shaped.count, shaped.wave, scene.typeRng);
   // Enemies.spawnFormation refuses (returns false) while a formation is
   // still alive. Rather than dropping the wave silently, retry shortly.
-  if (!scene.enemies.spawnFormation(cfg, scene.rng, types)) {
+  if (!scene.enemies.spawnFormation(shaped, scene.rng, types)) {
     scene.time.delayedCall(SPAWN_RETRY_MS, () => {
-      spawnFormation(scene, scene.time.now, cfg);
+      spawnFormation(scene, scene.time.now, shaped);
     });
     return;
   }

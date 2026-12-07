@@ -108,6 +108,52 @@ rotation adds **+30% hp** (wave 20 is loop 2's Twin Gate at ×1.3).
 Debug: `?wave=5` (or 10, 15, …) lands directly on a boss; combine with
 `?holdcard=1` to hold the WARNING card on screen.
 
+### Endless variety (sectors, formations, dive patterns, modifiers)
+
+Difficulty used to plateau at wave 7; from M8 on an endless run keeps
+changing shape, look and pressure:
+
+- **Sectors** — `sector = ceil(wave / 5)`, and four palettes cycle through
+  the sectors forever (sector 5 looks like sector 1 again): **Azure
+  Drift**, **Rose Nebula**, **Emerald Depths** and **Amber Wastes**. Each
+  palette tints the background, the starfield and a subtle under-glow
+  under the formation. At every sector boundary the WAVE card gains a
+  second line — `SECTOR <n>` (and the palette changes with it). Boss waves
+  keep their own look — the red "⚠ WARNING" card and the boss itself are
+  untouched — but the sector palette still applies around them.
+- **Formations** — waves 1–5 always fly the classic swaying grid. From
+  wave 6 the seeded RNG picks the shape per wave: **grid**, **wedge** (a V
+  pointing down), **pillars** (two vertical columns at the field edges)
+  or **stagger** (checkerboard-offset rows). Every shape keeps the wave's
+  enemy count.
+- **Dive patterns** — from wave 6 the dive scheduler also rolls each
+  dive's pattern on its seeded channel: the original side-swooping **arc**,
+  a **sweep** (an S-curve that crosses from one side of the screen to the
+  other) or a **pincer** — a PAIR of divers that bulge outward and then
+  converge on the ship's x from opposite sides. Divers always rejoin the
+  formation after.
+- **Continued growth** — past the wave-7 plateau the pressure keeps
+  climbing: dive gaps shrink ×0.97 per wave (floor 600 ms, reached around
+  wave 21), the enemy fire interval shrinks ×0.98 per wave (floor 260 ms,
+  around wave 25) and enemy bullets fly +1 % faster per wave (capped at
+  +40 %). Waves 1–7 keep their exact original numbers.
+- **Wave modifiers** — from wave 8 each wave has a 30 % chance (seeded) to
+  run with ONE twist, announced under the WAVE card's label:
+  - **Swift Winds** — dives run 40 % faster.
+  - **Mirror Hue** — the wave's hue roles swap: the cyan ratio inverts, so
+    the formation comes in on the opposite mix.
+  - **Shard Rush** — shard drops ×2.
+  - **Iron Rain** — enemy fire rate +50 %, but drops ×1.5.
+
+  Boss waves never get a modifier. The pure rules live in
+  `src/logic/sectors.js`, `src/logic/modifiers.js`, the shape math in
+  `src/logic/formation.js` and the patterns in `src/logic/dive.js` — all
+  seeded (`?seed=N` covers them) and unit-tested.
+
+Debug: `?shape=wedge` (or `pillars`/`stagger`/`grid`) forces the formation
+shape, `?modifier=swiftWinds` (or `mirrorHue`/`shardRush`/`ironRain`)
+forces the wave modifier — both skip the seeded roll and work on any wave.
+
 ### Pause menu
 
 `P` (or the touch pause button) freezes the world and raises a menu:
@@ -367,6 +413,13 @@ Then open <http://localhost:8080>.
 - `?chain=N` — debug seam: start the run with the hue chain already at N
   (clamped to 0..50), for capturing the CHAIN HUD / shimmer without grinding
   a chain first, e.g. `?scene=Game&chain=8`.
+- `?shape=<id>` — debug seam: force the formation shape (`grid`, `wedge`,
+  `pillars` or `stagger`) for every non-boss wave instead of the seeded
+  pick (unknown ids are ignored), e.g. `?scene=Game&wave=12&shape=wedge`.
+- `?modifier=<id>` — debug seam: force the wave modifier (`swiftWinds`,
+  `mirrorHue`, `shardRush` or `ironRain`) for every non-boss wave instead
+  of the seeded 30 % roll (unknown ids are ignored), e.g.
+  `?scene=Game&wave=12&modifier=ironRain`.
 - `?touch=1` (or `?touch=true`) — force touch mode (touch UI, drag controls
   and touch hints) on any device. Used by the e2e specs and screenshots;
   real touch devices are detected automatically.

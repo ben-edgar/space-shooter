@@ -1,7 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { divePath, pickDiveCandidates, diveShotsDue, chooseDiveSide } from '../src/logic/dive.js';
+import {
+  divePath, pickDiveCandidates, diveShotsDue, chooseDiveSide,
+  sweepPath, pincerPath,
+} from '../src/logic/dive.js';
+import { makeRng } from '../src/logic/rng.js';
 
 // Deterministic LCG so scheduling tests never flake.
 function rngFrom(seed) {
@@ -262,4 +266,158 @@ test('diveShotsDue respects custom tuning', () => {
   assert.equal(diveShotsDue(300, opts), 1);
   assert.equal(diveShotsDue(500, opts), 2);
   assert.equal(diveShotsDue(5000, opts), 2);
+});
+
+// --- v3-M8: dive patterns (sweep / pincer) --------------------------------
+
+test('pickDiveCandidates: without a pattern pool it is arc-only and draws the same two draws', () => {
+  const enemies = [
+    { index: 0, state: 'formation' },
+    { index: 1, state: 'formation' },
+    { index: 2, state: 'formation' },
+  ];
+  let draws = 0;
+  const counting = () => { draws++; return 0.5; };
+  const r = pickDiveCandidates(enemies, 1000, 500, { rng: counting });
+  assert.equal(r.pattern, 'arc');
+  assert.equal(r.pairIndex, null);
+  assert.equal(draws, 2, 'pick + gap only (no pattern draw)');
+  // A single-entry pool is also treated as no pool.
+  draws = 0;
+  const r2 = pickDiveCandidates(enemies, 1000, 500,
+    { rng: counting, patterns: ['arc'] });
+  assert.equal(r2.pattern, 'arc');
+  assert.equal(draws, 2);
+});
+
+test('pickDiveCandidates: a pattern pool adds one draw per dive; pincer adds a partner', () => {
+  const enemies = [
+    { index: 0, state: 'formation' },
+    { index: 1, state: 'formation' },
+    { index: 2, state: 'formation' },
+  ];
+  // Scripted draws: pick=0.9 (index 2), gap=0.5, pattern=0.0 (arc); then a
+  // fresh script for the pincer run: pattern=0.7 (index 2) + partner=0.0.
+  const script = [0.9, 0.5, 0.0];
+  let i = 0;
+  const scripted = () => script[Math.min(i++, script.length - 1)];
+  const arc = pickDiveCandidates(enemies, 1000, 500,
+    { rng: scripted, patterns: ['arc', 'sweep', 'pincer'] });
+  assert.equal(arc.pattern, 'arc');
+  assert.equal(arc.pairIndex, null);
+  i = 0;
+  const pincerScript = [0.9, 0.5, 0.7, 0.0];
+  let j = 0;
+  const pincerRng = () => pincerScript[Math.min(j++, pincerScript.length - 1)];
+  const pincer = pickDiveCandidates(enemies, 1000, 500,
+    { rng: pincerRng, patterns: ['arc', 'sweep', 'pincer'] });
+  assert.equal(pincer.pattern, 'pincer');
+  assert.equal(pincer.pairIndex, 0); // the partner diver
+  assert.equal(j, 4); // pick + gap + pattern + partner
+});
+
+test('pickDiveCandidates: a pincer with a lone eligible enemy has no partner and no extra draw', () => {
+  const enemies = [{ index: 0, state: 'formation' }];
+  const script = [0.5, 0.5, 0.9]; // pick, gap, pattern=pincer (index 2)
+  let i = 0;
+  const scripted = () => script[Math.min(i++, script.length - 1)];
+  const r = pickDiveCandidates(enemies, 1000, 500,
+    { rng: scripted, patterns: ['arc', 'sweep', 'pincer'] });
+  assert.equal(r.pattern, 'pincer');
+  assert.equal(r.pairIndex, null);
+  assert.equal(i, 3); // no partner draw when nobody is left
+});
+
+test('pickDiveCandidates: pattern draws stay deterministic per seed', () => {
+  const enemies = [
+    { index: 0, state: 'formation' },
+    { index: 1, state: 'formation' },
+    { index: 2, state: 'formation' },
+  ];
+  const run = (seed) => {
+    const rng = makeRng(seed);
+    const out = [];
+    let next = 500;
+    for (let t = 600; t < 20000; t += 100) {
+      const r = pickDiveCandidates(enemies, t, next,
+        { rng, patterns: ['arc', 'sweep', 'pincer'] });
+      if (r.diveIndex !== null) {
+        out.push([r.diveIndex, r.pattern, r.pairIndex]);
+        next = r.nextDiveAt;
+      }
+    }
+    return out;
+  };
+  assert.deepEqual(run(5), run(5));
+  const seq = run(5);
+  assert.ok(seq.length >= 5);
+  // Over a window all three patterns show up (the pool is really used).
+  assert.ok(new Set(seq.map((e) => e[1])).size >= 2);
+});
+
+test('sweepPath: an S-curve from one side to the other, inside the bounds', () => {
+  const p = sweepPath(60, 120, 480, 890, { minX: 16, maxX: 524 });
+  assert.deepEqual(p.pointAt(0), p.start);
+  assert.deepEqual(p.pointAt(1), p.end);
+  assert.deepEqual(p.pointAt(-1), p.start); // clamped
+  assert.deepEqual(p.pointAt(2), p.end);
+  let prevX = -Infinity;
+  let prevY = -Infinity;
+  for (let t = 0; t <= 1.0001; t += 0.05) {
+    const pt = p.pointAt(t);
+    assert.ok(pt.x >= 16 && pt.x <= 524, `x ${pt.x} escaped the bounds`);
+    assert.ok(pt.x >= prevX - 1e-9, 'x went backwards'); // monotone sweep
+    assert.ok(pt.y >= prevY - 1e-9, 'y went backwards');
+    prevX = pt.x;
+    prevY = pt.y;
+  }
+  // The traversal is an S: slow at both ends, fast in the middle — the
+  // middle third covers more ground than either outer third.
+  const third = (a, b) => Math.abs(p.pointAt(b).x - p.pointAt(a).x);
+  assert.ok(third(0.34, 0.67) > third(0, 0.33));
+  assert.ok(third(0.34, 0.67) > third(0.67, 1));
+  // Endpoints clamp into the bounds.
+  const clamped = sweepPath(-500, 0, 900, 100, { minX: 16, maxX: 524 });
+  assert.equal(clamped.start.x, 16);
+  assert.equal(clamped.end.x, 524);
+});
+
+test('pincerPath: bulges outward, converges on the ship x from the far side', () => {
+  const shipX = 270;
+  // A diver on the LEFT of the ship bulges left, then hooks in past shipX.
+  const left = pincerPath(100, 150, shipX, 890, { swing: 130, minX: 16, maxX: 524 });
+  assert.equal(left.start.x, 100);
+  assert.equal(left.end.x, shipX);
+  assert.ok(left.c1.x < 100, 'left diver should bulge further left first');
+  assert.ok(left.c2.x > shipX, 'far control point sits PAST the ship x');
+  // A diver on the RIGHT mirrors it.
+  const right = pincerPath(450, 150, shipX, 890, { swing: 130, minX: 16, maxX: 524 });
+  assert.ok(right.c1.x > 450);
+  assert.ok(right.c2.x < shipX);
+  // Both divers cross over the ship's x line on the way down: the pair
+  // really converges from opposite sides.
+  const crossed = (path) => {
+    let sawFarSide = false;
+    for (let t = 0; t <= 1.0001; t += 0.02) {
+      const x = path.pointAt(t).x;
+      if ((path === left && x > shipX) || (path === right && x < shipX)) {
+        sawFarSide = true;
+      }
+    }
+    return sawFarSide;
+  };
+  assert.ok(crossed(left), 'left diver never crosses the ship x');
+  assert.ok(crossed(right), 'right diver never crosses the ship x');
+  // The path stays inside the bounds and descends monotonically.
+  for (const path of [left, right]) {
+    let prevY = -Infinity;
+    for (let t = 0; t <= 1.0001; t += 0.05) {
+      const pt = path.pointAt(t);
+      assert.ok(pt.x >= 16 && pt.x <= 524);
+      assert.ok(pt.y >= prevY - 1e-9);
+      prevY = pt.y;
+    }
+  }
+  assert.deepEqual(left.pointAt(0), left.start);
+  assert.deepEqual(left.pointAt(1), left.end);
 });

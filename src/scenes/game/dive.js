@@ -1,12 +1,17 @@
 // Dive scheduling: ask the pure scheduler whether a formation enemy dives
-// this frame (extracted from src/scenes/Game.js unchanged — M2 split).
-import { pickDiveCandidates } from '../../logic/dive.js';
+// this frame, with which pattern (v3-M8: arc / sweep / pincer), and launch
+// it (extracted from src/scenes/Game.js — M2 split).
+import { pickDiveCandidates, DIVE_PATTERNS,
+  DIVE_PATTERN_FIRST_WAVE } from '../../logic/dive.js';
 
 /**
  * Ask the pure scheduler whether some formation enemy dives this frame.
  * Gap knobs flow from the current wave config. Draws come from the
  * scheduler's own rng channel and happen only when a dive starts, so the
  * consumed sequence is a pure function of the seed (not the frame rate).
+ * From wave DIVE_PATTERN_FIRST_WAVE on the scheduler also draws the dive
+ * PATTERN (sweep / pincer join the original arc — src/logic/dive.js); the
+ * pattern lands in the diveLog next to the gap/duration draws.
  * @param {import('../Game.js').default} scene
  */
 export function maybeStartDive(scene, time) {
@@ -26,18 +31,36 @@ export function maybeStartDive(scene, time) {
       minGapMs: scene.waveCfg.dive.minGapMs,
       maxGapMs: scene.waveCfg.dive.maxGapMs,
       rng: scene.diveRng,
+      // v3-M8: waves before DIVE_PATTERN_FIRST_WAVE pass no pool, so the
+      // scheduler draws no pattern and the ?seed= stream is untouched.
+      patterns: scene.waveCfg.wave >= DIVE_PATTERN_FIRST_WAVE
+        ? DIVE_PATTERNS : null,
     },
   );
   if (result.diveIndex !== null) {
     const enemy = alive[result.diveIndex];
-    const started = scene.enemies.beginDive(enemy, scene.player.sprite.x);
+    const pattern = result.pattern ?? 'arc';
+    const started = scene.enemies.beginDive(enemy, scene.player.sprite.x, {
+      pattern,
+    });
     if (started) {
+      // Pincer (v3-M8): the partner diver launches alongside, converging
+      // on the SAME ship x from its own side. A refused launch (the partner
+      // died this frame) just leaves a solo pincer.
+      if (result.pairIndex !== null && result.pairIndex !== undefined) {
+        const partner = alive[result.pairIndex];
+        if (partner && partner !== enemy) {
+          scene.enemies.beginDive(partner, scene.player.sprite.x, { pattern });
+        }
+      }
       scene.diveNextAt = result.nextDiveAt;
-      // gapMs/durationMs are the raw scheduler/visual rng draws scaled to
-      // ms: identical across boots with the same seed (unlike timestamps).
+      // gapMs/durationMs/pattern are the raw scheduler/visual rng draws and
+      // the rolled pattern: identical across boots with the same seed
+      // (unlike timestamps).
       scene.diveLog.push({
         gapMs: result.nextDiveAt - time,
         durationMs: enemy.dive ? enemy.dive.duration : null,
+        pattern,
       });
     }
   }

@@ -94,6 +94,103 @@ export function chooseDiveSide(startX, width, swing, opts = {}) {
 }
 
 /**
+ * The dive path patterns a wave can roll (v3-M8). 'arc' is the original
+ * bezier swoop; 'sweep' crosses the screen in an S-curve; 'pincer' sends a
+ * PAIR of divers converging on the ship's x from opposite sides. The scene
+ * only offers the new patterns from wave 6 on and passes them as
+ * `patterns` to pickDiveCandidates — with fewer than two entries the
+ * scheduler treats the wave as 'arc'-only and draws NOTHING for the pattern
+ * (the ?seed= stream stays untouched for early waves).
+ */
+export const DIVE_PATTERNS = ['arc', 'sweep', 'pincer'];
+
+/** First wave the sweep/pincer patterns can be picked (scene-side gate). */
+export const DIVE_PATTERN_FIRST_WAVE = 6;
+
+/**
+ * An SWEEP dive path (v3-M8): a horizontal S-curve from one side of the
+ * screen to the other. The x traversal runs on a smoothstep (slow at both
+ * ends, fast in the middle) while y falls linearly — together they read as
+ * an S sweeping across the playfield. Endpoints clamp into [minX, maxX]
+ * and the smoothstep is monotonic between them, so the whole path stays
+ * inside the bounds.
+ * @param {number} startX enemy x when it breaks off
+ * @param {number} startY enemy y when it breaks off
+ * @param {number} endX the far side of the screen the sweep ends at
+ * @param {number} endY bottom-ish y the sweep ends at
+ * @param {object} [opts]
+ * @param {number} [opts.minX=-Infinity] left horizontal bound
+ * @param {number} [opts.maxX=Infinity] right horizontal bound
+ * @returns {{start: {x:number,y:number}, end: {x:number,y:number},
+ *            pointAt: (t: number) => {x: number, y: number}}}
+ */
+export function sweepPath(startX, startY, endX, endY, opts = {}) {
+  const { minX = -Infinity, maxX = Infinity } = opts;
+  const clampX = (x) => Math.min(Math.max(x, minX), maxX);
+  const start = { x: clampX(startX), y: startY };
+  const end = { x: clampX(endX), y: endY };
+  return {
+    start,
+    end,
+    pointAt(t) {
+      const u = Math.min(Math.max(t, 0), 1);
+      const s = u * u * (3 - 2 * u); // smoothstep: the S-curve traversal
+      return {
+        x: start.x + (end.x - start.x) * s,
+        y: start.y + (end.y - start.y) * u,
+      };
+    },
+  };
+}
+
+/**
+ * A PINCER dive path (v3-M8): the diver bulges OUTWARD (away from the
+ * ship's x) first, then hooks back across so its final descent arrives at
+ * the ship's x from the OPPOSITE side — paired with a diver starting on
+ * the other side, the two cross over the ship (the pincer). A cubic bezier
+ * clamped into [minX, maxX] like divePath, so the path stays on the field.
+ * @param {number} startX enemy x when it breaks off
+ * @param {number} startY enemy y when it breaks off
+ * @param {number} shipX the ship's x at dive start (the converge point)
+ * @param {number} endY bottom-ish y the dive ends at
+ * @param {object} [opts]
+ * @param {number} [opts.swing=130] how far the path bulges outward, in px
+ * @param {number} [opts.hook=0.8] fraction of the swing the far control
+ *        point reaches PAST the ship's x (>= 0.5 makes the approach come
+ *        from the opposite side)
+ * @param {number} [opts.minX=-Infinity] left horizontal bound
+ * @param {number} [opts.maxX=Infinity] right horizontal bound
+ * @returns {{start: {x:number,y:number}, c1: {x:number,y:number},
+ *            c2: {x:number,y:number}, end: {x:number,y:number},
+ *            pointAt: (t: number) => {x: number, y: number}}}
+ */
+export function pincerPath(startX, startY, shipX, endY, opts = {}) {
+  const { swing = 130, hook = 0.8, dropLead = 0.3,
+    minX = -Infinity, maxX = Infinity } = opts;
+  const clampX = (x) => Math.min(Math.max(x, minX), maxX);
+  // Bulge outward: a diver left of the ship swings left, right of it right.
+  const outward = startX < shipX ? -1 : 1;
+  const dy = endY - startY;
+  const start = { x: startX, y: startY };
+  const end = { x: shipX, y: endY };
+  const c1 = { x: clampX(startX + outward * swing), y: startY + dy * dropLead };
+  const c2 = { x: clampX(shipX - outward * swing * hook), y: endY - dy * 0.25 };
+  return {
+    start,
+    c1,
+    c2,
+    end,
+    pointAt(t) {
+      const u = Math.min(Math.max(t, 0), 1);
+      return {
+        x: cubic(start.x, c1.x, c2.x, end.x, u),
+        y: cubic(start.y, c1.y, c2.y, end.y, u),
+      };
+    },
+  };
+}
+
+/**
  * Which enemy dives this frame? Scheduling is purely functional: the caller
  * owns `nextDiveAt` (the scene time the next dive may start — the spawn time
  * plus firstDelayMs for the formation's first dive) and stores the returned
@@ -111,28 +208,54 @@ export function chooseDiveSide(startX, width, swing, opts = {}) {
  * @param {number} [opts.minGapMs=1400]
  * @param {number} [opts.maxGapMs=2600]
  * @param {() => number} [opts.rng=Math.random] uniform [0,1)
- * @returns {{diveIndex: number|null, nextDiveAt: number|null}} the chosen
- *          enemy's index (or null) and the (possibly advanced) nextDiveAt
+ * @param {string[]} [opts.patterns] the dive patterns this wave may roll
+ *        (v3-M8, e.g. ['arc','sweep','pincer']). With fewer than two
+ *        entries the wave is 'arc'-only and NO pattern draw happens; with
+ *        two or more, each dive start draws one pattern, and a 'pincer'
+ *        with a second eligible enemy draws one more to pick its partner
+ *        (the diver on the other side of the ship it converges on).
+ * @returns {{diveIndex: number|null, nextDiveAt: number|null,
+ *            pattern: string, pairIndex: number|null}} the chosen
+ *          enemy's index (or null), the (possibly advanced) nextDiveAt,
+ *          the dive's pattern ('arc' when the wave has no pattern pool)
+ *          and the pincer partner's index (or null)
  */
 export function pickDiveCandidates(aliveEnemies, now, nextDiveAt, opts = {}) {
   const {
     minGapMs = 1400,
     maxGapMs = 2600,
     rng = Math.random,
+    patterns = null,
   } = opts;
+  const hasPatterns = Array.isArray(patterns) && patterns.length > 1;
 
   if (nextDiveAt === null || nextDiveAt === undefined) {
-    return { diveIndex: null, nextDiveAt: nextDiveAt ?? null };
+    return { diveIndex: null, nextDiveAt: nextDiveAt ?? null,
+      pattern: 'arc', pairIndex: null };
   }
   const eligible = aliveEnemies.filter((e) => e && e.state === 'formation');
-  if (eligible.length === 0) return { diveIndex: null, nextDiveAt };
+  if (eligible.length === 0) return { diveIndex: null, nextDiveAt,
+    pattern: 'arc', pairIndex: null };
   // Not due yet: return WITHOUT drawing — per-frame draws would make the
   // consumed sequence (and therefore the replay) depend on frame count.
-  if (now < nextDiveAt) return { diveIndex: null, nextDiveAt };
+  if (now < nextDiveAt) return { diveIndex: null, nextDiveAt,
+    pattern: 'arc', pairIndex: null };
 
   const pick = eligible[Math.floor(rng() * eligible.length)];
   const gap = minGapMs + rng() * Math.max(0, maxGapMs - minGapMs);
-  return { diveIndex: pick.index, nextDiveAt: now + gap };
+  // Pattern draw (v3-M8): only when the wave has a real pattern pool, so
+  // waves without one consume exactly the two draws they always did.
+  const pattern = hasPatterns
+    ? patterns[Math.floor(rng() * patterns.length)]
+    : 'arc';
+  let pairIndex = null;
+  if (pattern === 'pincer' && hasPatterns) {
+    const others = eligible.filter((e) => e.index !== pick.index);
+    if (others.length > 0) {
+      pairIndex = others[Math.floor(rng() * others.length)].index;
+    }
+  }
+  return { diveIndex: pick.index, nextDiveAt: now + gap, pattern, pairIndex };
 }
 
 /**

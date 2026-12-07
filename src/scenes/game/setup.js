@@ -18,6 +18,7 @@ import { freshStacks } from '../../logic/upgrades.js';
 import { permDropMods } from '../../logic/shards.js';
 import { createChainState } from '../../logic/chain.js';
 import { waveConfig, WAVE_CARD_MS } from '../../logic/waves.js';
+import { paletteForSector } from '../../logic/sectors.js';
 import { setVolume } from '../../audio/Sfx.js';
 import { volumeFor } from '../../logic/settings.js';
 import { deriveEffects } from '../../logic/runEffects.js';
@@ -109,6 +110,22 @@ export function initRunState(scene) {
   scene.waveCfg = waveConfig(1);
   scene.waveCardStart = null; // scene time the current card appeared
   scene.waveCardText = null;
+  // v3-M8 endless variety: the formation shape for this wave (seeded pick
+  // from wave 6 on, 'grid' before / on boss waves), the wave modifier id
+  // (seeded 30% roll from wave 8 on, never on boss waves, or the ?modifier=
+  // force), and the sector palette state (sector number, palette object and
+  // the formation accent color the Enemies under-glow reads). startWave
+  // refreshes all of them per wave; waveCardSub is the plain-string e2e seam
+  // for the card's second line ('SECTOR n' / modifier name), and
+  // waveCardSubText holds its live text layers.
+  scene.waveShape = 'grid';
+  scene.waveModifier = null;
+  scene.waveBulletSpeedMul = 1;
+  scene.sector = 1;
+  scene.sectorPalette = paletteForSector(1);
+  scene.sectorAccent = scene.sectorPalette.accent;
+  scene.waveCardSub = null;
+  scene.waveCardSubText = null;
   // v3-M6 boss waves: every 5th wave replaces the formation with a boss
   // (startWave sets waveIsBoss/waveCardMs from src/logic/bosses.js).
   scene.waveIsBoss = false;
@@ -156,7 +173,7 @@ export function initRunState(scene) {
  *   elite rolls and the mine drifts
  */
 export function installRngChannels(scene) {
-  const channels = seededRngChannels(8);
+  const channels = seededRngChannels(10);
   scene.rng = channels ? channels[0] : Math.random; // hue assignment etc.
   scene.diveRng = channels ? channels[1] : Math.random; // dive scheduler
   const enemyRng = channels ? channels[2] : Math.random; // dive visuals
@@ -179,6 +196,15 @@ export function installRngChannels(scene) {
   // Mine sway-phase draws (v3 M5) get an eighth channel: one draw per mine
   // dropped, so mine drifts replay identically under ?seed=N.
   scene.mineRng = channels ? channels[7] : Math.random;
+  // Formation SHAPES (v3-M8) get a ninth channel: exactly one draw per
+  // non-boss wave from wave 6 on (pickFormationShape short-circuits with no
+  // draw before wave 6), so the shape sequence replays under ?seed=N without
+  // shifting any stream above.
+  scene.shapeRng = channels ? channels[8] : Math.random;
+  // Wave MODIFIERS (v3-M8) get a tenth channel: rollModifier draws only from
+  // wave 8 on and never on boss waves (the scene skips the roll there), so
+  // the modifier sequence replays under ?seed=N without touching the rest.
+  scene.modifierRng = channels ? channels[9] : Math.random;
   return { enemyRng, typeRng, eliteRng: scene.eliteRng, mineRng: scene.mineRng };
 }
 

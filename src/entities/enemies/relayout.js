@@ -25,8 +25,10 @@ export function reprojectDive(mgr, enemy, oldField, field) {
   if (d.linear) {
     d.origin.x = proj(d.origin.x);
   } else if (d.path) {
+    // v3-M8: sweep paths carry only start/end (no bezier control points) —
+    // project whichever keys this path actually has.
     for (const key of ['start', 'c1', 'c2', 'end']) {
-      d.path[key].x = proj(d.path[key].x);
+      if (d.path[key]) d.path[key].x = proj(d.path[key].x);
     }
   }
   // Snap onto the projected path at the same progress the next update

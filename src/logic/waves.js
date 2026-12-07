@@ -31,6 +31,17 @@ const MAX_ROWS = 4;
 const MAX_COLS = 8;
 const WAVE_PLATEAU_WAVE = 7;
 
+// v3-M8 continued growth: past the plateau the dive gaps, the fire interval
+// and the enemy bullet speed keep tightening so an endless run never fully
+// plateaus. Waves 1-7 keep their exact pre-M8 numbers (g = 0 there).
+const GROWTH_FROM_WAVE = 8; // first wave the growth multipliers kick in
+const DIVE_GAP_DECAY = 0.97; // dive gaps ×0.97 per growth wave
+const DIVE_GAP_FLOOR_MS = 600;
+const FIRE_INTERVAL_DECAY = 0.98; // fire interval ×0.98 per growth wave
+const FIRE_INTERVAL_FLOOR_MS = 260;
+const BULLET_SPEED_STEP = 0.01; // enemy bullet speed +1% per growth wave
+const BULLET_SPEED_CAP = 0.4; // ...capped at +40%
+
 /**
  * Formation grid for a wave: starts small (2x4) and grows to the cap.
  * @param {number} wave 1-based wave number
@@ -61,11 +72,15 @@ export function cyanRatioFor(wave) {
  * Full difficulty definition for wave `n`: formation size, hue mix, dive
  * scheduling and enemy fire schedule. Everything flows from here into the
  * dive scheduler (src/logic/dive.js opts) and the Enemies entity. Difficulty
- * rises with each wave and plateaus at wave 7 (wave 8+ returns the same
- * numbers). All numbers are ms except cyanRatio.
+ * rises with each wave and plateaus at wave 7 — then v3-M8 keeps it growing
+ * past the plateau: from wave 8 the dive gaps shrink ×0.97/wave (floor
+ * 600 ms), the fire interval ×0.98/wave (floor 260 ms) and the enemy bullet
+ * speed rises +1%/wave (cap +40%, exposed as `bulletSpeedMul`). Waves 1-7
+ * are byte-identical to the pre-M8 numbers. All numbers are ms except
+ * cyanRatio and bulletSpeedMul.
  * @param {number} n 1-based wave number (clamped to >= 1)
  * @returns {{wave: number, rows: number, cols: number, count: number,
- *            cyanRatio: number,
+ *            cyanRatio: number, bulletSpeedMul: number,
  *            dive: {firstDelayMs: number, minGapMs: number, maxGapMs: number,
  *                   durationMinMs: number, durationJitterMs: number},
  *            fire: {firstShotMs: number, intervalMs: number, maxShots: number}}
@@ -76,22 +91,33 @@ export function waveConfig(n) {
   // 0 at wave 1, 1 at the plateau wave; stays 1 afterwards.
   const p = Math.min(1, (wave - 1) / (WAVE_PLATEAU_WAVE - 1));
   const lerp = (a, b) => Math.round(a + (b - a) * p);
+  // v3-M8 growth steps since the plateau: 0 through wave 7 (so those waves
+  // keep their exact numbers), then one step per wave.
+  const g = Math.max(0, wave - (GROWTH_FROM_WAVE - 1));
+  const gapDecay = Math.pow(DIVE_GAP_DECAY, g);
+  const fireDecay = Math.pow(FIRE_INTERVAL_DECAY, g);
   return {
     wave,
     rows,
     cols,
     count: rows * cols,
     cyanRatio: cyanRatioFor(wave),
+    /** Enemy bullet speed multiplier from the growth curve (v3-M8). */
+    bulletSpeedMul: Math.min(1 + BULLET_SPEED_CAP,
+      Math.round((1 + BULLET_SPEED_STEP * g) * 1000) / 1000),
     dive: {
       firstDelayMs: lerp(2400, 1200),
-      minGapMs: lerp(1500, 900),
-      maxGapMs: lerp(2800, 1600),
+      minGapMs: Math.max(DIVE_GAP_FLOOR_MS,
+        Math.round(lerp(1500, 900) * gapDecay)),
+      maxGapMs: Math.max(DIVE_GAP_FLOOR_MS,
+        Math.round(lerp(2800, 1600) * gapDecay)),
       durationMinMs: lerp(2300, 1600),
       durationJitterMs: lerp(600, 350),
     },
     fire: {
       firstShotMs: lerp(450, 300),
-      intervalMs: lerp(650, 380),
+      intervalMs: Math.max(FIRE_INTERVAL_FLOOR_MS,
+        Math.round(lerp(650, 380) * fireDecay)),
       maxShots: 3 + Math.round(2 * p),
     },
   };
