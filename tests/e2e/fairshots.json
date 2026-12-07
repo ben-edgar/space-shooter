@@ -1,0 +1,271 @@
+[
+ {
+  "name": "fairshots (seed 7, wave 5->6->7): every enemy shot is fired at or above the 90% fire line, and every aimed shot is within 60 degrees of straight down",
+  "viewport": "small",
+  "query": "scene=Game&wave=5&seed=7&god=1",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "expectScene": "Game"
+   },
+   {
+    "name": "wave 5 formation is up (includes snipers, splitters and divers)",
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 24",
+    "timeout": 8000
+   },
+   {
+    "name": "enable the shot-log seam and remember the dive counter",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); window.game.__shotLog = []; window.__dive0 = g.diveLog.length; return true; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "enough shots accumulate AND the dive scheduler fired dives during the window (dive shots covered)",
+    "waitFor": "window.game.__shotLog.length >= 8 && window.game.scene.getScene('Game').diveLog.length > window.__dive0",
+    "timeout": 30000
+   },
+   {
+    "name": "diagnostics: shot count, deepest origin y, fire-line y",
+    "eval": "(() => { const log = window.game.__shotLog; const h = window.game.scale.height; const pfY = Math.max(0, Math.floor((h - 960) / 2)); return [log.length, Math.round(Math.max(...log.map((s) => s.y))), pfY + 0.9 * 960]; })()"
+   },
+   {
+    "name": "every logged shot originated at or above the fire line (90% of playfield height + 2px epsilon)",
+    "eval": "(() => { const h = window.game.scale.height; const pfY = Math.max(0, Math.floor((h - 960) / 2)); return window.game.__shotLog.every((s) => s.y <= pfY + 0.90 * 960 + 2); })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "every AIMED logged shot is within 60 degrees (+/-1) of straight down",
+    "eval": "window.game.__shotLog.every((s) => !s.aimed || Math.abs(Math.atan2(s.vx, s.vy)) * 180 / Math.PI <= 61)",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "the log actually contains aimed shots (not vacuously true)",
+    "eval": "window.game.__shotLog.some((s) => s.aimed === true)",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "deterministic probe: the chokepoint clamp ACTIVELY fires (low origin clamped up to the line, 71.6-degree aimed shot clamped to the cone)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const h = window.game.scale.height; const pfY = Math.max(0, Math.floor((h - 960) / 2)); const n0 = window.game.__shotLog.length; g.enemyBullets.fire(240, pfY + 940, 600, 200, { aimed: true }); const s = window.game.__shotLog[n0]; if (!s) return 'no log entry'; return Math.abs(s.y - (pfY + 0.9 * 960)) <= 1 && Math.abs(Math.atan2(s.vx, s.vy)) * 180 / Math.PI <= 60.5; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "nuke wave 5 until the upgrade screen rises (shards auto-collected by the wave-end sweep)",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); if (!g.upgradeScreen && g.waveCardStart === null) { const ts = [...new Set(g.enemies.group.getChildren().filter((e) => e.active).map((e) => e.type))]; for (const t of ts) g.debugHitType(t, 9); } return !!g.upgradeScreen; })()",
+    "timeout": 30000
+   },
+   {
+    "name": "wait for the cards to finish fading in before picking",
+    "waitFor": "(() => { const s = window.game.scene.getScene('Game').upgradeScreen; return s !== null && s.hitAreas[0].alpha > 0.9; })()",
+    "timeout": 5000
+   },
+   {
+    "name": "number key picks card 1 and wave 6 begins",
+    "press": "1"
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').waveNumber",
+    "expect": {
+     "equals": 6
+    }
+   },
+   {
+    "name": "wave 6 spawns, then more fair shots accumulate",
+    "waitFor": "(() => { window.__l6 = window.game.__shotLog.length; return window.__l6 >= 0; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "waitFor": "window.game.__shotLog.length >= window.__l6 + 6",
+    "timeout": 30000
+   },
+   {
+    "name": "the whole log still obeys the fire line after wave 6 started firing",
+    "eval": "(() => { const h = window.game.scale.height; const pfY = Math.max(0, Math.floor((h - 960) / 2)); return window.game.__shotLog.every((s) => s.y <= pfY + 0.90 * 960 + 2); })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "and the aim cone",
+    "eval": "window.game.__shotLog.every((s) => !s.aimed || Math.abs(Math.atan2(s.vx, s.vy)) * 180 / Math.PI <= 61)",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "deterministic probe: the chokepoint clamp ACTIVELY fires",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const h = window.game.scale.height; const pfY = Math.max(0, Math.floor((h - 960) / 2)); const n0 = window.game.__shotLog.length; g.enemyBullets.fire(240, pfY + 940, 600, 200, { aimed: true }); const s = window.game.__shotLog[n0]; if (!s) return 'no log entry'; return Math.abs(s.y - (pfY + 0.9 * 960)) <= 1 && Math.abs(Math.atan2(s.vx, s.vy)) * 180 / Math.PI <= 60.5; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "nuke wave 6 to reach wave 7",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); if (!g.upgradeScreen && g.waveCardStart === null) { const ts = [...new Set(g.enemies.group.getChildren().filter((e) => e.active).map((e) => e.type))]; for (const t of ts) g.debugHitType(t, 9); } return !!g.upgradeScreen; })()",
+    "timeout": 30000
+   },
+   {
+    "name": "wait for the cards to finish fading in before picking",
+    "waitFor": "(() => { const s = window.game.scene.getScene('Game').upgradeScreen; return s !== null && s.hitAreas[0].alpha > 0.9; })()",
+    "timeout": 5000
+   },
+   {
+    "press": "1"
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').waveNumber",
+    "expect": {
+     "equals": 7
+    }
+   },
+   {
+    "name": "wave 7 (plateau difficulty: fastest dive/fire cadence) spawns and fires fairly",
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 28",
+    "timeout": 10000
+   },
+   {
+    "eval": "(() => { window.__l7 = window.game.__shotLog.length; return true; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "waitFor": "window.game.__shotLog.length >= window.__l7 + 6",
+    "timeout": 30000
+   },
+   {
+    "name": "final fire-line check over the whole run",
+    "eval": "(() => { const h = window.game.scale.height; const pfY = Math.max(0, Math.floor((h - 960) / 2)); return window.game.__shotLog.every((s) => s.y <= pfY + 0.90 * 960 + 2); })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "final aim-cone check over the whole run",
+    "eval": "window.game.__shotLog.every((s) => !s.aimed || Math.abs(Math.atan2(s.vx, s.vy)) * 180 / Math.PI <= 61)",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "expectScene": "Game"
+   }
+  ]
+ },
+ {
+  "name": "fairshots (seed 13, wave 5->6, tablet 820x1180): fire line and aim cone hold on a second screen size with the field-relative rule",
+  "viewport": "tablet",
+  "query": "scene=Game&wave=5&seed=13&god=1",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "expectScene": "Game"
+   },
+   {
+    "name": "canvas metrics: playfield y offset for this screen (field-relative rule reads this)",
+    "eval": "(() => { const h = window.game.scale.height; return [Math.round(window.game.scale.width), h, Math.max(0, Math.floor((h - 960) / 2))]; })()"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 24",
+    "timeout": 8000
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); window.game.__shotLog = []; window.__dive0 = g.diveLog.length; return true; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "shots accumulate and dives happen (dive-scheduler shots covered)",
+    "waitFor": "window.game.__shotLog.length >= 8 && window.game.scene.getScene('Game').diveLog.length > window.__dive0",
+    "timeout": 30000
+   },
+   {
+    "name": "diagnostics: shot count, deepest origin y, fire-line y (field-relative)",
+    "eval": "(() => { const log = window.game.__shotLog; const h = window.game.scale.height; const pfY = Math.max(0, Math.floor((h - 960) / 2)); return [log.length, Math.round(Math.max(...log.map((s) => s.y))), pfY + 0.9 * 960]; })()"
+   },
+   {
+    "name": "every logged shot originated at or above the fire line (field.y + 90% of playfield height + 2px epsilon)",
+    "eval": "(() => { const h = window.game.scale.height; const pfY = Math.max(0, Math.floor((h - 960) / 2)); return window.game.__shotLog.every((s) => s.y <= pfY + 0.90 * 960 + 2); })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "every AIMED logged shot is within 60 degrees (+/-1) of straight down",
+    "eval": "window.game.__shotLog.every((s) => !s.aimed || Math.abs(Math.atan2(s.vx, s.vy)) * 180 / Math.PI <= 61)",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "aimed shots exist in the log (not vacuous)",
+    "eval": "window.game.__shotLog.some((s) => s.aimed === true)",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "nuke wave 5 until the upgrade screen rises",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); if (!g.upgradeScreen && g.waveCardStart === null) { const ts = [...new Set(g.enemies.group.getChildren().filter((e) => e.active).map((e) => e.type))]; for (const t of ts) g.debugHitType(t, 9); } return !!g.upgradeScreen; })()",
+    "timeout": 30000
+   },
+   {
+    "name": "wait for the cards to finish fading in before picking",
+    "waitFor": "(() => { const s = window.game.scene.getScene('Game').upgradeScreen; return s !== null && s.hitAreas[0].alpha > 0.9; })()",
+    "timeout": 5000
+   },
+   {
+    "name": "number key picks card 1 and wave 6 begins",
+    "press": "1"
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').waveNumber",
+    "expect": {
+     "equals": 6
+    }
+   },
+   {
+    "eval": "(() => { window.__l5 = window.game.__shotLog.length; return true; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "waitFor": "window.game.__shotLog.length >= window.__l5 + 6",
+    "timeout": 30000
+   },
+   {
+    "name": "whole-log fire-line check after the wave change",
+    "eval": "(() => { const h = window.game.scale.height; const pfY = Math.max(0, Math.floor((h - 960) / 2)); return window.game.__shotLog.every((s) => s.y <= pfY + 0.90 * 960 + 2); })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "whole-log aim-cone check after the wave change",
+    "eval": "window.game.__shotLog.every((s) => !s.aimed || Math.abs(Math.atan2(s.vx, s.vy)) * 180 / Math.PI <= 61)",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "expectScene": "Game"
+   }
+  ]
+ }
+]

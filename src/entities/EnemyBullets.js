@@ -4,6 +4,9 @@
 // left and right, with no safe zones.
 import { playfieldOf } from '../ui/viewport.js';
 import { projectX, clampIntoField } from '../logic/playfield.js';
+import {
+  MAX_AIM_ANGLE_DEG, fireLineY, canFireY, clampAimVelocity,
+} from '../logic/fairShots.js';
 
 const BULLET_R = 4;
 const SPEED = 250;
@@ -30,23 +33,70 @@ export default class EnemyBullets {
     this.group = scene.physics.add.group({ runChildUpdate: false });
   }
 
-  /** Fire one bullet with an explicit velocity. */
-  fire(x, y, vx, vy) {
-    const bullet = this.group.get(x, y, 'enemyBullet');
+  /**
+   * Fire one bullet with an explicit velocity. THE FAIR-SHOT CHOKEPOINT
+   * (v3 M1b): every enemy shot in the game goes through here (fireAt is a
+   * thin wrapper), so the whole rule lives in this one place and the
+   * constants come only from src/logic/fairShots.js:
+   * - fire-line: an origin below the fire line (bottom 10% of the
+   *   playfield) is clamped UP to the line — the player only moves
+   *   left/right, so a shot from their own row is undodgeable;
+   * - aimed shots (`opts.aimed`, e.g. sniper and dive shots): the velocity
+   *   is CLAMPED (never skipped) into the fair-aim cone of
+   *   MAX_AIM_ANGLE_DEG from straight down, preserving speed.
+   * Radial/sweep patterns would pass `aimed` unset: their direction is
+   * untouched, but the origin rule still applies.
+   * @param {number} x
+   * @param {number} y origin y (clamped up to the fire line when low)
+   * @param {number} vx
+   * @param {number} vy
+   * @param {{aimed?: boolean}} [opts] aimed = direction clamped to the cone
+   */
+  fire(x, y, vx, vy, opts = {}) {
+    const aimed = opts.aimed === true;
+    const field = playfieldOf(this.scene);
+    // Fire-line rule: y is measured relative to the playfield top.
+    const originY = canFireY(y - field.y, field.height)
+      ? y
+      : field.y + fireLineY(field.height);
+    // Aim-cone rule for aimed shots: rotate the direction, keep the speed.
+    let outVx = vx;
+    let outVy = vy;
+    if (aimed) {
+      const clamped = clampAimVelocity(vx, vy, MAX_AIM_ANGLE_DEG);
+      outVx = clamped.vx;
+      outVy = clamped.vy;
+    }
+    // Test seam (v3 M1b): e2e specs set window.game.__shotLog = [] to record
+    // every fired shot's ACTUAL origin/velocity. Costs nothing in play (the
+    // array doesn't exist unless a test asked for it) and is capped.
+    const shotLog = this.scene.game ? this.scene.game.__shotLog : null;
+    if (shotLog) {
+      shotLog.push({
+        x, y: originY, vx: outVx, vy: outVy,
+        t: this.scene.time.now, aimed,
+      });
+      if (shotLog.length > 2000) shotLog.splice(0, shotLog.length - 2000);
+    }
+    const bullet = this.group.get(x, originY, 'enemyBullet');
     if (!bullet) return null;
     bullet.setActive(true).setVisible(true);
-    bullet.body.reset(x, y);
-    bullet.setVelocity(vx, vy);
+    bullet.body.reset(x, originY);
+    bullet.setVelocity(outVx, outVy);
     return bullet;
   }
 
-  /** Fire a bullet from (x, y) aimed at (tx, ty) at the default speed. */
-  fireAt(x, y, tx, ty, speed = SPEED) {
+  /**
+   * Fire a bullet from (x, y) aimed at (tx, ty) at the default speed.
+   * @param {{aimed?: boolean}} [opts] passed to fire() — dive/scheduled
+   *        shots mark themselves aimed so the cone clamp applies
+   */
+  fireAt(x, y, tx, ty, speed = SPEED, opts = {}) {
     const dx = tx - x;
     const dy = ty - y;
     const len = Math.hypot(dx, dy);
     if (len === 0) return null;
-    return this.fire(x, y, (dx / len) * speed, (dy / len) * speed);
+    return this.fire(x, y, (dx / len) * speed, (dy / len) * speed, opts);
   }
 
   /** Remove bullets that have flown off any edge of the PLAYFIELD. */

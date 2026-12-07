@@ -489,7 +489,10 @@ export default class Enemies {
     const v = aimVelocity(
       enemy.x, fromY, player.x, player.y, SNIPER_BULLET_SPEED);
     if (!v) return;
-    const bullet = this.enemyBullets.fire(enemy.x, fromY, v.vx, v.vy);
+    // Aimed shot: the fire() chokepoint (v3 M1b) clamps the origin up to
+    // the fire line and the direction into the fair-aim cone.
+    const bullet = this.enemyBullets.fire(
+      enemy.x, fromY, v.vx, v.vy, { aimed: true });
     if (bullet) enemy.nextShotAt = timeMs + SNIPER_COOLDOWN_MS;
   }
 
@@ -740,8 +743,11 @@ export default class Enemies {
         // a shot when a bullet was actually created (fireAt can return null).
         const due = diveShotsDue(elapsed, this.waveCfg.fire);
         if (player && due > d.shotsFired) {
+          // Dive/scheduled shot: aimed at the player, so marked aimed for
+          // the fair-shot chokepoint (v3 M1b fire-line + cone clamp).
           const bullet = this.enemyBullets.fireAt(
-            enemy.x, enemy.y + 10, player.x, player.y);
+            enemy.x, enemy.y + 10, player.x, player.y, undefined,
+            { aimed: true });
           if (bullet) d.shotsFired = due;
         }
         if (elapsed >= d.duration) this.beginReturn(enemy);
