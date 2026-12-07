@@ -2,7 +2,7 @@
 // the hit flash and the roster debug seam (extracted from
 // src/scenes/Game.js unchanged — M2 split).
 import { canDamage } from '../../logic/hues.js';
-import { statsFor } from '../../logic/enemyTypes.js';
+import { effectiveStats } from '../../logic/enemyTypes.js';
 import { mergeDropMods } from '../../logic/shards.js';
 import { rollDrop } from '../../logic/economy.js';
 import { spawnScorePopup } from './fx.js';
@@ -40,6 +40,20 @@ export function onBulletHitEnemy(scene, bullet, enemy) {
   // GameOver must equal the score shown on the HUD.
   if (scene.stoppingAt !== null) return;
   if (!bullet.active || !enemy.active || enemy.hp <= 0) return;
+  // Guardian link (v3 M5): while a living guardian shields this enemy, it
+  // takes NO damage from ANY source — matching hits, wrong-hue chips and
+  // shockwaves alike — and every hit just sparks gray at the impact point.
+  // The bullet passes through (it is not consumed) and NO chip is applied:
+  // a chip could never bypass the link, any more than it bypasses the
+  // guardian's own shield.
+  if (isGuardianShielded(enemy)) {
+    const now = scene.time.now;
+    if (now - (bullet.lastSparkAt ?? -Infinity) >= SPARK_COOLDOWN_MS) {
+      bullet.lastSparkAt = now;
+      scene.missFx.explode(3, bullet.x, bullet.y);
+    }
+    return;
+  }
   const eff = scene.runEffects;
   if (!canDamage(bullet.hue, enemy.hue)) {
     const now = scene.time.now;
@@ -81,9 +95,22 @@ export function onBulletHitEnemy(scene, bullet, enemy) {
 /**
  * A wrong-hue chip landed (Phase Rounds / Hue Storm): damage goes through
  * the normal pipeline (which chills for Frost Rounds too — a chip is a hit).
+ * On a GUARDIAN with its shield up this chips the SHIELD, never the core
+ * (damageEnemy routes it — documented decision).
  */
 function chipEnemy(scene, enemy, dmg) {
   damageEnemy(scene, enemy, dmg);
+}
+
+/**
+ * Is this enemy a living guardian's LINKED ally (v3 M5)? The guardian may
+ * be anywhere (formation or diving) but must be alive for the link to hold.
+ * @param {object} enemy
+ * @returns {boolean}
+ */
+export function isGuardianShielded(enemy) {
+  return !!(enemy.linkedFrom && enemy.linkedFrom.active
+    && enemy.linkedFrom.hp > 0);
 }
 
 /**
@@ -111,7 +138,21 @@ export function applyFrost(scene, enemy) {
  * @param {boolean} [crit=false] the killing hit critted (gold flash)
  */
 export function damageEnemy(scene, enemy, dmg = 1, crit = false) {
-  if (!enemy.active || enemy.hp <= 0) return;
+  if (!enemy.active || enemy.hp <= 0) return false;
+  // Guardian link (v3 M5): a linked ally is invulnerable while its
+  // guardian lives — this gates EVERY damage path (debugHitType, shockwave
+  // / Nova Flip, Kinetic Leap rams, chips), not just bullets.
+  if (isGuardianShielded(enemy)) return false;
+  // Guardian shield (v3 M5): while the shield holds, ALL damage lands on
+  // it — matching hits and wrong-hue chips alike (a chip must never
+  // bypass the shield to reach the core; the shield is a pure hp buffer).
+  // The core hp only starts taking damage once the shield is at 0.
+  if (enemy.type === 'guardian' && (enemy.shield ?? 0) > 0) {
+    enemy.shield = Math.max(0, enemy.shield - dmg);
+    applyFrost(scene, enemy);
+    flashEnemy(scene, enemy);
+    return true; // the hit LANDED (on the shield); the core is untouched
+  }
   // Frost Rounds (v3 M3): matching hits chill the enemy as they land.
   applyFrost(scene, enemy);
   enemy.hp -= dmg;
@@ -119,7 +160,7 @@ export function damageEnemy(scene, enemy, dmg = 1, crit = false) {
     // Armored, not dead: the white hit flash sells the "chipping it down".
     flashEnemy(scene, enemy);
     if (crit) critFlash(scene, enemy.x, enemy.y);
-    return;
+    return true;
   }
   // Juice: shooting a diver down right next to the ship is a big moment —
   // a short shake for that case only (never on formation kills).
@@ -132,24 +173,28 @@ export function damageEnemy(scene, enemy, dmg = 1, crit = false) {
   const dropX = enemy.x;
   const dropY = enemy.y;
   const dropType = enemy.type;
+  const wasElite = enemy.elite === true;
   const eff = scene.runEffects;
   scene.enemies.kill(enemy);
   // Shard drop (M6): one roll on the dedicated drop-rng channel with the
   // run + permanent Scavenger/Wealth mods merged in. Singularity (v3 M3)
   // skips the roll: EVERY enemy drops. Midas Touch multiplies the value.
+  // Elites (v3 M5) roll with dropChance ×1.5 (cap 1) and shardValue +2.
   const amount = eff.dropAll
     ? 1
     : rollDrop(
-      dropType, scene.dropRng, mergeDropMods(eff, scene.permDropMods));
+      dropType, scene.dropRng,
+      { ...mergeDropMods(eff, scene.permDropMods), elite: wasElite });
   if (amount > 0) {
     scene.shardPickups.spawn(
       dropX, dropY, Math.max(1, Math.round(amount * (eff.shardMul ?? 1))));
   }
   // Kills award the type's points (diver 10, splitling 5, sniper 25, ... —
-  // src/logic/enemyTypes.js; wave 1 divers score exactly the v1 10).
-  // Midas Touch halves the score for the rest of the run.
+  // src/logic/enemyTypes.js; elites score ×2). Midas Touch halves the
+  // score for the rest of the run.
   const points = Math.max(
-    1, Math.round(statsFor(enemy.type).points * (eff.scoreMul ?? 1)));
+    1, Math.round(effectiveStats(dropType, wasElite).points
+      * (eff.scoreMul ?? 1)));
   scene.score += points;
   scene.scoreText.setText(`SCORE ${scene.score}`);
   // M9: floating "+N" at the kill position (bounded, white, tank bigger).
@@ -162,6 +207,7 @@ export function damageEnemy(scene, enemy, dmg = 1, crit = false) {
     shockwave(scene, dropX, dropY, eff.stormNovaRadius, 1, 0xffd23f);
   }
   if (crit) critFlash(scene, dropX, dropY);
+  return true; // the kill landed
 }
 
 /** Lucky Charm feedback: a quick gold ring at the impact point. */
@@ -237,18 +283,24 @@ export function flashEnemy(scene, enemy) {
  * any bullets — ?god=1 keeps the player alive while it runs). Returns the
  * number of hits actually applied. Kills go through damageEnemy, so score,
  * flashes and splitter splits all behave exactly like real shots.
+ * Guardian rules (v3 M5) apply through the real pipeline: hits on a
+ * guardian's LINKED ally are blocked (not counted), hits on a shielded
+ * guardian chip the shield. `filter` (optional) narrows the pass to enemies
+ * matching a predicate — e2e uses it to hit one SPECIFIC enemy.
  * @param {import('../Game.js').default} scene
  * @param {string} type enemy type id
  * @param {number} [hits=1] damage per enemy
+ * @param {((enemy: object) => boolean)} [filter] optional enemy predicate
+ * @returns {number} hits actually applied
  */
-export function debugHitType(scene, type, hits = 1) {
+export function debugHitType(scene, type, hits = 1, filter = null) {
   let applied = 0;
   for (const e of [...scene.enemies.group.getChildren()]) {
     if (!e.active || e.type !== type) continue;
+    if (filter && !filter(e)) continue;
     for (let h = 0; h < hits; h++) {
       if (!e.active || e.hp <= 0) break;
-      damageEnemy(scene, e);
-      applied++;
+      if (damageEnemy(scene, e)) applied++;
     }
   }
   return applied;
@@ -269,8 +321,16 @@ export function debugKillN(scene, n = 1) {
   for (const e of [...scene.enemies.group.getChildren()]) {
     if (killed >= n) break;
     if (!e.active || e.hp <= 0) continue;
-    damageEnemy(scene, e, e.hp); // one lethal hit, however tanky
-    killed++;
+    // One lethal hit — except a guardian's shield soaks it first (v3 M5):
+    // keep hitting until the shield falls. A blocked hit (a living
+    // guardian's linked ally) leaves the enemy alive: it just isn't killed.
+    let guard = 0;
+    while (e.active && e.hp + (e.type === 'guardian' ? (e.shield ?? 0) : 0) > 0
+      && guard < 8) {
+      if (!damageEnemy(scene, e, e.hp)) break;
+      guard += 1;
+    }
+    if (!e.active) killed++;
   }
   return killed;
 }

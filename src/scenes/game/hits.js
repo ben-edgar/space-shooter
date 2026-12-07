@@ -6,7 +6,7 @@ import { rollDodge } from '../../logic/dodge.js';
 import { playSfx } from '../../audio/Sfx.js';
 import { AEGIS_RING_SCALE } from './setup.js';
 import { refreshFireRate } from './fire.js';
-import { damageEnemy, shockwave } from './combat.js';
+import { damageEnemy, shockwave, isGuardianShielded } from './combat.js';
 
 // Hit/respawn tuning (ms).
 const SHIP_RESPAWN_DELAY_MS = 1200; // wreck pause before the ship is back
@@ -59,8 +59,17 @@ export function onDivingEnemyHitPlayer(scene, _sprite, enemy) {
   // armored diver can even survive the low levels. Without the upgrade the
   // collision is still "not a kill-by-shot": the enemy pops silently and
   // reaches the player (reaching you is the enemy's win, not your reward).
+  // Guardian link (v3 M5, documented choice): a body slam STILL hits the
+  // PLAYER (the link never protects the ship), but a shielded LINKED ALLY
+  // is not killed by the contact either — the link is absolute, so the
+  // ally survives unharmed with a gray spark pop at the impact point and
+  // keeps flying its dive. Non-linked enemies keep the v2 kill-on-contact
+  // behavior; the Kinetic Leap path needs no special case (damageEnemy
+  // already gates every damage source behind the link).
   if ((scene.runEffects.ramDamage ?? 0) > 0) {
     damageEnemy(scene, enemy, scene.runEffects.ramDamage);
+  } else if (isGuardianShielded(enemy)) {
+    scene.missFx.explode(6, enemy.x, enemy.y);
   } else {
     scene.enemies.kill(enemy);
   }

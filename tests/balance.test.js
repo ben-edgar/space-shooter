@@ -84,14 +84,16 @@ test('economy: a wave-4 player banks ~25 shards (DESIGN: 25–45 band, upper bou
 });
 
 test('economy: a wave-6 player banks ~45 shards (DESIGN: 25–45 band, upper bound)', () => {
-  // Landed: ~52.8. The 28-enemy wave-6 grid pays ~16.6/wave; the real-play
-  // figure after collision attrition is ~45–48. Keep the bound under 55.
+  // Landed: ~53.0 (the M5 flinker debut nudges the wave-6 haul up ~0.2/wave
+  // against the pre-M5 ~52.8). The real-play figure after collision attrition
+  // is ~45–48. Keep the bound under 55.
   assert.ok(P.cum[6] >= 45 && P.cum[6] <= 55,
     `cum(wave 6) = ${P.cum[6].toFixed(1)}, want ~45+attrition (band 45–55)`);
 });
 
 test('economy: a wave-10 player banks 90–140 shards (DESIGN target, as-is)', () => {
-  // Landed: ~134.6 — inside the design band even before attrition.
+  // Landed: ~138.9 — inside the design band even before attrition (the M5
+  // flinker/guardian/miner ramp pushes it up from the pre-M5 ~134.6).
   assert.ok(P.cum[10] >= 90 && P.cum[10] <= 140,
     `cum(wave 10) = ${P.cum[10].toFixed(1)}, want 90–140`);
 });
@@ -106,13 +108,16 @@ test('economy: the wasp (100 shards) is affordable after ~3 new-player runs', ()
     'the first ship unlock stays priced at 100');
 });
 
-test('economy: per-wave drops rise then plateau (waves 7–15 flat, never falling)', () => {
-  for (let w = 2; w <= 7; w++) {
+test('economy: per-wave drops rise then plateau (waves 9–15 flat, never falling)', () => {
+  // M5: flinker (wave 6), guardian (7) and miner (8) ramp the curve up
+  // through wave 8; their mix caps land at wave 9, so the plateau moved
+  // from wave 7 to wave 9 (intended behavior change, DESIGN v3-M5).
+  for (let w = 2; w <= 8; w++) {
     assert.ok(P.perWave[w] >= P.perWave[w - 1],
       `wave ${w} pays less than wave ${w - 1}`);
   }
-  for (let w = 8; w <= 15; w++) {
-    assert.ok(Math.abs(P.perWave[w] - P.perWave[7]) < 1e-9,
+  for (let w = 9; w <= 15; w++) {
+    assert.ok(Math.abs(P.perWave[w] - P.perWave[9]) < 1e-9,
       `plateau broken at wave ${w}`);
   }
 });
@@ -132,8 +137,10 @@ test('difficulty: total formation hp per wave is non-decreasing, waves 1–15', 
     assert.ok(hp[w] >= hp[w - 1] - 1e-9,
       `wave ${w + 1} fields less total hp (${hp[w].toFixed(1)}) than wave ${w} (${hp[w - 1].toFixed(1)})`);
   }
-  // Plateau from wave 7 on.
-  assert.ok(Math.abs(hp[14] - hp[6]) < 1e-9, 'plateau hp broken');
+  // Plateau from wave 9 on (the M5 late types — flinker 6, guardian 7,
+  // miner 8 — finish ramping at wave 9; guardians carry +2 shield hp on
+  // top of the core hp modeled here, so the real soak only grows).
+  assert.ok(Math.abs(hp[14] - hp[8]) < 1e-9, 'plateau hp broken');
 });
 
 test('difficulty: wave 1 is clearly the easiest (the v1 opener)', () => {
@@ -141,7 +148,8 @@ test('difficulty: wave 1 is clearly the easiest (the v1 opener)', () => {
   assert.equal(w1.count, 8);
   assert.equal(w1.cyanRatio, 0); // pure magenta
   assert.deepEqual(typeMixFor(1), {
-    diver: 60, sniper: 0, tank: 0, splitter: 0, kamikaze: 0, splitling: 0,
+    diver: 60, sniper: 0, tank: 0, splitter: 0, kamikaze: 0,
+    flinker: 0, guardian: 0, miner: 0, splitling: 0,
   });
   // The slowest dive schedule and the gentlest fire schedule of any wave.
   assert.equal(w1.dive.firstDelayMs, waveConfig(1).dive.firstDelayMs);
@@ -203,7 +211,8 @@ test('economy: the projection matches economy.rollDrop in expectation', () => {
   // the splitter's OWN drop only — its splitlings roll separately when THEY
   // die, which is why expectedDropPerKill adds the children on top.
   const rng = makeRng(1234);
-  for (const type of ['diver', 'sniper', 'kamikaze', 'tank', 'splitter', 'splitling']) {
+  for (const type of ['diver', 'sniper', 'kamikaze', 'tank', 'splitter', 'splitling',
+    'flinker', 'guardian', 'miner']) {
     let total = 0;
     const n = 200000;
     for (let i = 0; i < n; i++) total += rollDrop(type, rng, {});

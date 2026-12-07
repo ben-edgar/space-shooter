@@ -146,14 +146,22 @@ The roster (data in `src/logic/ships.js`):
 | **Bulwark** | 250 ◆ | Wide hexagonal hull (bigger hitbox, 1.2×). Slow (190) but 4 lives **and starts each wave with an Aegis shield charge**. |
 | **Prism** | 400 ◆ | Two-tone diamond. Its gun **alternates magenta/cyan shot by shot** regardless of your hue — the flip key is decorative for its gun (the HUD shows an `ALT` tag). |
 
-From wave 2 on, the formation mixes a five-strong roster — shape and behavior
+From wave 2 on, the formation mixes a widening roster — shape and behavior
 go together (data in `src/logic/enemyTypes.js`): **triangles** are basic
  Divers, **diamonds** are Snipers that hold the top row and fire aimed shots,
 **big hexagons** are 4-hp Tanks that flash when chipped and speed up when hurt,
 **rings** are Splitters that burst into two quick **square** Splitlings on
 death, and **darts** are Kamikazes that skip the formation and dive at you
-dead straight. Kills score by type (10 / 25 / 40 / 15 / 20 / 5 points); the
-high score is kept locally.
+dead straight. Three late arrivals join from wave 6: **hollow diamonds** are
+Flinkers that flip hue every 2.5 s (a glow swells just before each flip);
+**ringed hexagons** are Guardians whose 2-hp shield soaks hits first and
+whose linked row-neighbor takes NO damage until the Guardian dies (follow
+the link line); **wide triangles** are Miners that hover high and drop hue
+carrying **mines** — shoot a mine in ITS hue to pop it, any other hue (and
+every Phase Rounds chip) passes through. From wave 10, 12% of spawns roll
+**Elites**: a pulsing white outline, double hp, double points, +50% drop
+chance and +2 shard value. Kills score by type (10 / 25 / 40 / 15 / 20 / 5 /
+30 / 45 / 35 points, elites ×2); the high score is kept locally.
 
 | Key | Action |
 | --- | --- |
@@ -270,9 +278,10 @@ Then open <http://localhost:8080>.
   (spend is deducted from the run's banked shards at run end), e.g.
   `?runShards=55` to watch the reroll price climb 10 → 20 → 40 → 80 (cap 80).
 - `?god=1` (or `god=true`) — debug seam: the player ignores all enemy damage
-  (bullets and dives). Used by the e2e roster tests to check tough waves;
-  combined with the in-scene `debugHitType(type, hits)` helper the tests can
-  damage or kill specific enemy types without shooting them. The in-scene
+  (bullets, dives and mines). Used by the e2e roster tests to check tough
+  waves; combined with the in-scene `debugHitType(type, hits[, filter])`
+  helper the tests can damage or kill specific enemy types (or one specific
+  enemy, via a filter predicate) without shooting them. The in-scene
   `debugEndRun()` method ends the run immediately (bypasses lives and god
   mode) so specs can reach GameOver deterministically.
 - `?shards=N` — debug seam: spawn N shard pickups (clamped to 1..40) in a row

@@ -291,8 +291,15 @@ export function timeBookkeeping(scene) {
   for (const e of scene.enemies.group.getChildren()) {
     if (!e.active) continue;
     // frostUntil: the Frost Rounds chill deadline (v3 M3).
-    targets.push({ obj: e, keys: ['settleTimeMs', 'nextShotAt', 'frostUntil'] });
+    // nextDropAt: the miner's mine-drop clock (v3 M5).
+    targets.push({ obj: e, keys: ['settleTimeMs', 'nextShotAt', 'frostUntil', 'nextDropAt'] });
     if (e.dive) targets.push({ obj: e.dive, keys: ['startedAt'] });
+  }
+  for (const m of scene.mines.group.getChildren()) {
+    if (!m.active) continue;
+    // bornAt: the mine's drift clock — the closed-form drift reads
+    // (now - bornAt), so it must shift over a pause like every deadline.
+    targets.push({ obj: m, keys: ['bornAt'] });
   }
   return targets;
 }

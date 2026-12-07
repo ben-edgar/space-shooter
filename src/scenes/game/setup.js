@@ -6,6 +6,7 @@ import Bullets from '../../entities/Bullets.js';
 import BulletTrails from '../../entities/BulletTrails.js';
 import EnemyBullets from '../../entities/EnemyBullets.js';
 import Enemies from '../../entities/Enemies.js';
+import Mines from '../../entities/Mines.js';
 import ShardPickups from '../../entities/ShardPickups.js';
 import {
   seededRngChannels, godMode, requestedShipId, runShardGrant,
@@ -130,11 +131,13 @@ export function initRunState(scene) {
  * kamikaze/splitling draws for that reason. Visual-only randomness like
  * camera shake stays on Math.random.
  * @param {import('../Game.js').default} scene
- * @returns {{enemyRng: () => number, typeRng: () => number}} the two channels
- *   the caller wires into Enemies (dive visuals) and the roster picker
+ * @returns {{enemyRng: () => number, typeRng: () => number,
+ *            eliteRng: () => number, mineRng: () => number}} the channels
+ *   the caller wires into Enemies (dive visuals), the roster picker, the
+ *   elite rolls and the mine drifts
  */
 export function installRngChannels(scene) {
-  const channels = seededRngChannels(6);
+  const channels = seededRngChannels(8);
   scene.rng = channels ? channels[0] : Math.random; // hue assignment etc.
   scene.diveRng = channels ? channels[1] : Math.random; // dive scheduler
   const enemyRng = channels ? channels[2] : Math.random; // dive visuals
@@ -150,7 +153,14 @@ export function installRngChannels(scene) {
   // kill order under ?seed=N — and drop rolls never shift the hue/dive/
   // type/card streams above.
   scene.dropRng = channels ? channels[5] : Math.random;
-  return { enemyRng, typeRng };
+  // Elite rolls (v3 M5) get a seventh channel: exactly one draw per
+  // formation slot (elite or not — the count is fixed, so ?seed=N stays
+  // reproducible) and the channel never shifts the streams above.
+  scene.eliteRng = channels ? channels[6] : Math.random;
+  // Mine sway-phase draws (v3 M5) get an eighth channel: one draw per mine
+  // dropped, so mine drifts replay identically under ?seed=N.
+  scene.mineRng = channels ? channels[7] : Math.random;
+  return { enemyRng, typeRng, eliteRng: scene.eliteRng, mineRng: scene.mineRng };
 }
 
 /**
@@ -236,8 +246,12 @@ export function setupWorld(scene, rngs, runSave) {
   scene.enemyBullets = new EnemyBullets(scene);
   scene.enemies = new Enemies(scene, scene.enemyBullets, {
     rng: rngs.enemyRng,
+    eliteRng: rngs.eliteRng,
     boomStyle: scene.boomStyle,
   });
+  // Mines (v3 M5): dropped by miners, hue-colored and destructible — their
+  // own manager, not EnemyBullets (documented in src/entities/Mines.js).
+  scene.mines = new Mines(scene, { rng: rngs.mineRng });
   /** Roster picks for the current/next formation (dedicated rng channel). */
   scene.typeRng = rngs.typeRng;
   // ?god=1 debug seam: the player ignores ALL enemy damage (bullets and
@@ -280,6 +294,14 @@ export function setupWorld(scene, rngs, runSave) {
   scene.physics.add.overlap(
     scene.bullets.group, scene.enemies.group,
     scene.onBulletHitEnemy, undefined, scene);
+  // Mines (v3 M5): matching-hue shots pop them; touching the ship hurts
+  // (i-frames / Aegis / dodge all apply — scenes/game/mines.js).
+  scene.physics.add.overlap(
+    scene.bullets.group, scene.mines.group,
+    scene.onBulletHitMine, undefined, scene);
+  scene.physics.add.overlap(
+    scene.mines.group, scene.player.sprite,
+    scene.onMineHitPlayer, undefined, scene);
 
   const fx = createPlayerFx(scene);
   scene.playerFx = fx.playerFx;

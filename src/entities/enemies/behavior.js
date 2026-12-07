@@ -6,12 +6,20 @@ import {
   formationSlots,
   flyInDelay,
   flyInStart,
+  guardianNeighborCol,
 } from '../../logic/formation.js';
 import { diveShotsDue } from '../../logic/dive.js';
 import { assignWaveHues } from '../../logic/hues.js';
 import { waveConfig } from '../../logic/waves.js';
-import { statsFor } from '../../logic/enemyTypes.js';
-import { kamikazeDiveDelayMs, SNIPER_FIRST_SHOT_MS } from '../../logic/roster.js';
+import {
+  statsFor, effectiveStats, rollElite, GUARDIAN_SHIELD_HP,
+} from '../../logic/enemyTypes.js';
+import { flinkerPhase, flinkerHueFor } from '../../logic/flinker.js';
+import {
+  kamikazeDiveDelayMs, SNIPER_FIRST_SHOT_MS,
+  MINER_HOVER_RATIO, MINER_DROP_MS, MINER_FIRST_DROP_MS,
+  MINER_SWAY_AMPLITUDE, MINER_SWAY_PERIOD_MS,
+} from '../../logic/roster.js';
 import { playfieldOf } from '../../ui/viewport.js';
 import {
   ENEMY_W, SPACING_Y, TOP_Y,
@@ -72,20 +80,69 @@ export function spawnFormation(mgr, cfg = waveConfig(1), rng = Math.random, type
     /** Roster type id (src/logic/enemyTypes.js); stats + behavior key it. */
     enemy.type = type;
     enemy.behavior = stats.behavior;
-    enemy.hp = stats.hp;
-    // Only 'formation' behaviors join the dive scheduler; snipers never
-    // dive at all and kamikazes launch their own one-shot straight dive.
-    enemy.diveEligible = stats.behavior === 'formation';
+    // Elites (v3 M5): rolled on the dedicated elite channel (mgr.eliteRng)
+    // so ?seed=N stays deterministic without shifting the other streams.
+    // The roll short-circuits rather than always drawing: rollElite returns
+    // false WITHOUT touching the rng before wave 10 (ELITE_FIRST_WAVE), and
+    // the splitling check skips the draw too — so the draw count depends on
+    // the wave and roster, but is fully determined by them (reproducible).
+    // Elites can be any type but splitlings (which never spawn in a
+    // formation anyway).
+    const elite = type !== 'splitling' && rollElite(cfg.wave, mgr.eliteRng);
+    enemy.elite = elite;
+    enemy.hp = elite ? effectiveStats(type, true).hp : stats.hp;
+    if (elite) {
+      // Glowing outline: a white ring that pulses on the enemy (M5).
+      enemy.eliteRing = mgr.scene.add.image(start.x, start.y, 'ring')
+        .setTint(0xffffff).setDepth(4).setScale(1).setAlpha(0.5);
+      mgr.scene.tweens.add({
+        targets: enemy.eliteRing,
+        scale: 1.35,
+        alpha: 0.95,
+        duration: 450,
+        yoyo: true,
+        repeat: -1,
+        ease: 'Sine.easeInOut',
+      });
+    }
+    // Only 'formation'-family behaviors join the dive scheduler; snipers
+    // never dive, kamikazes launch their own one-shot straight dive, and
+    // miners hold their hover row instead (v3 M5). Flinkers and guardians
+    // dive like divers (their gimmicks ride along).
+    enemy.diveEligible = stats.behavior === 'formation'
+      || stats.behavior === 'flinker'
+      || stats.behavior === 'guardian';
     if (stats.behavior === 'kamikaze') {
       // One rng draw per kamikaze so a group fans out instead of all
       // launching on the same frame (mgr.rng is the seeded enemy channel).
       enemy.kamiDelayMs = kamikazeDiveDelayMs(mgr.rng);
+    }
+    if (stats.behavior === 'flinker') {
+      // Hue-flip clock (v3 M5): accumulated like swayT (clamped, slowed)
+      // so Slow Field / Frost scale it smoothly; baseHue is the spawn hue
+      // the pure flinkerHueFor flips from.
+      enemy.baseHue = hue;
+      enemy.flinkT = 0;
+      enemy.appliedFlipIndex = 0;
+      enemy.flinkIndex = 0;
+      enemy.flinkTelegraph = false;
+    }
+    if (stats.behavior === 'guardian') {
+      // Shield 2 hp (v3 M5): shown as a bright ring riding the enemy; the
+      // core hp only takes damage once the shield is at 0.
+      enemy.shield = GUARDIAN_SHIELD_HP;
+      enemy.shieldRing = mgr.scene.add.image(start.x, start.y, 'ring')
+        .setTint(0xffffff).setDepth(4).setScale(1.6).setAlpha(0.75);
     }
     enemy.baseX = targetX;
     enemy.baseY = targetY;
     // Grid slot index: lets relayout() re-derive baseX/baseY against a new
     // playfield rect after a viewport resize (M1 review: stale coordinates).
     enemy.slotIndex = i;
+    // Row/col of the slot: the guardian link reads these to find the
+    // closest column neighbor at spawn (v3 M5).
+    enemy.slotRow = slot.row;
+    enemy.slotCol = slot.col;
     enemy.state = 'entering';
     enemy.swayPhase = slot.col * SWAY_PHASE_STEP;
     // Sway room shrinks as the formation widens so edge drones (and their
@@ -112,10 +169,49 @@ export function spawnFormation(mgr, cfg = waveConfig(1), rng = Math.random, type
           if (enemy.behavior === 'sniper') {
             enemy.nextShotAt = enemy.settleTimeMs + SNIPER_FIRST_SHOT_MS;
           }
+          if (enemy.behavior === 'miner') {
+            // Miners (v3 M5) leave the grid row and fly to the hover line
+            // (~35% of the playfield), then sway in place and drop mines.
+            const field2 = playfieldOf(mgr.scene);
+            enemy.hoverY = field2.y + field2.height * MINER_HOVER_RATIO;
+            enemy.state = 'flying-to-hover';
+            mgr.scene.tweens.add({
+              targets: enemy,
+              y: enemy.hoverY,
+              duration: 700,
+              ease: 'Sine.easeOut',
+              onComplete: () => {
+                if (!enemy.active) return;
+                enemy.state = 'hovering';
+                enemy.hoverT = 0;
+                enemy.nextDropAt = mgr.scene.time.now + MINER_FIRST_DROP_MS;
+              },
+            });
+          }
         }
       },
     });
   });
+  // Guardian links (v3 M5): each guardian picks the closest COLUMN neighbor
+  // in its row at spawn (left wins the tie — src/logic/formation.js).
+  // While the guardian lives, that ally takes NO damage (any hue, chip or
+  // shockwave alike); the link line is drawn between them every frame and
+  // breaks when the guardian dies (Enemies.kill).
+  const byCell = new Map();
+  for (const enemy of mgr.group.getChildren()) {
+    if (!enemy.active) continue;
+    byCell.set(`${enemy.slotRow},${enemy.slotCol}`, enemy);
+  }
+  for (const guardian of mgr.group.getChildren()) {
+    if (!guardian.active || guardian.behavior !== 'guardian') continue;
+    const allyCol = guardianNeighborCol(guardian.slotCol, cols);
+    const ally = allyCol === null ? null
+      : byCell.get(`${guardian.slotRow},${allyCol}`);
+    if (ally && ally !== guardian) {
+      guardian.linkedAlly = ally;
+      ally.linkedFrom = guardian;
+    }
+  }
   return true;
 }
 
@@ -185,6 +281,34 @@ export function updateFormation(mgr, timeMs, player = null) {
     }
     const slow = Math.max(MIN_SLOW_FACTOR,
       1 - globalSlow - (chilled ? frostPct : 0));
+    // Flinker hue-flip clock (v3 M5): runs in EVERY state (a diving
+    // flinker keeps blinking) on the clamped, slowed delta — the pure
+    // schedule lives in src/logic/flinker.js. On a flip the sprite swaps
+    // to the other hue's texture; during the 400 ms telegraph it swells
+    // and glows so the flip is readable.
+    if (enemy.behavior === 'flinker') {
+      enemy.flinkT = (enemy.flinkT ?? 0) + dt * slow;
+      const phase = flinkerPhase(enemy.flinkT);
+      enemy.flinkIndex = phase.index;
+      enemy.flinkTelegraph = phase.telegraph;
+      if (phase.index !== (enemy.appliedFlipIndex ?? 0)) {
+        enemy.appliedFlipIndex = phase.index;
+        enemy.hue = flinkerHueFor(enemy.baseHue, phase.index);
+        enemy.setTexture(enemyTextureKey('flinker', enemy.hue));
+      }
+      enemy.setScale(phase.telegraph ? 1.3 : 1);
+    }
+    // Cosmetic rings ride their enemy every frame (elite glow, guardian
+    // shield). The shield ring's alpha/scale read the CURRENT shield hp so
+    // chipping it down is visible without any cross-module updates.
+    if (enemy.eliteRing) enemy.eliteRing.setPosition(enemy.x, enemy.y);
+    if (enemy.shieldRing) {
+      enemy.shieldRing.setPosition(enemy.x, enemy.y);
+      const sh = Math.max(0, enemy.shield ?? 0);
+      enemy.shieldRing.setVisible(sh > 0);
+      enemy.shieldRing.setAlpha(sh >= 2 ? 0.75 : 0.4);
+      enemy.shieldRing.setScale(sh >= 2 ? 1.6 : 1.35);
+    }
     if (enemy.state === 'formation') {
       if (enemy.behavior === 'kamikaze') {
         // Kamikazes skip the sway: parked dead straight, they launch one
@@ -210,6 +334,26 @@ export function updateFormation(mgr, timeMs, player = null) {
           && enemy.nextShotAt !== null && timeMs >= enemy.nextShotAt) {
           fireSniperShot(mgr, enemy, player, timeMs, fireMul);
         }
+      }
+    } else if (enemy.state === 'flying-to-hover') {
+      // Miner transit (v3 M5): the hover tween carries it; nothing to do.
+      anyFlying = true;
+    } else if (enemy.state === 'hovering') {
+      // Miners (v3 M5) hold the hover row: a gentle sway in place plus a
+      // mine drop on a fixed 1.8 s clock (the clock is the sniper pattern:
+      // loop time, pause-shifted via timeBookkeeping). The drop goes to the
+      // Mines manager — mines are hue-colored destructible entities, NOT
+      // enemy bullets (documented in src/entities/Mines.js).
+      enemy.hoverT = (enemy.hoverT ?? 0) + dt * slow;
+      const hoverSeconds = enemy.hoverT / 1000;
+      const ramp = swayRamp(hoverSeconds, 1.2);
+      enemy.x = enemy.baseX + swayOffset(
+        hoverSeconds, MINER_SWAY_AMPLITUDE,
+        1000 / MINER_SWAY_PERIOD_MS, enemy.swayPhase) * ramp;
+      if (mgr.scene.mines && enemy.nextDropAt !== null
+        && timeMs >= enemy.nextDropAt) {
+        mgr.scene.mines.spawn(enemy.x, enemy.y + 16, enemy.hue);
+        enemy.nextDropAt = timeMs + MINER_DROP_MS;
       }
     } else if (enemy.state === 'diving') {
       const d = enemy.dive;
@@ -250,6 +394,21 @@ export function updateFormation(mgr, timeMs, player = null) {
       // are not counted as flying in.
       anyFlying = true;
     }
+  }
+  // Guardian link lines (v3 M5): one hue-tinted line per alive guardian
+  // whose linked ally is still alive — visible proof of who is shielded.
+  // The shielded ally itself gets a faint white ring so the player can see
+  // WHICH drone the link protects.
+  mgr.linkFx.clear();
+  for (const enemy of mgr.group.getChildren()) {
+    if (!enemy.active || enemy.behavior !== 'guardian') continue;
+    const ally = enemy.linkedAlly;
+    if (!ally || !ally.active || enemy.hp <= 0) continue;
+    mgr.linkFx.lineStyle(4, enemy.hue, 0.25);
+    mgr.linkFx.lineBetween(enemy.x, enemy.y, ally.x, ally.y);
+    mgr.linkFx.lineStyle(1.5, 0xffffff, 0.6);
+    mgr.linkFx.lineBetween(enemy.x, enemy.y, ally.x, ally.y);
+    mgr.linkFx.strokeCircle(ally.x, ally.y, 20);
   }
   mgr.flying = anyFlying;
 }

@@ -60,6 +60,21 @@ export function formationSlots(rows, cols, spacingX = 64, spacingY = 48) {
 }
 
 /**
+ * The guardian's LINKED ally column (v3 M5): the closest COLUMN neighbor in
+ * the same row — the slot a guardian spawns beside. Left neighbor wins the
+ * (always equidistant) tie; a lone edge column links inward. Returns null
+ * only for a 1-column formation (no neighbor exists).
+ * @param {number} col the guardian's 0-based column
+ * @param {number} cols the formation's column count
+ * @returns {number|null} the ally's column, or null when there is none
+ */
+export function guardianNeighborCol(col, cols) {
+  if (cols <= 1) return null;
+  if (col > 0) return col - 1;
+  return col + 1; // right edge links inward
+}
+
+/**
  * Fly-in delay for the i-th enemy so they arrive staggered, in seconds.
  * @param {number} index 0-based index in the formation (row-major)
  * @param {number} stagger seconds between consecutive enemies

@@ -19,6 +19,9 @@ const TYPE_SIZES = {
   kamikaze: 22, // dart/arrow
   tank: 32, // big hexagon
   splitter: 22, // ring
+  flinker: 20, // hollow diamond (v3 M5)
+  guardian: 28, // hex inside a shield ring (v3 M5)
+  miner: 26, // wide triangle (v3 M5)
 };
 
 /** Texture key for one type+hue pair (generated on demand, both hues eager). */
@@ -99,6 +102,59 @@ const SHAPES = {
     g.strokeCircle(cx, cx, s / 2 - 1);
     g.lineStyle(1.5, stroke, 0.7);
     g.strokeCircle(cx, cx, s / 2 - s * 0.26);
+  },
+  // v3 M5 -------------------------------------------------------------
+  flinker(g, s, hue, stroke) {
+    const cx = s / 2;
+    // HOLLOW diamond (the sniper's is solid): a bright hue edge around a
+    // dark core with a glowing center dot — the blinking beacon.
+    const pts = [
+      { x: cx, y: 1 }, { x: s - 1, y: cx }, { x: cx, y: s - 1 }, { x: 1, y: cx },
+    ];
+    g.fillStyle(hue, 0.35);
+    g.fillPoints(pts, true);
+    g.lineStyle(2.5, hue, 1);
+    g.strokePoints(pts, true);
+    g.lineStyle(1, stroke, 1);
+    g.strokePoints(pts, true);
+    g.fillStyle(0xffffff, 0.9);
+    g.fillCircle(cx, cx, 2.5);
+  },
+  guardian(g, s, hue, stroke) {
+    const cx = s / 2;
+    // Hex core (smaller than the tank's) INSIDE a separate ring: the shield
+    // read is the gap between hull and ring. The live shield ring visual is
+    // a separate image that tracks the enemy (behavior.js).
+    const r = s * 0.28;
+    const pts = [];
+    for (let i = 0; i < 6; i++) {
+      const a = (Math.PI / 3) * i - Math.PI / 2;
+      pts.push({ x: cx + r * Math.cos(a), y: cx + r * Math.sin(a) });
+    }
+    g.fillStyle(hue, 1);
+    g.fillPoints(pts, true);
+    g.lineStyle(1.5, stroke, 1);
+    g.strokePoints(pts, true);
+    g.fillStyle(0x05010f, 1);
+    g.fillCircle(cx, cx, 3);
+    // Faint static halo where the shield ring rides (the live ring image
+    // sits on top at GUARDIAN_SHIELD_HP scale).
+    g.lineStyle(1.5, hue, 0.4);
+    g.strokeCircle(cx, cx, s / 2 - 1.5);
+  },
+  miner(g, s, hue, stroke) {
+    const cx = s / 2;
+    // Wide flat-bottom triangle with a cargo notch: reads as a hauler.
+    const pts = [
+      { x: s - 1, y: s * 0.3 }, { x: 1, y: s * 0.3 }, { x: cx, y: s - 2 },
+    ];
+    g.fillStyle(hue, 1);
+    g.fillPoints(pts, true);
+    g.lineStyle(2, stroke, 1);
+    g.strokePoints(pts, true);
+    // Cargo bay: dark slot along the top edge.
+    g.fillStyle(0x05010f, 1);
+    g.fillRect(cx - 4, s * 0.3 + 2, 8, 4);
   },
 };
 

@@ -44,6 +44,10 @@ export default class Enemies {
    * @param {() => number} [opts.rng=Math.random] gameplay randomness source
    *        (dive swing/duration jitter); the Game injects the seeded ?seed=N
    *        generator here so runs are reproducible
+   * @param {() => number} [opts.eliteRng=Math.random] the dedicated ELITE
+   *        roll channel (v3 M5): rollElite short-circuits before wave 10
+   *        (no draw at all), so ?seed=N stays deterministic without
+   *        shifting the other streams (see behavior.js for the details)
    */
   constructor(scene, enemyBullets, opts = {}) {
     buildEnemyTexture(scene);
@@ -52,6 +56,8 @@ export default class Enemies {
     buildDiamondShardTexture(scene);
     this.scene = scene;
     this.enemyBullets = enemyBullets;
+    /** Seeded elite rolls (v3 M5) — see the opts doc above. */
+    this.eliteRng = opts.eliteRng ?? Math.random;
     /**
      * Equipped BOOM cosmetic (v2 M8): switches the kill explosion's look
      * ('boom.burst' default | 'boom.ring' | 'boom.shatter' | 'boom.supernova').
@@ -79,6 +85,9 @@ export default class Enemies {
     this.embers = emitters.embers;
     this.shards = emitters.shards;
     this.coneFx = emitters.coneFx;
+    // Guardian link lines (v3 M5): one graphics layer redrawn every frame
+    // from updateFormation — the visible proof of the shielding link.
+    this.linkFx = scene.add.graphics().setDepth(3);
   }
 
   /**
@@ -148,6 +157,25 @@ export default class Enemies {
   kill(enemy) {
     if (!enemy.active) return;
     enemy.hp = 0;
+    // v3 M5 cleanup: break the guardian link BOTH ways (the shielded ally
+    // becomes damageable the instant its guardian dies) and drop the
+    // cosmetic rings (elite glow / guardian shield) with their tweens.
+    if (enemy.linkedAlly) {
+      enemy.linkedAlly.linkedFrom = null;
+      enemy.linkedAlly = null;
+    }
+    if (enemy.linkedFrom) {
+      enemy.linkedFrom.linkedAlly = null;
+      enemy.linkedFrom = null;
+    }
+    for (const key of ['eliteRing', 'shieldRing']) {
+      const ring = enemy[key];
+      if (ring) {
+        this.scene.tweens.killTweensOf(ring);
+        ring.destroy();
+        enemy[key] = null;
+      }
+    }
     // Stop the fly-in tween so it can't write to the destroyed sprite.
     this.scene.tweens.killTweensOf(enemy);
     enemy.flyInTween = null;
@@ -175,12 +203,19 @@ export default class Enemies {
     return this.group.countActive(true) === 0 && !this.flying;
   }
 
-  /** X positions and hues of all alive enemies (autopilot targets). */
+  /** X positions and hues of all alive enemies (autopilot targets). The
+   * `shielded` flag marks a guardian-linked ally (v3 M5): the autopilot
+   * deprioritizes it while the guardian lives. */
   aliveTargets() {
     return this.group
       .getChildren()
       .filter((e) => e.active && e.hp > 0)
-      .map((e) => ({ x: e.x, hue: e.hue }));
+      .map((e) => ({
+        x: e.x,
+        hue: e.hue,
+        shielded: !!(e.linkedFrom && e.linkedFrom.active
+          && e.linkedFrom.hp > 0),
+      }));
   }
 
   /** X positions of all alive enemies (kept for debugging/tools). */

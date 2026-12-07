@@ -67,8 +67,8 @@
     "timeout": 8000
    },
    {
-    "name": "kill the whole formation in one frame; only 12 popups spawn",
-    "eval": "(() => { const g = window.game.scene.getScene('Game'); const ts = [...new Set(g.enemies.group.getChildren().filter((e) => e.active).map((e) => e.type))]; for (const t of ts) g.debugHitType(t, 9); return [g.enemies.group.countActive(true), g.activePopups]; })()",
+    "name": "kill the whole formation (repeat passes while anything lives — a living guardian shields its linked ally, and guardians can chain, M5); only 12 popups spawn",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); let passes = 0; while (g.enemies.group.countActive(true) > 0 && passes < 4) { const ts = [...new Set(g.enemies.group.getChildren().filter((e) => e.active).map((e) => e.type))]; for (const t of ts) g.debugHitType(t, 9); passes++; } return [g.enemies.group.countActive(true), g.activePopups]; })()",
     "expect": {
      "equals": [
       0,

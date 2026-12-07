@@ -2,7 +2,9 @@
 // src/entities/Enemies.js unchanged — M2 split).
 import { formationSlots } from '../../logic/formation.js';
 import { playfieldOf } from '../../ui/viewport.js';
-import { SNIPER_FIRST_SHOT_MS } from '../../logic/roster.js';
+import {
+  SNIPER_FIRST_SHOT_MS, MINER_HOVER_RATIO, MINER_FIRST_DROP_MS,
+} from '../../logic/roster.js';
 import {
   ENEMY_W, SPACING_Y, TOP_Y, SWAY_AMPLITUDE,
 } from './constants.js';
@@ -45,6 +47,13 @@ export function relayoutFormation(mgr, oldField = null, newField = null) {
       enemy.baseX = centerX + slot.x - ((cols - 1) * spacingX) / 2;
       enemy.baseY = field.y + TOP_Y + slot.y;
       enemy.swayAmplitude = swayRoom;
+      // Miners (v3 M5) hover ABOVE the grid: their baseY is the hover line,
+      // not the slot row, once they've left for it.
+      if (enemy.behavior === 'miner'
+        && (enemy.state === 'hovering' || enemy.state === 'flying-to-hover')) {
+        enemy.baseY = field.y + field.height * MINER_HOVER_RATIO;
+        enemy.hoverY = enemy.baseY;
+      }
     }
     if (enemy.state === 'diving' && enemy.dive && oldField) {
       // v3 M1a resize safety (fixes v2's mid-dive quirk): re-project the
@@ -73,6 +82,23 @@ export function relayoutFormation(mgr, oldField = null, newField = null) {
       // keep a stale x and launch their dive from the old field position.
       enemy.x = enemy.baseX;
       enemy.y = enemy.baseY;
+    } else if (slot && enemy.state === 'hovering'
+      && enemy.behavior === 'miner') {
+      // Hovering miners rewrite their x from baseX + sway every frame, but
+      // their y is a fixed hover line: snap onto the new one.
+      enemy.y = enemy.baseY;
+    } else if (slot && enemy.state === 'flying-to-hover'
+      && enemy.behavior === 'miner') {
+      // The fly-to-hover tween targets the OLD hover line (baseY was
+      // re-projected above): kill it and snap onto the new line, then land
+      // in exactly the state the tween's onComplete would have produced
+      // (hovering, sway clock reset, drop clock re-armed) — otherwise the
+      // dead tween would strand the miner mid-transit forever.
+      mgr.scene.tweens.killTweensOf(enemy);
+      enemy.y = enemy.baseY;
+      enemy.state = 'hovering';
+      enemy.hoverT = 0;
+      enemy.nextDropAt = mgr.scene.time.now + MINER_FIRST_DROP_MS;
     }
     // Other 'formation' enemies (divers, snipers, tanks, splitters) are
     // repositioned from baseX + sway on the next update.

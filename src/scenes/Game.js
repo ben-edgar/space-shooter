@@ -34,6 +34,7 @@ import { scatterDebugShards } from './game/fx.js';
 import {
   onBulletHitEnemy, debugHitType, debugKillN, tryNovaFlip,
 } from './game/combat.js';
+import { onBulletHitMine, onMineHitPlayer } from './game/mines.js';
 import {
   onEnemyBulletHitPlayer, onDivingEnemyHitPlayer, consumeAegis,
   debugEndRun, respawnPlayer, hitPlayer, updateAegisVisual,
@@ -179,6 +180,7 @@ export default class Game extends Phaser.Scene {
     this.bullets.relayout(prev, field);
     this.enemyBullets.relayout(prev, field);
     this.shardPickups.relayout(prev, field);
+    this.mines.relayout(prev, field);
 
     // Transient overlays follow the canvas centre too.
     if (this.waveCardText) {
@@ -298,9 +300,14 @@ export default class Game extends Phaser.Scene {
 
     if (!this.player.dead) {
       if (this.demo) {
-        // Threats: enemy bullets plus any diver (the autopilot dodges both).
+        // Threats: enemy bullets, mines and any diver (the autopilot
+        // dodges all three; mines drift, so they join the threat list).
         const divers = this.enemies.diverPositions();
-        const threats = [...this.enemyBullets.positions(), ...divers];
+        const threats = [
+          ...this.enemyBullets.positions(),
+          ...this.mines.positions(),
+          ...divers,
+        ];
         const before = this.player.hue;
         this.player.autopilotUpdate(
           time, this.bullets, this.enemies.aliveTargets(), threats);
@@ -324,6 +331,8 @@ export default class Game extends Phaser.Scene {
     this.bullets.update(time);
     if (this.trailFx) this.trailFx.update(time);
     this.enemyBullets.update();
+    // Mines (v3 M5): closed-form drift + off-screen expiry.
+    this.mines.update();
     // Executor (v3 M3): the kill-buff window lapses on this clock (its
     // deadline is pause-shifted via timeBookkeeping).
     tickExecutor(this, time);
@@ -376,10 +385,12 @@ export default class Game extends Phaser.Scene {
           this.player.sprite.x + (i - (greedy - 1) / 2) * 18,
           this.player.sprite.y - 24, 1);
       }
-      // Sweep leftover enemy bullets so the frozen screen starts clean.
+      // Sweep leftover enemy bullets AND mines so the frozen screen starts
+      // clean (a mine must never outlive the formation that dropped it).
       for (const b of [...this.enemyBullets.group.getChildren()]) {
         if (b.active) b.destroy();
       }
+      this.mines.sweep();
       // Shard sweep (M6): anything left on screen flies to the player over
       // ~600ms and collects there; the upgrade screen waits for the sweep
       // (sweepUntil below), so no shard is ever stranded under the cards.
@@ -418,6 +429,12 @@ export default class Game extends Phaser.Scene {
     onEnemyBulletHitPlayer(this, _sprite, bullet);
   }
 
+  /** Player bullet vs mine (mines.js). */
+  onBulletHitMine(bullet, mine) { onBulletHitMine(this, bullet, mine); }
+
+  /** Mine vs ship (mines.js). */
+  onMineHitPlayer(_sprite, mine) { onMineHitPlayer(this, _sprite, mine); }
+
   /** Diving enemy vs ship (hits.js). */
   onDivingEnemyHitPlayer(_sprite, enemy) {
     onDivingEnemyHitPlayer(this, _sprite, enemy);
@@ -454,8 +471,11 @@ export default class Game extends Phaser.Scene {
   /** Debug seam: end the run immediately (hits.js; e2e seam). */
   debugEndRun() { return debugEndRun(this); }
 
-  /** Debug seam: damage every alive enemy of one type (combat.js; e2e). */
-  debugHitType(type, hits = 1) { return debugHitType(this, type, hits); }
+  /** Debug seam: damage every alive enemy of one type (combat.js; e2e).
+   * Optional `filter` predicate narrows it to specific enemies. */
+  debugHitType(type, hits = 1, filter = null) {
+    return debugHitType(this, type, hits, filter);
+  }
 
   /** Debug seam: kill up to n individual enemies via the real pipeline. */
   debugKillN(n = 1) { return debugKillN(this, n); }
