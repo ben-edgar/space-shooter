@@ -4,10 +4,13 @@
 // the player by the magnet, collected within the pickup radius, and swept to
 // the player when the wave clears. All the rules live in src/logic/shards.js;
 // this class owns the sprites, the sparkle and the sound.
+// v3 M1a: shards live on the full-width playfield, and relayout() re-projects
+// them onto a new rect on resize (fixing v2's accepted stranded-shard quirk).
 import {
   shouldCollect, driftRadius, sweepTargets,
   SHARD_SWEEP_MS, SHARD_DRIFT_SPEED,
 } from '../logic/shards.js';
+import { projectX, clampIntoField } from '../logic/playfield.js';
 import { playSfxInScene } from '../audio/Sfx.js';
 
 /** Gold: neutral currency color, distinct from both enemy hues. */
@@ -178,5 +181,24 @@ export default class ShardPickups {
       });
     }
     return targets.length;
+  }
+
+  /**
+   * Resize safety (v3 M1a): re-project every uncollected, non-sweeping
+   * shard onto the new playfield rect (relative x preserved, clamped inside
+   * the field with a small margin). Swept shards are mid-tween to the
+   * player and land correctly wherever the player is; collected ones are
+   * already gone. This fixes v2's accepted quirk of shards stranded off
+   * screen after a resize.
+   * @param {{x: number, width: number}|null} oldField previous playfield
+   *        rect (null = nothing to re-project)
+   * @param {{x: number, width: number}} field current playfield rect
+   */
+  relayout(oldField, field) {
+    for (const rec of this.shards) {
+      if (rec.collected || rec.sweeping) continue;
+      const x = oldField ? projectX(rec.sprite.x, oldField, field) : rec.sprite.x;
+      rec.sprite.x = clampIntoField(x, field, 8);
+    }
   }
 }

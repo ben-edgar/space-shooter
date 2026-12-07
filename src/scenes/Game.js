@@ -38,8 +38,9 @@ import { wireMuteToggle } from '../audio/muteKey.js';
 import { wireFullscreen } from '../ui/fullscreen.js';
 import { isTouchDevice } from '../ui/touch.js';
 import { wireTouchControls } from '../ui/touchControls.js';
-import { baseOf, onViewportResize } from '../ui/viewport.js';
+import { baseOf, playfieldOf, onViewportResize } from '../ui/viewport.js';
 import { clamp } from '../logic/layout.js';
+import { PLAYFIELD_MARGIN } from '../logic/playfield.js';
 import {
   shouldRespawn, waveConfig, cardPhase, WAVE_CARD_MS,
 } from '../logic/waves.js';
@@ -165,10 +166,11 @@ export default class Game extends Phaser.Scene {
     this.starfield = new Starfield(this);
     initSfx();
 
-    // HUD: everything is laid out against the 540x960 BASE rect (centred in
-    // the EXPAND canvas) with 16px margins, so nothing clips at any size.
-    // Positions are re-applied on every resize (see layoutViewport).
-    const base = baseOf(this);
+    // HUD (v3 M1a): score pinned to the LEFT canvas edge, lives/wave to the
+    // RIGHT canvas edge, hue swatch top-center — all with 16px margins and a
+    // 960-tall full-width playfield. Positions are re-applied on every resize
+    // (see layoutViewport).
+    const field = playfieldOf(this);
 
     // Shards (M6): the run's permanent bonuses come from the SAVE (perm
     // Scavenger adds drop chance, perm Magnetism adds pickup radius); loaded
@@ -226,18 +228,18 @@ export default class Game extends Phaser.Scene {
       },
     });
 
-    this.scoreText = this.add.text(base.x + 16, base.y + 8, 'SCORE 0', {
+    this.scoreText = this.add.text(field.x + 16, field.y + 8, 'SCORE 0', {
       fontFamily: 'monospace',
       fontSize: '16px',
       color: '#ffffff',
     }).setOrigin(0, 0).setDepth(10);
 
     // Shard counter under WAVE on the right: a small gold diamond + the run
-    // count. Right side, not the left: on exact-fit screens the fullscreen
-    // button lives top-left inside the base (src/ui/fullscreen.js).
-    this.shardIcon = this.add.image(base.right - 60, base.y + 67, 'shard')
+    // count. Right side, not the left: the fullscreen button lives top-left
+    // inside the field (src/ui/fullscreen.js).
+    this.shardIcon = this.add.image(field.right - 60, field.y + 67, 'shard')
       .setDepth(10);
-    this.shardText = this.add.text(base.right - 16, base.y + 60, '0', {
+    this.shardText = this.add.text(field.right - 16, field.y + 60, '0', {
       fontFamily: 'monospace',
       fontSize: '14px',
       color: '#ffd23f',
@@ -246,35 +248,35 @@ export default class Game extends Phaser.Scene {
     // Hull perm track (M8): starting lives are the ship's own plus one per
     // Hull tier.
     this.lives = createLivesState(startLives(this.ship, runSave.perm.hull));
-    this.livesText = this.add.text(base.right - 16, base.y + 8, `LIVES ${this.lives.lives}`, {
+    this.livesText = this.add.text(field.right - 16, field.y + 8, `LIVES ${this.lives.lives}`, {
       fontFamily: 'monospace',
       fontSize: '16px',
       color: '#ffffff',
     }).setOrigin(1, 0).setDepth(10);
 
     // Small persistent wave readout under LIVES (the WAVE N card is transient).
-    this.waveText = this.add.text(base.right - 16, base.y + 34, 'WAVE 1', {
+    this.waveText = this.add.text(field.right - 16, field.y + 34, 'WAVE 1', {
       fontFamily: 'monospace',
       fontSize: '14px',
       color: '#9aa0b4',
     }).setOrigin(1, 0).setDepth(10);
 
-    // HUD hue indicator: a "HUE" swatch top-center, filled with the
-    // player's current hue (readable at a glance during the twist).
-    const hudY = base.y + 16;
-    this.hueLabel = this.add.text(base.cx - 22, hudY, 'HUE', {
+    // HUD hue indicator: a "HUE" swatch top-center of the CANVAS, filled
+    // with the player's current hue (readable at a glance during the twist).
+    const hudY = field.y + 16;
+    this.hueLabel = this.add.text(field.cx - 22, hudY, 'HUE', {
       fontFamily: 'monospace',
       fontSize: '14px',
       color: '#ffffff',
     }).setOrigin(1, 0.5).setDepth(10);
     this.hueSwatch = this.add.rectangle(
-      base.cx - 10, hudY, 18, 18, 0xffffff)
+      field.cx - 10, hudY, 18, 18, 0xffffff)
       .setStrokeStyle(1, 0xffffff, 0.7)
       .setDepth(10);
     // Prism's HUD marker (M7): a small "ALT" tag next to the swatch says
     // the gun alternates hues on its own, whatever the swatch shows.
     this.altHueTag = this.ship.special === 'altHue'
-      ? this.add.text(base.cx + 8, hudY, 'ALT', {
+      ? this.add.text(field.cx + 8, hudY, 'ALT', {
         fontFamily: 'monospace',
         fontSize: '12px',
         color: '#ffffff',
@@ -316,8 +318,8 @@ export default class Game extends Phaser.Scene {
     this.god = godMode();
     // The attract backdrop registers no player keys: the autopilot drives
     // the ship and the Title's SPACE handling stays uncontested.
-    // Ship home: centre-bottom of the BASE area (re-applied on resize).
-    this.player = new Player(this, base.cx, base.bottom - 50, {
+    // Ship home: centre-bottom of the PLAYFIELD (re-applied on resize).
+    this.player = new Player(this, field.cx, field.bottom - 50, {
       attract: this.attract,
       ship: this.ship,
       accent: this.accentHex,
@@ -463,8 +465,12 @@ export default class Game extends Phaser.Scene {
       this.pauseButton = touch.pauseButton;
     }
 
-    // Lay everything out against the base rect and keep it there through
-    // window resizes (EXPAND mode changes the canvas size live).
+    // Lay everything out against the playfield rect and keep it there through
+    // window resizes (EXPAND mode changes the canvas size live). Clear the
+    // cached rect first: this scene instance survives restarts, so a stale
+    // rect from the previous run must not be passed as layoutViewport's
+    // "previous" rect.
+    this.playfield = null;
     this.layoutViewport();
     onViewportResize(this, () => this.layoutViewport());
 
@@ -472,11 +478,11 @@ export default class Game extends Phaser.Scene {
     // shard visuals can be screenshotted without killing anything.
     const debugShards = shardSpawnCount();
     if (debugShards > 0) {
-      const rowY = base.y + base.height * 0.45;
+      const rowY = field.y + field.height * 0.45;
       for (let i = 0; i < debugShards; i++) {
         const x = clamp(
-          base.cx + (i - (debugShards - 1) / 2) * 48,
-          base.x + 24, base.right - 24);
+          field.cx + (i - (debugShards - 1) / 2) * 48,
+          field.x + 24, field.right - 24);
         this.shardPickups.spawn(x, rowY);
       }
     }
@@ -485,45 +491,64 @@ export default class Game extends Phaser.Scene {
   }
 
   /**
-   * Re-place every viewport-dependent thing against the current base rect:
-   * physics bounds, HUD, ship home, and any transient overlay (wave card,
-   * pause) that is up right now. Runs at create and on every resize.
+   * Re-place every viewport-dependent thing against the current playfield
+   * rect (v3 M1a: FULL canvas width): physics bounds, HUD, ship home, and
+   * every live thing that would otherwise strand off screen after a
+   * mid-run resize (formation, dives, bullets, shards, drone), plus any
+   * transient overlay (wave card, pause) that is up right now. Runs at
+   * create and on every resize.
    */
   layoutViewport() {
-    const base = baseOf(this);
-    // Gameplay is confined to the guaranteed-visible base area, wherever
-    // the canvas has expanded to.
-    this.physics.world.setBounds(base.x, base.y, base.width, base.height);
+    const prev = this.playfield ?? null; // rect from the previous layout call
+    const field = playfieldOf(this);
+    this.playfield = field;
+    // Gameplay spans the FULL canvas width wherever the canvas has expanded
+    // to — no safe zones, only the 16px playfield margin.
+    this.physics.world.setBounds(field.x, field.y, field.width, field.height);
 
-    // HUD: 16px margins inside the base; the fullscreen button lives in the
-    // bottom-right corner, far below any of these.
-    this.scoreText.setPosition(base.x + 16, base.y + 8);
+    // HUD: 16px margins inside the canvas edges — score pinned LEFT, lives
+    // and wave pinned RIGHT, hue swatch top-center. The fullscreen button
+    // lives far below all of these.
+    this.scoreText.setPosition(field.x + 16, field.y + 8);
     // Shard counter sits BELOW the touch pause button (y+64..y+112 on touch
     // devices — see pauseButtonRect) so it never overlaps it on phones.
-    this.shardIcon.setPosition(base.right - 38, base.y + 128);
-    this.shardText.setPosition(base.right - 16, base.y + 121);
-    this.livesText.setPosition(base.right - 16, base.y + 8);
-    this.waveText.setPosition(base.right - 16, base.y + 34);
-    this.hueLabel.setPosition(base.cx - 22, base.y + 16);
-    this.hueSwatch.setPosition(base.cx - 10, base.y + 16);
-    if (this.altHueTag) this.altHueTag.setPosition(base.cx + 8, base.y + 16);
+    this.shardIcon.setPosition(field.right - 38, field.y + 128);
+    this.shardText.setPosition(field.right - 16, field.y + 121);
+    this.livesText.setPosition(field.right - 16, field.y + 8);
+    this.waveText.setPosition(field.right - 16, field.y + 34);
+    this.hueLabel.setPosition(field.cx - 22, field.y + 16);
+    this.hueSwatch.setPosition(field.cx - 10, field.y + 16);
+    if (this.altHueTag) this.altHueTag.setPosition(field.cx + 8, field.y + 16);
 
-    // The ship's home follows the base; a mid-game resize keeps the ship's
-    // x (clamped into the new base) instead of teleporting it.
-    const px = clamp(this.player.sprite.x, base.x + 16, base.right - 16);
-    const py = base.bottom - 50;
+    // The ship's home follows the playfield; a mid-game resize keeps the
+    // ship's x (clamped into the new field) instead of teleporting it.
+    const px = clamp(this.player.sprite.x, field.x + PLAYFIELD_MARGIN,
+      field.right - PLAYFIELD_MARGIN);
+    const py = field.bottom - 50;
     this.player.startX = px;
     this.player.startY = py;
     if (!this.player.dead) this.player.sprite.setPosition(px, py);
+    // The wing drone rides the ship's offset: snap it along so it never
+    // lags a frame outside the new field (updateDrone eases otherwise).
+    if (this.drone) {
+      this.drone.setPosition(
+        this.player.sprite.x + DRONE_OFFSET.x,
+        this.player.sprite.y + DRONE_OFFSET.y);
+    }
 
-    // Formation enemies hold their slots in base coordinates: re-place them
-    // for the new base rect so a mid-wave resize doesn't leave them off-base.
-    this.enemies.relayout();
+    // Resize safety (v3 M1a): re-project everything in flight by the rect
+    // delta — formation slots and dive control points (Enemies), in-flight
+    // player + enemy bullets, and shard drops. Nothing is stranded off
+    // screen when the window changes mid-run.
+    this.enemies.relayout(prev, field);
+    this.bullets.relayout(prev, field);
+    this.enemyBullets.relayout(prev, field);
+    this.shardPickups.relayout(prev, field);
 
-    // Transient overlays follow the base centre too.
+    // Transient overlays follow the canvas centre too.
     if (this.waveCardText) {
-      const cx = base.cx;
-      const cy = base.y + base.height / 2 - 40;
+      const cx = field.cx;
+      const cy = field.y + field.height / 2 - 40;
       for (const layer of this.waveCardText) layer.setPosition(cx, cy);
     }
     if (this.upgradeScreen) this.upgradeScreen.relayout();

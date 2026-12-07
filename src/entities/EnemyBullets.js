@@ -1,6 +1,9 @@
 // Enemy bullets: small white glowing dots fired by divers (M3). They hurt the
-// player regardless of hue and are destroyed once they leave the base area.
-import { baseOf } from '../ui/viewport.js';
+// player regardless of hue and are destroyed once they leave the playfield.
+// v3 M1a: "playfield" is the full canvas width — enemy shots reach the far
+// left and right, with no safe zones.
+import { playfieldOf } from '../ui/viewport.js';
+import { projectX, clampIntoField } from '../logic/playfield.js';
 
 const BULLET_R = 4;
 const SPEED = 250;
@@ -46,18 +49,35 @@ export default class EnemyBullets {
     return this.fire(x, y, (dx / len) * speed, (dy / len) * speed);
   }
 
-  /** Remove bullets that have flown off any edge of the BASE area. */
+  /** Remove bullets that have flown off any edge of the PLAYFIELD. */
   update() {
-    // Clamp despawn to the base rect (with a small grace past each edge): the
-    // starfield-only margin around the base is not play space.
-    const base = baseOf(this.scene);
+    // Clamp despawn to the playfield rect (v3 M1a: full canvas width, with a
+    // small grace past each edge): the starfield-only margin around the
+    // field is not play space.
+    const field = playfieldOf(this.scene);
     // Iterate a copy: destroy() can mutate the group mid-iteration.
     for (const b of [...this.group.getChildren()]) {
       if (!b.active) continue;
-      if (b.y > base.bottom + 16 || b.y < base.y - 16
-        || b.x < base.x - 16 || b.x > base.right + 16) {
+      if (b.y > field.bottom + 16 || b.y < field.y - 16
+        || b.x < field.x - 16 || b.x > field.right + 16) {
         b.destroy();
       }
+    }
+  }
+
+  /**
+   * Resize safety (v3 M1a): re-project every in-flight bullet's x onto the
+   * new playfield rect and clamp it inside the field (a mid-run resize must
+   * never strand an enemy shot off screen).
+   * @param {{x: number, width: number}|null} oldField previous playfield
+   *        rect (null = nothing to re-project)
+   * @param {{x: number, width: number}} field current playfield rect
+   */
+  relayout(oldField, field) {
+    for (const b of this.group.getChildren()) {
+      if (!b.active) continue;
+      const x = oldField ? projectX(b.x, oldField, field) : b.x;
+      b.x = clampIntoField(x, field, 2);
     }
   }
 

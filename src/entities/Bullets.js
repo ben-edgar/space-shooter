@@ -6,7 +6,8 @@
 // bodies.
 
 import { playSfxInScene } from '../audio/Sfx.js';
-import { baseOf } from '../ui/viewport.js';
+import { playfieldOf } from '../ui/viewport.js';
+import { projectX, clampIntoField } from '../logic/playfield.js';
 import {
   NO_EFFECTS, steerToward, HOMING_RANGE_PX, HOMING_TURN_RATE,
 } from '../logic/runEffects.js';
@@ -135,7 +136,7 @@ export default class Bullets {
   }
 
   /**
-   * Curve homing bullets, then remove bullets that left the BASE area (top,
+   * Curve homing bullets, then remove bullets that left the PLAYFIELD (top,
    * or the sides now that Spread fans exist).
    * @param {number} [time] scene time in ms (dt source for homing)
    */
@@ -145,18 +146,36 @@ export default class Bullets {
         time - this.lastUpdateAt));
     }
     this.lastUpdateAt = time;
-    // Clamp despawn to the base rect (plus one bullet height of grace past
-    // the top edge): on tall canvases the space above the base is
-    // starfield-only margin, and bullets must not fly into it — nor pop
-    // visibly inside the base, hence the one-height grace. Fanned bullets
-    // also leave via the sides; a 30px margin keeps the pop off-screen.
-    const base = baseOf(this.scene);
+    // Clamp despawn to the playfield rect (v3 M1a: full canvas width, plus
+    // one bullet height of grace past the top edge): on tall canvases the
+    // space above/below the field is starfield-only margin, and bullets must
+    // not fly into it — nor pop visibly inside the field, hence the
+    // one-height grace. Fanned bullets also leave via the sides; a 30px
+    // margin keeps the pop off-screen.
+    const field = playfieldOf(this.scene);
     // Iterate a copy: destroy() can fire overlap/child-removal events, and
     // mutating the group mid-iteration would otherwise skip siblings.
     for (const b of [...this.group.getChildren()]) {
       if (!b.active) continue;
-      if (b.y < base.y - BULLET_H
-        || b.x < base.x - 30 || b.x > base.right + 30) b.destroy();
+      if (b.y < field.y - BULLET_H
+        || b.x < field.x - 30 || b.x > field.right + 30) b.destroy();
+    }
+  }
+
+  /**
+   * Resize safety (v3 M1a): re-project every in-flight bullet's x onto the
+   * new playfield rect (relative position preserved) and clamp it inside the
+   * field, so a mid-run resize or fullscreen toggle never strands a bullet
+   * off screen. Bodies follow the sprite on the next physics step.
+   * @param {{x: number, width: number}|null} oldField previous playfield
+   *        rect (null = nothing to re-project)
+   * @param {{x: number, width: number}} field current playfield rect
+   */
+  relayout(oldField, field) {
+    for (const b of this.group.getChildren()) {
+      if (!b.active) continue;
+      const x = oldField ? projectX(b.x, oldField, field) : b.x;
+      b.x = clampIntoField(x, field, 2);
     }
   }
 }

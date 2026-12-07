@@ -1,15 +1,18 @@
 // Touch controls (v2 M2): drag-to-move + hold-to-fire in the lower part of
-// the base, a big hue-flip button in the bottom-right corner and a pause
-// button top-right — all placed by the pure rects in src/logic/touch.js and
-// re-placed on every viewport resize. Only wired on touch devices (the
+// the playfield, a big hue-flip button in the canvas's bottom-right corner
+// and a pause button top-right — all placed by the pure rects in src/logic/
+// touch.js and re-placed on every viewport resize. v3 M1a: the playfield is
+// the full canvas width, and the buttons pin to the CANVAS corners (the
+// playfield's), not the old 540 column. Only wired on touch devices (the
 // caller checks isTouchDevice()), so keyboard play is untouched elsewhere.
 //
 // Multi-touch: the FIRST touch that lands in the drag zone owns movement;
 // extra touches are ignored for movement (a second finger can still tap the
 // flip button — interactive objects are hit-tested before the drag logic).
 /* global Phaser */
-import { baseOf, onViewportResize } from './viewport.js';
+import { playfieldOf, onViewportResize } from './viewport.js';
 import { clamp } from '../logic/layout.js';
+import { PLAYFIELD_MARGIN } from '../logic/playfield.js';
 import {
   flipButtonRect, pauseButtonRect, isInDragZone, FLIP_BUTTON_RADIUS,
   PAUSE_BUTTON_SIZE,
@@ -77,10 +80,14 @@ export function wireTouchControls(scene, handlers) {
     .setInteractive({ useHandCursor: true }); // 48px square texture bounds
 
   const place = () => {
-    const b = baseOf(scene);
-    const f = flipButtonRect(b);
+    // v3 M1a: the buttons pin to the CANVAS corners (the playfield spans the
+    // full canvas width): flip bottom-right of the canvas, pause top-right
+    // under the LIVES/WAVE readouts.
+    const field = playfieldOf(scene);
+    const { width, height } = scene.scale;
+    const f = flipButtonRect({ right: width, bottom: height });
     flipButton.setPosition(f.cx, f.cy);
-    const p = pauseButtonRect(b);
+    const p = pauseButtonRect({ right: width, y: field.y });
     pauseButton.setPosition(p.x + p.width / 2, p.y + p.height / 2);
   };
   place();
@@ -108,8 +115,8 @@ export function wireTouchControls(scene, handlers) {
     // Extra touches while one already steers are ignored (multi-touch:
     // movement follows the first finger only).
     if (dragPointerId !== null) return;
-    const base = baseOf(scene);
-    if (!isInDragZone(pointer.y, base)) return; // upper screen: no move, no fire
+    const field = playfieldOf(scene);
+    if (!isInDragZone(pointer.y, field)) return; // upper screen: no move, no fire
     dragPointerId = pointer.id;
     player.touchFiring = true; // hold-to-fire while the finger is down
     player.touchTargetX = pointer.x;
@@ -125,9 +132,10 @@ export function wireTouchControls(scene, handlers) {
     // land in the same tick as the pointerup that clears the target, and
     // the ship must still end up under the finger's final x.
     if (!player.dead) {
-      const base = baseOf(scene);
+      const field = playfieldOf(scene);
       player.sprite.setPosition(
-        clamp(pointer.x, base.x + 16, base.right - 16), player.sprite.y);
+        clamp(pointer.x, field.x + PLAYFIELD_MARGIN,
+          field.right - PLAYFIELD_MARGIN), player.sprite.y);
     }
   };
   const onUp = (pointer) => {

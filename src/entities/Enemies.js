@@ -26,7 +26,10 @@ import {
   splitlingDiveParams, SNIPER_FIRST_SHOT_MS, SNIPER_COOLDOWN_MS,
   SNIPER_BULLET_SPEED, KAMIKAZE_SPEED,
 } from '../logic/roster.js';
-import { baseOf } from '../ui/viewport.js';
+import { playfieldOf } from '../ui/viewport.js';
+import {
+  columnSpacing, projectX, clampIntoField,
+} from '../logic/playfield.js';
 import { clamp } from '../logic/layout.js';
 import { buildRingTexture } from './Player.js';
 import { playSfxInScene } from '../audio/Sfx.js';
@@ -188,12 +191,11 @@ export function buildDiamondShardTexture(scene) {
 }
 
 // Formation tuning. Rows/cols come from the wave config; these are the caps.
-// Sizes are tuned against the 540-wide BASE area (src/logic/layout.js), not
-// the (possibly wider/taller) EXPAND canvas: 4 rows x 8 cols at spacing 64
-// still leaves double-digit margins on each side after the sway amplitude.
-const MAX_SPACING_X = 64;
+// v3 M1a: sizes are tuned against the FULL-WIDTH playfield (src/logic/
+// playfield.js). The column spacing scales with the width (68 * speedScale)
+// and is capped so the grid still fits its margins even at the 4x8 max.
 const SPACING_Y = 46;
-const TOP_Y = 110; // y of the first row once settled (relative to base top)
+const TOP_Y = 110; // y of the first row once settled (relative to field top)
 
 // Sway tuning (seconds / px).
 const SWAY_AMPLITUDE = 34;
@@ -210,7 +212,7 @@ const FLY_IN_STAGGER = 110;
 // (via this.rng, so ?seed=N makes dives reproducible).
 const DIVE_SWING_MIN = 80;
 const DIVE_SWING_JITTER = 60;
-const DIVE_MARGIN = 16; // keep dive paths this far inside the base edges
+const DIVE_MARGIN = 16; // keep dive paths this far inside the field edges
 const RETURN_SPEED = 380; // px/s back to the formation slot
 // Tanks are heavy: their swoop is a tighter arc (swing scaled by this).
 const TANK_SWING_FACTOR = 0.5;
@@ -306,6 +308,21 @@ export default class Enemies {
   }
 
   /**
+   * Column spacing for a formation of `cols` columns on a playfield of
+   * `width` px: the DESIGN v3-M1 scale (68 * speedScale) capped so the grid
+   * still fits with 32px side margins. Shared by spawnFormation and
+   * relayout so both always agree.
+   * @param {number} width playfield width in px
+   * @param {number} cols column count (>= 1)
+   * @returns {number} spacing in px
+   */
+  spacingFor(width, cols) {
+    const scaled = columnSpacing(width);
+    if (cols <= 1) return scaled;
+    return Math.min(scaled, (width - 64) / (cols - 1));
+  }
+
+  /**
    * Spawn a fresh formation for a wave: flies in and settles into a swaying
    * grid whose size and hue mix come from the wave config, and whose roster
    * comes from the injected type list (src/logic/roster.js pickWaveTypes —
@@ -322,23 +339,21 @@ export default class Enemies {
     // Guard against stacking: refuse requests while a formation is alive.
     if (this.group.countActive(true) > 0) return false;
     this.waveCfg = cfg;
-    // Layout against the BASE area (540x960 centred in the canvas), not the
-    // raw canvas: the formation must sit in the guaranteed-visible region.
-    const base = baseOf(this.scene);
-    const centerX = base.cx;
+    // Layout against the FULL-WIDTH playfield (v3 M1a): enemies and their
+    // shots reach the far left and right of the canvas, not a 540 column.
+    const field = playfieldOf(this.scene);
+    const centerX = field.cx;
     const { rows, cols } = cfg;
-    // Widen the grid up to MAX_SPACING_X, but squeeze it on screen when many
-    // columns are asked for (4x8 on the 540px base still leaves margins).
-    const spacingX = cols > 1
-      ? Math.min(MAX_SPACING_X, (base.width - 64) / (cols - 1))
-      : MAX_SPACING_X;
+    // Spread the grid wider on wide screens (spacing scales with the width),
+    // capped so it still fits its margins even with many columns.
+    const spacingX = this.spacingFor(field.width, cols);
     const slots = formationSlots(rows, cols, spacingX, SPACING_Y);
     const hues = assignWaveHues(rows * cols, cfg.cyanRatio, rng);
     this.flying = true;
 
     slots.forEach((slot, i) => {
       const targetX = centerX + slot.x - ((cols - 1) * spacingX) / 2;
-      const targetY = base.y + TOP_Y + slot.y;
+      const targetY = field.y + TOP_Y + slot.y;
       const start = flyInStart(i, { x: targetX, y: targetY }, {
         above: TOP_Y + 40, // start above the top of the screen
         scatter: 26,
@@ -367,15 +382,15 @@ export default class Enemies {
       enemy.baseX = targetX;
       enemy.baseY = targetY;
       // Grid slot index: lets relayout() re-derive baseX/baseY against a new
-      // base rect after a viewport resize (M1 review: stale coordinates).
+      // playfield rect after a viewport resize (M1 review: stale coordinates).
       enemy.slotIndex = i;
       enemy.state = 'entering';
       enemy.swayPhase = slot.col * SWAY_PHASE_STEP;
       // Sway room shrinks as the formation widens so edge drones (and their
-      // sway) stay inside the base area.
+      // sway) stay inside the playfield.
       const formW = (cols - 1) * spacingX + ENEMY_W;
       enemy.swayAmplitude = Math.max(0, Math.min(
-        SWAY_AMPLITUDE, (base.width - 24 - formW) / 2));
+        SWAY_AMPLITUDE, (field.width - 24 - formW) / 2));
 
       enemy.flyInTween = this.scene.tweens.add({
         targets: enemy,
@@ -408,7 +423,7 @@ export default class Enemies {
    */
   beginDive(enemy, playerX) {
     if (!enemy || !enemy.active || enemy.state !== 'formation') return false;
-    const base = baseOf(this.scene);
+    const field = playfieldOf(this.scene);
     let swing = DIVE_SWING_MIN + this.rng() * DIVE_SWING_JITTER;
     // Dive length scales with the wave (src/logic/waves.js waveConfig).
     const { durationMinMs, durationJitterMs } = this.waveCfg.dive;
@@ -419,15 +434,15 @@ export default class Enemies {
       swing *= TANK_SWING_FACTOR;
       duration = tankDiveDurationMs(duration, enemy.hp / statsFor('tank').hp);
     }
-    // Swing outward where there's room; near the base edges the side is
+    // Swing outward where there's room; near the field edges the side is
     // flipped inward so the path can't bulge off-screen (src/logic/dive.js).
-    const side = chooseDiveSide(enemy.x - base.x, base.width, swing);
-    const endY = base.bottom - 70; // just above the player's row
+    const side = chooseDiveSide(enemy.x - field.x, field.width, swing);
+    const endY = field.bottom - 70; // just above the player's row
     const path = divePath(enemy.x, enemy.y, playerX, endY, {
       swing,
       side,
-      minX: base.x + DIVE_MARGIN,
-      maxX: base.right - DIVE_MARGIN,
+      minX: field.x + DIVE_MARGIN,
+      maxX: field.right - DIVE_MARGIN,
     });
     enemy.state = 'diving';
     enemy.dive = {
@@ -449,8 +464,8 @@ export default class Enemies {
    */
   beginKamikazeDive(enemy, playerX) {
     if (!enemy || !enemy.active || enemy.state !== 'formation') return false;
-    const base = baseOf(this.scene);
-    const endY = base.bottom - 70; // just above the player's row
+    const field = playfieldOf(this.scene);
+    const endY = field.bottom - 70; // just above the player's row
     const v = kamikazeVelocity(enemy.x, enemy.y, playerX, endY, KAMIKAZE_SPEED);
     if (!v) return false;
     enemy.state = 'diving';
@@ -486,7 +501,7 @@ export default class Enemies {
    * no formation slot, and peels off the top of the screen after its dive.
    */
   spawnSplitlings(x, y, hue) {
-    const base = baseOf(this.scene);
+    const field = playfieldOf(this.scene);
     for (let i = 0; i < SPLITTER_CHILD_COUNT; i++) {
       const e = this.group.create(x, y, enemyTextureKey(SPLITTER_CHILD, hue));
       e.setCollideWorldBounds(false);
@@ -502,13 +517,13 @@ export default class Enemies {
       // to its own side, so the pair fans out around the splitter's death.
       const targetX = clamp(
         x + (this.rng() * 2 - 1) * params.targetScatter,
-        base.x + DIVE_MARGIN, base.right - DIVE_MARGIN);
+        field.x + DIVE_MARGIN, field.right - DIVE_MARGIN);
       const side = i === 0 ? -1 : 1;
-      const path = divePath(x, y, targetX, base.bottom - 70, {
+      const path = divePath(x, y, targetX, field.bottom - 70, {
         swing: params.swing,
         side,
-        minX: base.x + DIVE_MARGIN,
-        maxX: base.right - DIVE_MARGIN,
+        minX: field.x + DIVE_MARGIN,
+        maxX: field.right - DIVE_MARGIN,
       });
       e.state = 'diving';
       e.dive = {
@@ -521,36 +536,51 @@ export default class Enemies {
   }
 
   /**
-   * Re-place the formation against the CURRENT base rect after a viewport
-   * resize: baseX/baseY (and the sway room) are recomputed from the grid, so
-   * settled enemies glide back onto their slots on the next update. Enemies
-   * still flying in or returning snap to their (new) slot — their tweens
-   * target the old coordinates, which would otherwise drag them off-base.
-   * Divers MID-DIVE keep their bezier: it finishes on its own and the
-   * subsequent return flies to the updated slot. Chosen over recomputing an
-   * in-flight path because it can't crash and only a diver already committed
-   * to a swoop briefly ignores the new layout.
+   * Re-place the formation against the CURRENT playfield rect after a
+   * viewport resize (v3 M1a, full-width): baseX/baseY (and the sway room)
+   * are recomputed from the grid at the NEW width, so settled enemies (and
+   * parked kamikazes) glide onto their new slots on the next update.
+   * Enemies still flying in or returning snap to their (new) slot — their
+   * tweens target the old coordinates, which would otherwise drag them
+   * off-field.
+   *
+   * When the PREVIOUS rect is given, in-flight geometry is re-projected by
+   * the rect change (this is what fixes v2's accepted quirks): dive bezier
+   * control points, kamikaze linear origins and the enemies' current
+   * positions all follow the field so a mid-dive enemy is never stranded
+   * off screen.
+   * @param {{x: number, width: number}|null} [oldField] previous playfield
+   *        rect (null = first layout, nothing to re-project)
+   * @param {{x: number, width: number, y: number, height: number}} [newField]
+   *        current playfield rect (defaults to the scene's current field)
    */
-  relayout() {
+  relayout(oldField = null, newField = null) {
     const active = this.group.getChildren().filter((e) => e.active);
     if (active.length === 0) return;
-    const base = baseOf(this.scene);
+    const field = newField ?? playfieldOf(this.scene);
     const { rows, cols } = this.waveCfg;
-    const spacingX = cols > 1
-      ? Math.min(MAX_SPACING_X, (base.width - 64) / (cols - 1))
-      : MAX_SPACING_X;
+    const spacingX = this.spacingFor(field.width, cols);
     const slots = formationSlots(rows, cols, spacingX, SPACING_Y);
-    const centerX = base.cx;
+    const centerX = field.cx;
     const formW = (cols - 1) * spacingX + ENEMY_W;
     const swayRoom = Math.max(0, Math.min(
-      SWAY_AMPLITUDE, (base.width - 24 - formW) / 2));
+      SWAY_AMPLITUDE, (field.width - 24 - formW) / 2));
     for (const enemy of active) {
       const slot = slots[enemy.slotIndex];
-      if (!slot) continue;
-      enemy.baseX = centerX + slot.x - ((cols - 1) * spacingX) / 2;
-      enemy.baseY = base.y + TOP_Y + slot.y;
-      enemy.swayAmplitude = swayRoom;
-      if (enemy.state === 'entering' || enemy.state === 'returning') {
+      if (slot) {
+        enemy.baseX = centerX + slot.x - ((cols - 1) * spacingX) / 2;
+        enemy.baseY = field.y + TOP_Y + slot.y;
+        enemy.swayAmplitude = swayRoom;
+      }
+      if (enemy.state === 'diving' && enemy.dive && oldField) {
+        // v3 M1a resize safety (fixes v2's mid-dive quirk): re-project the
+        // bezier control points / kamikaze origin by the rect change, then
+        // snap the enemy onto the re-projected curve at its current progress
+        // so it never sits off the new field. Checked BEFORE the slot lookup
+        // so splitlings (slotIndex -1, no slot) are re-projected too.
+        this.reprojectDive(enemy, oldField, field);
+      } else if (slot
+        && (enemy.state === 'entering' || enemy.state === 'returning')) {
         // The in-flight tween targets the OLD slot: stop it and snap to the
         // new one (settleTimeMs restarts the sway ramp so it glides in).
         this.scene.tweens.killTweensOf(enemy);
@@ -562,9 +592,57 @@ export default class Enemies {
         if (enemy.behavior === 'sniper') {
           enemy.nextShotAt = enemy.settleTimeMs + SNIPER_FIRST_SHOT_MS;
         }
+      } else if (slot && enemy.state === 'formation'
+        && enemy.behavior === 'kamikaze') {
+        // Parked kamikazes skip the sway in update(), so nothing else would
+        // rewrite their x: snap them onto the new baseX here, or they would
+        // keep a stale x and launch their dive from the old field position.
+        enemy.x = enemy.baseX;
+        enemy.y = enemy.baseY;
       }
-      // 'formation' enemies are repositioned from baseX on the next update;
-      // 'diving' enemies finish their (old) bezier, then return home.
+      // Other 'formation' enemies (divers, snipers, tanks, splitters) are
+      // repositioned from baseX + sway on the next update.
+    }
+  }
+
+  /**
+   * Re-project one diving enemy's in-flight geometry onto a new playfield
+   * rect: relative x across the field is preserved for every path control
+   * point (or the kamikaze's launch origin), clamped to the dive margins,
+   * and the sprite snaps onto the projected curve at its current progress.
+   * @param {Phaser.GameObjects.Sprite} enemy a diving enemy
+   * @param {{x: number, width: number}} oldField previous playfield rect
+   * @param {{x: number, width: number}} field current playfield rect
+   */
+  reprojectDive(enemy, oldField, field) {
+    const d = enemy.dive;
+    if (!d) return;
+    // Only x is re-projected: y is intentionally untouched because the
+    // playfield height is the constant 960 (src/logic/playfield.js) and the
+    // canvas never gets shorter than that under Scale.EXPAND, so field.y
+    // never changes across a resize and dive y-coordinates stay valid.
+    const proj = (x) => clampIntoField(
+      projectX(x, oldField, field), field, DIVE_MARGIN);
+    if (d.linear) {
+      d.origin.x = proj(d.origin.x);
+    } else if (d.path) {
+      for (const key of ['start', 'c1', 'c2', 'end']) {
+        d.path[key].x = proj(d.path[key].x);
+      }
+    }
+    // Snap onto the projected path at the same progress the next update
+    // would compute (identical easing), so the sprite never lags a frame
+    // outside the new field.
+    const elapsed = this.scene.time.now - d.startedAt;
+    if (d.linear) {
+      const s = elapsed / 1000;
+      enemy.setPosition(
+        d.origin.x + d.linear.vx * s, d.origin.y + d.linear.vy * s);
+    } else if (d.path) {
+      const raw = Math.min(1, elapsed / d.duration);
+      const eased = raw * raw; // same easing as update()
+      const p = d.path.pointAt(eased);
+      enemy.setPosition(p.x, p.y);
     }
   }
 
@@ -573,11 +651,11 @@ export default class Enemies {
   beginReturn(enemy) {
     enemy.dive = null;
     if (enemy.child) {
-      const base = baseOf(this.scene);
+      const field = playfieldOf(this.scene);
       enemy.state = 'leaving';
       this.scene.tweens.add({
         targets: enemy,
-        y: base.y - 60,
+        y: field.y - 60,
         duration: 900,
         ease: 'Sine.easeIn',
         onComplete: () => {

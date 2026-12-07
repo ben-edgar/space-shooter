@@ -7,21 +7,21 @@
 // (window.__fullscreen.toggles) so tests can verify the input reached the
 // game even when the browser refuses the request.
 //
-// Placement (M1 review + M2 move): the button lives in the starfield margin
-// right of the base rect whenever one exists — outside the play area, so it
-// can never swallow taps meant for the ship. On exact-fit screens (no
-// margin) it falls back to the TOP-LEFT of the base, just under the SCORE
-// text: the bottom corners belong to the touch flip button (M2) and the
-// ship's travel lane, and the hit circle stays much smaller than the icon.
+// Placement (v3 M1a): the playfield is now the FULL canvas width, so there
+// is no starfield margin left to hide in — the button lives at the TOP-LEFT
+// of the playfield, just under the SCORE text: away from the ship's bottom
+// travel lane, away from the touch pause/flip buttons (right side) and the
+// lives/wave/shards HUD (right column), and the hit circle stays much
+// smaller than the icon so a stray tap near it can't toggle fullscreen.
 /* global Phaser */
-import { baseOf, onViewportResize } from './viewport.js';
+import { playfieldOf, onViewportResize } from './viewport.js';
 
 // Button tuning. BTN_SIZE is the icon texture; the HIT circle is much
-// smaller so an in-base fallback can't eat gameplay taps near the corner.
+// smaller so a tap near the icon can't eat gameplay taps.
 const BTN_SIZE = 48; // icon texture size
-const BTN_HIT_R = 12; // touch hit radius (in-base fallback safety)
+const BTN_HIT_R = 12; // touch hit radius
 const BTN_INSET_X = 16 + BTN_SIZE / 2; // clear of the SCORE text's left edge
-const BTN_INSET_Y = 64; // below SCORE (16px text at base.y + 8)
+const BTN_INSET_Y = 64; // below SCORE (16px text at field.y + 8)
 const BTN_ALPHA = 0.55;
 const BTN_DEPTH = 12; // above HUD text (10), below overlays
 
@@ -103,7 +103,6 @@ function buildFsTexture(scene) {
 export function wireFullscreen(scene, opts = {}) {
   if (opts.skip) return null;
   buildFsTexture(scene);
-  const base = baseOf(scene);
   const btn = scene.add.image(0, 0, 'fsIcon')
     .setAlpha(BTN_ALPHA)
     .setDepth(BTN_DEPTH)
@@ -114,18 +113,11 @@ export function wireFullscreen(scene, opts = {}) {
     });
 
   const place = () => {
-    const b = baseOf(scene);
-    // Starfield margin to the RIGHT of the base rect, if one is wide enough
-    // for the button: the tap target then sits fully outside the play area.
-    const room = scene.scale.width - b.right;
-    if (room >= BTN_SIZE + 8) {
-      btn.setPosition(b.right + room / 2, b.bottom - BTN_SIZE / 2 - 8);
-    } else {
-      // Exact-fit screen: top-left inside the base, under the SCORE text —
-      // the bottom corners belong to the touch controls (M2) and the ship's
-      // travel lane. The hit circle (radius BTN_HIT_R) stays small.
-      btn.setPosition(b.x + BTN_INSET_X, b.y + BTN_INSET_Y);
-    }
+    // v3 M1a: the playfield spans the whole canvas at every size, so the
+    // button always sits top-left under SCORE — never in the ship's lane
+    // (bottom) nor over the right-edge HUD / touch buttons.
+    const f = playfieldOf(scene);
+    btn.setPosition(f.x + BTN_INSET_X, f.y + BTN_INSET_Y);
   };
   place();
   onViewportResize(scene, place);

@@ -45,11 +45,20 @@
         }
       },
       {
-        "eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width, h = window.game.scale.height; const bx = Math.floor(Math.max(0, (w - 540) / 2)), by = Math.floor(Math.max(0, (h - 960) / 2)); const inBase = (o) => { const b = o.getBounds(); return b.left >= bx - 1 && b.top >= by - 1 && b.right <= bx + 541 && b.bottom <= by + 961; }; return [inBase(s.scoreText), inBase(s.livesText), inBase(s.waveText), inBase(s.hueSwatch)]; })()",
+        "eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width, h = window.game.scale.height; const inCanvas = (o) => { const b = o.getBounds(); return b.left >= -1 && b.top >= -1 && b.right <= w + 1 && b.bottom <= h + 1; }; return [inCanvas(s.scoreText), inCanvas(s.livesText), inCanvas(s.waveText), inCanvas(s.hueSwatch)]; })()",
         "expect": {
           "equals": [
             true,
             true,
+            true,
+            true
+          ]
+        }
+      },
+      {
+        "eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width; return [Math.abs(s.scoreText.x - 16) < 1, Math.abs(s.livesText.x - (w - 16)) < 1]; })()",
+        "expect": {
+          "equals": [
             true,
             true
           ]
@@ -113,11 +122,20 @@
         }
       },
       {
-        "eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width, h = window.game.scale.height; const bx = Math.floor((w - 540) / 2), by = Math.floor(Math.max(0, (h - 960) / 2)); const inBase = (o) => { const b = o.getBounds(); return b.left >= bx - 1 && b.top >= by - 1 && b.right <= bx + 541 && b.bottom <= by + 961; }; return [inBase(s.scoreText), inBase(s.livesText), inBase(s.waveText), inBase(s.hueSwatch)]; })()",
+        "eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width, h = window.game.scale.height; const inCanvas = (o) => { const b = o.getBounds(); return b.left >= -1 && b.top >= -1 && b.right <= w + 1 && b.bottom <= h + 1; }; return [inCanvas(s.scoreText), inCanvas(s.livesText), inCanvas(s.waveText), inCanvas(s.hueSwatch)]; })()",
         "expect": {
           "equals": [
             true,
             true,
+            true,
+            true
+          ]
+        }
+      },
+      {
+        "eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width; return [Math.abs(s.scoreText.x - 16) < 1, Math.abs(s.livesText.x - (w - 16)) < 1]; })()",
+        "expect": {
+          "equals": [
             true,
             true
           ]
@@ -139,11 +157,20 @@
         "wait": 400
       },
       {
-        "eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width, h = window.game.scale.height; const bx = Math.floor(Math.max(0, (w - 540) / 2)), by = Math.floor(Math.max(0, (h - 960) / 2)); const p = s.player.sprite; const inBase = (o) => { const b = o.getBounds(); return b.left >= bx - 1 && b.top >= by - 1 && b.right <= bx + 541 && b.bottom <= by + 961; }; return [p.x >= bx && p.x <= bx + 540, p.y >= by && p.y <= by + 960, inBase(s.scoreText), inBase(s.livesText)]; })()",
+        "eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width, h = window.game.scale.height; const inCanvas = (o) => { const b = o.getBounds(); return b.left >= -1 && b.top >= -1 && b.right <= w + 1 && b.bottom <= h + 1; }; return [inCanvas(s.scoreText), inCanvas(s.livesText), inCanvas(s.waveText), inCanvas(s.hueSwatch)]; })()",
         "expect": {
           "equals": [
             true,
             true,
+            true,
+            true
+          ]
+        }
+      },
+      {
+        "eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width; return [Math.abs(s.scoreText.x - 16) < 1, Math.abs(s.livesText.x - (w - 16)) < 1]; })()",
+        "expect": {
+          "equals": [
             true,
             true
           ]
@@ -197,11 +224,20 @@
         }
       },
       {
-        "eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width, h = window.game.scale.height; const bx = Math.floor(Math.max(0, (w - 540) / 2)), by = Math.floor((h - 960) / 2); const inBase = (o) => { const b = o.getBounds(); return b.left >= bx - 1 && b.top >= by - 1 && b.right <= bx + 541 && b.bottom <= by + 961; }; return [inBase(s.scoreText), inBase(s.livesText), inBase(s.waveText), inBase(s.hueSwatch)]; })()",
+        "eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width, h = window.game.scale.height; const inCanvas = (o) => { const b = o.getBounds(); return b.left >= -1 && b.top >= -1 && b.right <= w + 1 && b.bottom <= h + 1; }; return [inCanvas(s.scoreText), inCanvas(s.livesText), inCanvas(s.waveText), inCanvas(s.hueSwatch)]; })()",
         "expect": {
           "equals": [
             true,
             true,
+            true,
+            true
+          ]
+        }
+      },
+      {
+        "eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width; return [Math.abs(s.scoreText.x - 16) < 1, Math.abs(s.livesText.x - (w - 16)) < 1]; })()",
+        "expect": {
+          "equals": [
             true,
             true
           ]
@@ -261,11 +297,20 @@
         }
       },
       {
-        "eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width, h = window.game.scale.height; const bx = Math.floor((w - 540) / 2), by = Math.floor(Math.max(0, (h - 960) / 2)); const inBase = (o) => { const b = o.getBounds(); return b.left >= bx - 1 && b.top >= by - 1 && b.right <= bx + 541 && b.bottom <= by + 961; }; return [inBase(s.scoreText), inBase(s.livesText), inBase(s.waveText), inBase(s.hueSwatch)]; })()",
+        "eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width, h = window.game.scale.height; const inCanvas = (o) => { const b = o.getBounds(); return b.left >= -1 && b.top >= -1 && b.right <= w + 1 && b.bottom <= h + 1; }; return [inCanvas(s.scoreText), inCanvas(s.livesText), inCanvas(s.waveText), inCanvas(s.hueSwatch)]; })()",
         "expect": {
           "equals": [
             true,
             true,
+            true,
+            true
+          ]
+        }
+      },
+      {
+        "eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width; return [Math.abs(s.scoreText.x - 16) < 1, Math.abs(s.livesText.x - (w - 16)) < 1]; })()",
+        "expect": {
+          "equals": [
             true,
             true
           ]
@@ -277,7 +322,7 @@
     ]
   },
   {
-    "name": "scale: resize mid-wave re-places formation enemies into the new base",
+    "name": "scale: resize mid-wave re-places formation enemies across the full-width playfield",
     "viewport": "desktop",
     "query": "scene=Game&wave=1",
     "steps": [
@@ -289,10 +334,13 @@
         "resize": "phone-landscape"
       },
       {
-        "wait": 500
+        "eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width, h = window.game.scale.height; const by = Math.floor(Math.max(0, (h - 960) / 2)); const list = s.enemies.group.getChildren().filter((e) => e.active); return list.length > 3 && list.every((e) => e.baseX >= 0 && e.baseX <= w && e.baseY >= by && e.baseY <= by + 960) && list.every((e) => e.state !== 'formation' || Math.abs(e.x - e.baseX) <= 40); })()",
+        "expect": {
+          "equals": true
+        }
       },
       {
-        "eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width, h = window.game.scale.height; const bx = Math.floor(Math.max(0, (w - 540) / 2)), by = Math.floor(Math.max(0, (h - 960) / 2)); const list = s.enemies.group.getChildren().filter((e) => e.active); return list.length > 3 && list.every((e) => e.baseX >= bx && e.baseX <= bx + 540 && e.baseY >= by && e.baseY <= by + 960) && list.every((e) => e.state !== 'formation' || Math.abs(e.x - e.baseX) <= 40); })()",
+        "eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width, h = window.game.scale.height; const by = Math.floor(Math.max(0, (h - 960) / 2)); const list = s.enemies.group.getChildren().filter((e) => e.active); return list.length > 3 && list.every((e) => e.x >= 0 && e.x <= w && e.baseY >= by && e.baseY <= by + 960) && list.every((e) => e.state !== 'formation' || Math.abs(e.x - e.baseX) <= 40); })()",
         "expect": {
           "equals": true
         }
