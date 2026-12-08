@@ -9,10 +9,10 @@
     "timeout": 6000
    },
    {
-    "name": "world physics run at 0.4x while a hint waits",
+    "name": "world physics run at 0.4x while a hint waits (arcade timeScale 2.5)",
     "eval": "window.game.scene.getScene('Game').physics.world.timeScale",
     "expect": {
-     "equals": 0.4
+     "equals": 2.5
     }
    },
    {
@@ -209,7 +209,7 @@
    {
     "eval": "window.game.scene.getScene('Game').physics.world.timeScale",
     "expect": {
-     "equals": 0.4
+     "equals": 2.5
     }
    }
   ]

@@ -189,6 +189,7 @@ export function updateChainHud(scene) {
   if (chain >= CHAIN_HUD_AT) {
     text.setText(`CHAIN ×${chain}`);
     text.setVisible(true);
+    if (!scene.chainBreakFlash) text.setAlpha(1);
   } else if (!scene.chainBreakFlash) {
     text.setVisible(false);
   }

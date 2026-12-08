@@ -229,7 +229,7 @@
    },
    {
     "name": "the fatal core hit starts the staged death (slow-mo + explosions)",
-    "eval": "(() => { const g = window.game.scene.getScene('Game'); const applied = g.debugHitType('bossCore', 20); return [applied === 15, g.boss.state === 'dying', g.physics.world.timeScale < 1]; })()",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const applied = g.debugHitType('bossCore', 20); return [applied === 15, g.boss.state === 'dying', g.physics.world.timeScale > 1]; })()",
     "expect": {
      "equals": [
       true,
@@ -525,7 +525,7 @@
    },
    {
     "name": "kill it: shield down, then the fatal core hits start the staged death",
-    "eval": "(() => { const g = window.game.scene.getScene('Game'); g.debugHitType('bossShield', 16); g.debugHitType('bossCore', 40); return [g.boss.state === 'dying', g.physics.world.timeScale < 1]; })()",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); g.debugHitType('bossShield', 16); g.debugHitType('bossCore', 40); return [g.boss.state === 'dying', g.physics.world.timeScale > 1]; })()",
     "expect": {
      "equals": [
       true,
@@ -682,7 +682,7 @@
    },
    {
     "name": "kill it: the fatal core hits start the staged death",
-    "eval": "(() => { const g = window.game.scene.getScene('Game'); const applied = g.debugHitType('bossCore', 30); return [applied >= 20, g.boss.state === 'dying', g.physics.world.timeScale < 1]; })()",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const applied = g.debugHitType('bossCore', 30); return [applied >= 20, g.boss.state === 'dying', g.physics.world.timeScale > 1]; })()",
     "expect": {
      "equals": [
       true,

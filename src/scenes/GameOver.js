@@ -164,9 +164,11 @@ export default class GameOver extends Phaser.Scene {
       color: '#9aa0b4',
     }).setOrigin(0.5);
     // v3-M10 daily: the HIGH SCORE line becomes TODAY'S per-date record.
+    // Phaser reuses this scene instance, so set the flag every time: a
+    // stale true would turn the next normal run's retry into a daily.
+    this.isDaily = daily;
     if (daily) {
       this.highText.setText(`DAILY BEST ${newDailyBest}`);
-      this.isDaily = true;
     }
 
     // v3-M7: the best hue chain ever (the save's stat AFTER this run's
