@@ -7,9 +7,16 @@
 // is read once (via parseHighScore) and folded into the save's highScore; the
 // old key is never written to or deleted.
 
-import { STARTER_SHIP_ID, normalizeUnlocked } from './ships.js';
+import { STARTER_SHIP_ID, normalizeUnlocked, SHIPS } from './ships.js';
 import { PERM_TRACKS, COSMETICS, DEFAULT_COSMETICS } from './shop.js';
 import { HIGH_SCORE_KEY, parseHighScore } from './highscore.js';
+import {
+  freshMissions, sanitizeMissions, advanceMissions,
+  KNOWN_KILL_TYPES, KNOWN_BOSS_IDS, KNOWN_RARITIES,
+} from './missions.js';
+import {
+  dailyKey, isValidDateKey, sanitizeDailyBests, recordDailyBest,
+} from './daily.js';
 
 /** localStorage key for the v2 save. */
 export const SAVE_KEY = 'huebreaker.save.v2';
@@ -38,7 +45,29 @@ export function defaultSave() {
     // Best hue chain ever (v3-M7): rides the v2 format (no version bump —
     // older saves simply sanitize to 0).
     bestChain: 0,
+    // v3-M10 blocks (all ride the v2 format — no version bump; saves from
+    // before M10 simply sanitise to these defaults):
+    // lifetime counters for the Stats screen (src/scenes/Stats.js),
+    // the missions block (src/logic/missions.js) and the per-date daily
+    // best scores (src/logic/daily.js, last 7 kept).
+    stats: defaultStats(),
+    missions: freshMissions(),
+    dailyBests: {},
   };
+}
+
+/**
+ * A brand-new stats block: zeroed counters. `bosses` counts kills per boss
+ * id (the rotation), `ships` counts runs flown per ship id (the favourite
+ * ship is the highest count).
+ * @returns {object}
+ */
+export function defaultStats() {
+  const bosses = {};
+  for (const id of KNOWN_BOSS_IDS) bosses[id] = 0;
+  const ships = {};
+  for (const s of SHIPS) ships[s.id] = 0;
+  return { runs: 0, bestWave: 0, bosses, ships };
 }
 
 // --- internal helpers --------------------------------------------------------
@@ -150,7 +179,73 @@ function sanitize(raw) {
   // Best hue chain (v3-M7): a non-negative integer like every other count;
   // saves without the field (all v2 saves written before M7) get 0.
   save.bestChain = toCount(raw.bestChain);
+  // v3-M10 blocks: every field sanitises independently, so a save written
+  // before missions/dailies/stats existed (any v2 save) sanitises to the
+  // fresh defaults for all three while the rest of the save survives.
+  save.stats = sanitizeStats(raw.stats);
+  save.missions = sanitizeMissions(raw.missions);
+  save.dailyBests = sanitizeDailyBests(raw.dailyBests);
   return save;
+}
+
+/**
+ * Sanitise the stats block: non-negative integers per known key, unknown
+ * keys dropped, missing ones defaulted (same doctrine as the perm tracks).
+ * @param {*} raw
+ * @returns {object}
+ */
+function sanitizeStats(raw) {
+  const fresh = defaultStats();
+  const obj = (typeof raw === 'object' && raw !== null && !Array.isArray(raw))
+    ? raw : {};
+  const bosses = {};
+  for (const id of KNOWN_BOSS_IDS) {
+    bosses[id] = toCount(obj.bosses?.[id] ?? fresh.bosses[id]);
+  }
+  const ships = {};
+  for (const s of SHIPS) {
+    ships[s.id] = toCount(obj.ships?.[s.id] ?? fresh.ships[s.id]);
+  }
+  return {
+    runs: toCount(obj.runs),
+    bestWave: toCount(obj.bestWave),
+    bosses,
+    ships,
+  };
+}
+
+/**
+ * Sanitise a run's observable stats (the recordRunResult `runStats` input):
+ * counters to non-negative integers, per-type maps filtered to the known
+ * ids, bestSector at least 1, shipId only when it names a real ship.
+ * @param {*} raw
+ * @returns {object}
+ */
+function sanitizeRunStats(raw) {
+  const obj = (typeof raw === 'object' && raw !== null && !Array.isArray(raw))
+    ? raw : {};
+  const byType = (map, known) => {
+    const out = {};
+    const src = (typeof map === 'object' && map !== null && !Array.isArray(map))
+      ? map : {};
+    for (const id of known) out[id] = toCount(src[id]);
+    return out;
+  };
+  return {
+    shipId: typeof obj.shipId === 'string' && SHIPS.some((s) => s.id === obj.shipId)
+      ? obj.shipId : null,
+    bestWave: toCount(obj.bestWave),
+    bestSector: Math.max(1, toCount(obj.bestSector)),
+    bestChain: toCount(obj.bestChain),
+    shardsEarned: toCount(obj.shardsEarned),
+    shotsFired: toCount(obj.shotsFired),
+    abilityUses: toCount(obj.abilityUses),
+    cleanWaves: toCount(obj.cleanWaves),
+    bossesClean: toCount(obj.bossesClean),
+    killsByType: byType(obj.killsByType, KNOWN_KILL_TYPES),
+    bossesKilled: byType(obj.bossesKilled, KNOWN_BOSS_IDS),
+    picksByRarity: byType(obj.picksByRarity, KNOWN_RARITIES),
+  };
 }
 
 /** The v1 key's value parsed into a high score (0 when absent/corrupt). */
@@ -254,19 +349,92 @@ export function saveGame(storage, save) {
 /**
  * Fold a finished run's results into a save — pure, returns a NEW object.
  * highScore only rises; shards accumulate (sanitised, never below 0);
- * bestChain (v3-M7) only rises too.
+ * bestChain (v3-M7) only rises too. v3-M10 extends the same fold: the
+ * stats counters (runs, best wave, bosses per type, ship plays), the mission
+ * progress (crossings pay their shard reward once and refill the slot), and
+ * — for a DAILY run (result.daily) — the per-date best score instead of the
+ * global high score. Decisions (documented in README):
+ * - dailies DO count toward stats.runs / bestWave and toward missions
+ *   (a daily is a run);
+ * - dailies do NOT touch the global highScore — their record lives in
+ *   dailyBests (last 7 dates kept);
+ * - bestChain is the all-time stat and dailies raise it like any run.
  * @param {object} save the current save
- * @param {{score?: number, shardsEarned?: number, bestChain?: number}} result
+ * @param {{score?: number, shardsEarned?: number, bestChain?: number,
+ *          runStats?: object, daily?: boolean, dailyKey?: string}} result
  *        the run's results
  * @returns {object} the updated save
  */
 export function recordRunResult(save, result) {
-  const score = toCount(result && result.score);
-  const earned = toCount(result && result.shardsEarned);
-  const bestChain = toCount(result && result.bestChain);
+  return foldRun(save, result).save;
+}
+
+/**
+ * The full v3-M10 run fold (pure): same math as recordRunResult, PLUS the
+ * missions completed by this run and their shard bonus, so the GameOver
+ * screen can show "MISSION COMPLETE" lines with exact arithmetic. A null /
+ * non-object result folds nothing (the save comes back field-for-field
+ * unchanged, matching the historical recordRunResult contract).
+ * @param {object} save the current save
+ * @param {?object} result the run's results (see recordRunResult)
+ * @returns {{save: object,
+ *            completedMissions: Array<{id: string, text: string,
+ *                                      reward: number}>,
+ *            missionBonus: number}}
+ */
+export function foldRun(save, result) {
+  const unchanged = { ...save };
+  if (typeof result !== 'object' || result === null) {
+    return { save: unchanged, completedMissions: [], missionBonus: 0 };
+  }
+  const score = toCount(result.score);
+  const earned = toCount(result.shardsEarned);
+  const bestChain = toCount(result.bestChain);
+  const daily = result.daily === true;
+  const runStats = sanitizeRunStats(result.runStats);
+
+  // Stats: one more run, the wave record only rises, bosses and ship plays
+  // accumulate per known id.
+  const stats = sanitizeStats(save.stats);
+  stats.runs = toCount(stats.runs) + 1;
+  stats.bestWave = Math.max(stats.bestWave, runStats.bestWave);
+  for (const id of Object.keys(stats.bosses)) {
+    stats.bosses[id] += runStats.bossesKilled[id];
+  }
+  if (runStats.shipId) {
+    stats.ships[runStats.shipId] = toCount(stats.ships[runStats.shipId]) + 1;
+  }
+
+  // Missions: progress advances with this run's observables (runs = the
+  // lifetime count AFTER this one); crossings pay once and refill.
+  const missionInput = {
+    ...runStats,
+    runs: stats.runs,
+    // The run's collected shards also feed the shard mission; fold in the
+    // top-level result value when runStats didn't carry one.
+    shardsEarned: Math.max(runStats.shardsEarned, earned),
+    bestChain: Math.max(runStats.bestChain, bestChain),
+  };
+  const missionsOut = advanceMissions(save.missions, missionInput);
+
   const next = { ...save };
-  next.highScore = Math.max(toCount(save.highScore), score);
-  next.shards = toCount(save.shards) + earned;
+  next.stats = stats;
+  next.missions = missionsOut.missions;
+  // Shards: the run's haul PLUS any mission rewards crossed this run (paid
+  // exactly once here — a completed mission leaves the active list, so no
+  // later fold can pay it again).
+  next.shards = toCount(save.shards) + earned + missionsOut.bonusShards;
   next.bestChain = Math.max(toCount(save.bestChain), bestChain);
-  return next;
+  if (daily) {
+    // Daily: its own per-date record; the GLOBAL high score is untouched.
+    const key = isValidDateKey(result.dailyKey) ? result.dailyKey : dailyKey();
+    next.dailyBests = recordDailyBest(save.dailyBests, key, score);
+  } else {
+    next.highScore = Math.max(toCount(save.highScore), score);
+  }
+  return {
+    save: next,
+    completedMissions: missionsOut.completed,
+    missionBonus: missionsOut.bonusShards,
+  };
 }

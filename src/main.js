@@ -6,16 +6,18 @@ import ShipSelect from './scenes/ShipSelect.js';
 import Hangar from './scenes/Hangar.js';
 import Game from './scenes/Game.js';
 import GameOver from './scenes/GameOver.js';
+import Stats from './scenes/Stats.js';
 import Settings from './scenes/Settings.js';
 import HowTo from './scenes/HowTo.js';
-import { isDemoMode, requestedScene } from './urlOptions.js';
+import { isDemoMode, isDailyMode, requestedScene } from './urlOptions.js';
 
 // Settings and HowTo are OVERLAY scenes (M10): they launch above whatever
 // opened them (Title, or a paused Game), so they register LAST — the scene
 // list order is the paint order.
-const allScenes = [Title, ShipSelect, Hangar, Game, GameOver, Settings, HowTo];
+const allScenes = [Title, ShipSelect, Hangar, Game, GameOver, Stats,
+  Settings, HowTo];
 const SCENES_BY_KEY = {
-  Title, ShipSelect, Hangar, Game, GameOver, Settings, HowTo,
+  Title, ShipSelect, Hangar, Game, GameOver, Stats, Settings, HowTo,
 };
 
 let sceneList = allScenes;
@@ -30,8 +32,9 @@ if (requested) {
     sceneList = [match, ...allScenes.filter((s) => s !== match)];
   }
   // Unknown keys are ignored; fall through to the demo/default rule below.
-} else if (isDemoMode()) {
-  // ?demo=1 with no scene: start the Game scene in demo mode.
+} else if (isDemoMode() || isDailyMode()) {
+  // ?demo=1 alone starts the Game scene in demo mode; ?daily=1 (v3-M10)
+  // alone launches today's daily run directly (the Game reads the flag).
   sceneList = [Game, ...allScenes.filter((s) => s !== Game)];
 }
 

@@ -189,6 +189,13 @@ export function damageEnemy(scene, enemy, dmg = 1, crit = false) {
   const dropY = enemy.y;
   const dropType = enemy.type;
   const wasElite = enemy.elite === true;
+  // v3-M10 run stats: the kill-10-tanks mission reads this tally (every
+  // kill pipeline — bullets, chips, shockwaves, rams, debug seams — passes
+  // through here).
+  if (scene.runStats) {
+    scene.runStats.killsByType[dropType]
+      = (scene.runStats.killsByType[dropType] ?? 0) + 1;
+  }
   const eff = scene.runEffects;
   // v3-M7 hue chain: the kill builds the chain FIRST (the kill sound —
   // played inside enemies.kill — pitches up with the fresh chain, and the

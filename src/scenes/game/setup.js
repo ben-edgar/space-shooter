@@ -9,9 +9,13 @@ import Enemies from '../../entities/Enemies.js';
 import Mines from '../../entities/Mines.js';
 import ShardPickups from '../../entities/ShardPickups.js';
 import {
-  seededRngChannels, godMode, requestedShipId, runShardGrant, requestedChain,
+  godMode, requestedShipId, runShardGrant, requestedChain,
+  requestedSeed,
 } from '../../urlOptions.js';
 import { shipById, STARTER_SHIP_ID } from '../../logic/ships.js';
+import { dailyShipId, dailyKey, resolveRunSeed } from '../../logic/daily.js';
+import { makeRngChannels } from '../../logic/rng.js';
+import { freshRunStats } from './runstats.js';
 import { cosmeticById } from '../../logic/shop.js';
 import { loadSave } from '../../logic/save.js';
 import { freshStacks } from '../../logic/upgrades.js';
@@ -43,6 +47,10 @@ export function initRunState(scene) {
   // scene.runEffects holds every derived stat (src/logic/runEffects.js).
   scene.runStacks = freshStacks();
   scene.runEffects = deriveEffects(scene.runStacks);
+  // v3-M10: the run's observables for missions + stats (runstats.js). The
+  // hit/kill/clear hooks (wave.js, hits.js, combat.js, cards.js,
+  // Bullets.spawnOne) feed it; the run-end fold snapshots it.
+  scene.runStats = freshRunStats();
   // --- v3-M7 hue chain (src/logic/chain.js) -------------------------------
   /** The run's chain state {chain, best, volleys}; kills, wrong-hue
    *  touches, player hits and fizzles all route through it. The
@@ -173,7 +181,13 @@ export function initRunState(scene) {
  *   elite rolls and the mine drifts
  */
 export function installRngChannels(scene) {
-  const channels = seededRngChannels(10);
+  // v3-M10 daily seeding: a DAILY run with no ?seed= is seeded from the date
+  // (dailySeed of the run's dailyDateKey), so every player gets the SAME run
+  // that day. ?seed=N (debug/tests) still wins over the daily seed; a plain
+  // run without ?seed= keeps Math.random. The selection rule itself is the
+  // pure resolveRunSeed() in src/logic/daily.js (unit-tested).
+  const seed = resolveRunSeed(requestedSeed(), scene.daily, scene.dailyDateKey);
+  const channels = seed === null ? null : makeRngChannels(seed, 10);
   scene.rng = channels ? channels[0] : Math.random; // hue assignment etc.
   scene.diveRng = channels ? channels[1] : Math.random; // dive scheduler
   const enemyRng = channels ? channels[2] : Math.random; // dive visuals
@@ -239,14 +253,20 @@ export function installRunState(scene, data) {
   // The ship this run flies (v2 M7), in priority order:
   //   1. the attract backdrop is ALWAYS the Whisper (demo/screenshots stay
   //      deterministic and the Title's hint text matches);
-  //   2. an explicit shipId from the launcher (ShipSelect persists it);
-  //   3. the ?ship=<id> URL seam (unknown ids fall back via shipById);
-  //   4. the save's equipped ship (default Whisper on a fresh save).
+  //   2. a DAILY run (v3-M10) flies TODAY'S fixed hull — ShipSelect is
+  //      bypassed and nothing is persisted (all hulls count as owned FOR
+  //      the daily); scene.daily is set in Game.create (data flag or the
+  //      ?daily=1 URL seam);
+  //   3. an explicit shipId from the launcher (ShipSelect persists it);
+  //   4. the ?ship=<id> URL seam (unknown ids fall back via shipById);
+  //   5. the save's equipped ship (default Whisper on a fresh save).
   scene.ship = scene.attract
     ? shipById(STARTER_SHIP_ID)
-    : shipById((data && data.shipId)
-      || requestedShipId()
-      || runSave.equippedShip);
+    : (scene.daily
+      ? shipById(dailyShipId(scene.dailyDateKey ?? dailyKey()))
+      : shipById((data && data.shipId)
+        || requestedShipId()
+        || runSave.equippedShip));
   scene.shipId = scene.ship.id;
   // Ship stats replace the v1 base values in the derived effects (M7),
   // and the save's permanent Precision track divides the cooldown too

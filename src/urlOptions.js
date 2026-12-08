@@ -32,6 +32,9 @@
 // ?shape=<id>      debug seam: force the formation shape (v3-M8; a
 //                  src/logic/formation.js id, e.g. wedge) for every non-boss
 //                  wave instead of the seeded pick. Unknown ids ignored.
+// ?daily=1         v3-M10: launch today's DAILY run directly (fixed ship of
+//                  the day, ShipSelect bypassed; the Title's D key and the
+//                  DAILY button launch the same run via a scene flag).
 import { makeRng, makeRngChannels } from './logic/rng.js';
 import { MODIFIER_IDS } from './logic/modifiers.js';
 import { FORMATION_SHAPES } from './logic/formation.js';
@@ -51,6 +54,18 @@ export function isDemoMode() {
 export function forceTouch() {
   const touch = getParams().get('touch');
   return touch === '1' || touch === 'true';
+}
+
+/**
+ * True when ?daily=1 (or daily=true) is present (v3-M10): the Game boots as
+ * today's DAILY run — the ship is fixed by the day (src/logic/daily.js),
+ * ShipSelect is bypassed and the run's record goes to dailyBests instead of
+ * the global high score.
+ * @returns {boolean}
+ */
+export function isDailyMode() {
+  const daily = getParams().get('daily');
+  return daily === '1' || daily === 'true';
 }
 
 /** The raw ?scene= value, or null when absent. */
@@ -86,17 +101,28 @@ export function requestedWave() {
 }
 
 /**
+ * The ?seed=N value as a plain number, or null when absent/invalid. The
+ * selection rule that combines this debug seed with the DAILY fallback
+ * (daily runs are seeded from the date unless ?seed= wins) lives in the pure
+ * resolveRunSeed() in src/logic/daily.js, so it stays unit-testable.
+ * @returns {number|null} the floored seed, or null
+ */
+export function requestedSeed() {
+  const raw = getParams().get('seed');
+  if (raw === null) return null;
+  const n = Number(raw);
+  return Number.isFinite(n) ? Math.floor(n) : null;
+}
+
+/**
  * The ?seed=N value as a seeded PRNG, or null when absent/invalid. Gameplay
  * randomness (hue assignment, dive swings/durations/gaps/picks) flows through
  * this, so the same seed replays the same run.
  * @returns {(() => number)|null} uniform [0,1) generator, or null
  */
 export function seededRng() {
-  const raw = getParams().get('seed');
-  if (raw === null) return null;
-  const n = Number(raw);
-  if (!Number.isFinite(n)) return null;
-  return makeRng(Math.floor(n));
+  const n = requestedSeed();
+  return n === null ? null : makeRng(n);
 }
 
 /**
@@ -109,11 +135,8 @@ export function seededRng() {
  * @returns {Array<() => number>|null} one uniform [0,1) generator per channel
  */
 export function seededRngChannels(count = 2) {
-  const raw = getParams().get('seed');
-  if (raw === null) return null;
-  const n = Number(raw);
-  if (!Number.isFinite(n)) return null;
-  return makeRngChannels(Math.floor(n), count);
+  const n = requestedSeed();
+  return n === null ? null : makeRngChannels(n, count);
 }
 
 /**

@@ -53,14 +53,17 @@ Title ──Space / tap──▶ Ship Select ──START──▶ Game ──run
   │                        │ Esc/P/BACK ◀───────────────────────    │ │
   │                        └──────────▶ Title              retry ──┘ └──H/tap──▶ Hangar
   ├──H──▶ Hangar ──LAUNCH / Enter──▶ Game                            ▲
+  ├──D──▶ Game (today's DAILY run)                                  │
+  ├──T──▶ Stats ──H/Esc/BACK──▶ Title                               │
   ├──S──▶ Settings (BACK returns to the Title)                      │
   └──?──▶ How to Play (Esc/H returns to the Title)          paused run:
                             Game ──P / ▮▮──▶ Pause menu ──QUIT──▶ Hangar ──H──▶ Title
 ```
 
-- **Title**: `Space`/tap → ship select; `H`/HANGAR → Hangar; `S`/SETTINGS →
-  settings; `?`/HOW TO PLAY → the rules screen. The attract-mode game plays
-  behind it all.
+- **Title**: `Space`/tap → ship select; `H`/HANGAR → Hangar; `D`/DAILY RUN →
+  today's daily run (see below); `T`/STATS → the career stats screen;
+  `S`/SETTINGS → settings; `?`/HOW TO PLAY → the rules screen. The attract-mode
+  game plays behind it all.
 - **Ship Select**: `←→`/`AD` or tap picks a ship, `Space`/`Enter`/START
   equips and flies it; `Esc`/`P`/BACK returns to the Title.
 - **Game**: `P` (or the touch ▮▮ button) opens the **pause menu**.
@@ -255,9 +258,9 @@ Title's job — faster loop).
 
 Press **H** on the Title (or tap **HANGAR**), or press **H** on Game Over (or
 tap **HANGAR TO SHOP**), to open the **Hangar** between runs. Your shard
-balance (◆) is shown top-right at all times. Three tabs — **1 SHIPS**,
-**2 UPGRADES**, **3 COSMETICS** — switch with **1 / 2 / 3** (or **Tab**, or
-tapping a tab header); arrows move a cursor; **Space** buys/equips the
+balance (◆) is shown top-right at all times. Four tabs — **1 SHIPS**,
+**2 UPGRADES**, **3 COSMETICS**, **4 MISSIONS** — switch with **1 / 2 / 3 / 4**
+(or **Tab**, or tapping a tab header); arrows move a cursor; **Space** buys/equips the
 cursored item; **Enter** (or the **LAUNCH** button) starts a run with the
 equipped ship; **H**/**Esc** (or **BACK**) returns to the Title. On touch, a
 tap on any item buys/equips it directly and every target is ≥44 px.
@@ -318,6 +321,8 @@ chance and +2 shard value. Kills score by type (10 / 25 / 40 / 15 / 20 / 5 /
 | `M` | Mute |
 | `F` | Toggle fullscreen (or tap the corner button) |
 | `H` | Open the Hangar (from the Title and Game Over) |
+| `D` | Start today's DAILY run (from the Title) |
+| `T` | Open the STATS screen (from the Title) |
 | `S` | Settings (from the Title) |
 | `?` | How-to-play screen (from the Title) |
 
@@ -325,8 +330,40 @@ In the pause menu: `↑` `↓` move, `Space`/`Enter` act, `R` resumes, `Q` quits
 to the Hangar, `P` also resumes. In settings: `↑` `↓` move between rows,
 `←` `→` adjust volume / toggle shake, `Space` acts, `Esc` goes back.
 
-In the Hangar: `1` `2` `3` (or `Tab`) switch tabs, arrows move the cursor,
+In the Hangar: `1` `2` `3` `4` (or `Tab`) switch tabs, arrows move the cursor,
 `Space` buys/equips, `Enter` launches a run, `H`/`Esc` go back to the Title.
+On the MISSIONS tab there is nothing to buy — the rows are read-only.
+
+### Missions, daily runs and stats
+
+**Missions (v3-M10).** The Hangar's **4 MISSIONS** tab always shows exactly
+**three active missions** drawn from a pool of twelve
+(`src/logic/missions.js`). Each row shows the goal, a progress bar and the
+shard reward (◆ 15–40). Progress accrues **across runs** and persists in the
+save: "reach wave 5" missions keep your best, "destroy 10 tanks"-style
+missions add up. When a mission crosses 100 % the reward is paid **once**, at
+the end of the run that completed it (Game Over lists every finished mission
+under **MISSION COMPLETE** with its exact shard line — the bonus is already
+inside TOTAL; the Hangar shows a "MISSION COMPLETE — +N ◆ BANKED" flash when
+you arrive from a run that finished missions). A completed mission is then
+replaced by a seeded draw of an unowned one, so no mission repeats until the
+whole pool has been cycled.
+
+**Daily run.** Press **D** (or tap **DAILY RUN**) on the Title — or load
+`?daily=1` — to fly **today's fixed ship** (one of the four hulls, chosen by
+day of year; every hull counts as owned for the daily, nothing is equipped or
+unlocked). Ship select is skipped; retry from Game Over re-flies the same
+daily. A daily's score never touches the global high score — it competes
+against its own **DAILY BEST** (shown on Game Over in place of the high
+score), and the last **seven** daily records are kept in the save
+(`dailyBests`, keyed `YYYY-MM-DD`). Dailies DO count toward the stats and
+the run count, like any other run.
+
+**Stats screen.** Press **T** (or tap **STATS**) on the Title to see the
+career readout (`src/scenes/Stats.js`): runs played, best wave reached,
+bosses beaten (one row per boss of the rotation), favourite ship (most-played
+hull) and best hue chain. `H`/`Esc`/BACK returns to the Title. The numbers
+live in the save's `stats` block and are folded in at every run end.
 
 ### Upgrade cards
 
@@ -393,7 +430,7 @@ Then open <http://localhost:8080>.
   playing itself on autopilot (used for screenshots). The Title screen runs
   its own attract-mode backdrop internally; it doesn't need this flag.
 - `?scene=<Key>` — start directly in a scene: `Title`, `ShipSelect`, `Hangar`,
-  `Game`, `GameOver`, `Settings` or `HowTo` (case-insensitive). Settings and
+  `Game`, `GameOver`, `Stats`, `Settings` or `HowTo` (case-insensitive). Settings and
   HowTo are overlay scenes normally reached from the Title or the pause menu;
   booted directly, their BACK falls through to the Title.
 - `?pauseat=<ms>` — debug seam: auto-pause the Game once at that scene time.
@@ -449,6 +486,12 @@ Then open <http://localhost:8080>.
   `mirrorHue`, `shardRush` or `ironRain`) for every non-boss wave instead
   of the seeded 30 % roll (unknown ids are ignored), e.g.
   `?scene=Game&wave=12&modifier=ironRain`.
+- `?daily=1` (or `daily=true`) — skip the Title and ship select and launch
+  **today's daily run** directly (the same run the Title's `D` key / DAILY RUN
+  button starts): the fixed hull of the day, the score banking into
+  `dailyBests` instead of the global high score. The run's randomness is
+  seeded from the date (every player gets the same daily that day); `?seed=`
+  overrides that seed. Combines with `?wave=` etc. like any other run.
 - `?touch=1` (or `?touch=true`) — force touch mode (touch UI, drag controls
   and touch hints) on any device. Used by the e2e specs and screenshots;
   real touch devices are detected automatically.
@@ -461,7 +504,12 @@ localStorage key **`huebreaker.save.v2`** (format in `DESIGN.md`, code in
 `src/logic/save.js`): shards, high score, best hue chain (`bestChain`, v3-M7
 — rides the v2 format, no version bump), equipped/unlocked ships, permanent
 upgrade tiers, owned/equipped cosmetics, and settings (sfx volume, music
-volume, screen shake).
+volume, screen shake). v3-M10 adds three more fields that ride the same v2
+format without a version bump — **`stats`** (runs, best wave, bosses beaten
+per type, plays per ship), **`missions`** (the three active missions, their
+progress and the completed list) and **`dailyBests`** (up to seven dated
+daily-run records); saves from before M10 load with fresh defaults for all
+three.
 The Hangar's purchases (and ship/cosmetic equips) are saved immediately via
 the pure transitions in `src/logic/hangar.js`.
 The save is stamped with a `version` number; saves from an older version are

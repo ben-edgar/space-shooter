@@ -6,7 +6,7 @@ import { waveConfig, WAVE_CARD_MS } from '../../logic/waves.js';
 import { sectorFor, paletteForSector, isSectorBoundary } from '../../logic/sectors.js';
 import { pickFormationShape } from '../../logic/formation.js';
 import { rollModifier, modifierEffects } from '../../logic/modifiers.js';
-import { bossForWave, BOSS_WARNING_MS } from '../../logic/bosses.js';
+import { bossForWave, bossIdForWave, BOSS_WARNING_MS } from '../../logic/bosses.js';
 import { pickWaveTypes } from '../../logic/roster.js';
 import { baseOf } from '../../ui/viewport.js';
 import { neonText } from '../../ui/neonText.js';
@@ -67,6 +67,16 @@ export function startWave(scene, n, now) {
   // boss, and the intro card becomes the 1.5 s "⚠ WARNING" (src/logic/
   // bosses.js owns the rotation and the timings).
   scene.waveIsBoss = bossForWave(n) !== null;
+  // v3-M10 run stats: reaching this wave counts toward the wave/sector
+  // missions, the clean-wave clock restarts, and a fresh boss fight starts
+  // untouched (waveBossId names it for noteWaveCleared's tally).
+  if (scene.runStats) {
+    scene.runStats.bestWave = Math.max(scene.runStats.bestWave, n);
+    scene.runStats.bestSector = Math.max(scene.runStats.bestSector, sectorFor(n));
+    scene.runStats.livesLostThisWave = 0;
+    scene.runStats.bossHitThisFight = false;
+  }
+  scene.waveBossId = bossIdForWave(n);
   // v3-M8 endless variety, all decided here on their dedicated seeded
   // channels so ?seed=N stays honest: the formation shape (one draw per
   // non-boss wave from wave 6 on) and the wave modifier (30% roll from wave

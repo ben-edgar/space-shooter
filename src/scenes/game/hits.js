@@ -113,6 +113,12 @@ export function updateAegisVisual(scene) {
 /** Lose a life: explode the ship, shake, flash, then respawn or end.
  * @param {import('../Game.js').default} scene */
 export function hitPlayer(scene) {
+  // v3-M10 run stats: a lost life breaks this wave's clean clock and marks
+  // the CURRENT boss fight as touched (the beat-a-boss-untouched mission).
+  if (scene.runStats) {
+    scene.runStats.livesLostThisWave += 1;
+    if (scene.waveIsBoss) scene.runStats.bossHitThisFight = true;
+  }
   // v3-M7 hue chain: being hit is the one other thing that breaks it
   // (Aegis/dodge blocks never reach here — they return before hitPlayer).
   notePlayerHit(scene);

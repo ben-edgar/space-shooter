@@ -285,6 +285,12 @@ export function pickUpgrade(scene, index) {
   if (!screen) return;
   const card = screen.cards[index];
   if (!card) return;
+  // v3-M10 run stats: card picks tally per rarity (the pick-3-rare
+  // mission); evolutions carry their own rarity on the card.
+  if (card.rarity && scene.runStats) {
+    scene.runStats.picksByRarity[card.rarity]
+      = (scene.runStats.picksByRarity[card.rarity] ?? 0) + 1;
+  }
   scene.runStacks = applyPick(scene.runStacks, card.id);
   // The carried lock rides screens until the LOCKED card itself is picked
   // (picking anything else keeps the lock — that is what "carries to the

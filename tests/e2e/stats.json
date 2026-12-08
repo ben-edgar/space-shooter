@@ -1,0 +1,72 @@
+[
+  {
+    "name": "stats: the screen folds two runs into rows, T opens it from the Title, H/ESC go back",
+    "viewport": "small",
+    "query": "scene=Title",
+    "steps": [
+      { "wait": 700 },
+      { "expectScene": "Title" },
+      { "name": "run 1 (whisper, wave 1)",
+        "goto": "scene=Game" },
+      { "wait": 900 },
+      { "eval": "(() => { const g = window.game.scene.getScene('Game'); g.score = 700; return g.debugEndRun(); })()",
+        "expect": { "equals": true } },
+      { "waitForScene": "GameOver", "timeout": 6000 },
+      { "name": "run 2",
+        "goto": "scene=Game" },
+      { "wait": 900 },
+      { "eval": "(() => { const g = window.game.scene.getScene('Game'); g.score = 300; return g.debugEndRun(); })()",
+        "expect": { "equals": true } },
+      { "waitForScene": "GameOver", "timeout": 6000 },
+      { "name": "T opens the Stats screen from the Title",
+        "goto": "scene=Title" },
+      { "wait": 700 },
+      { "press": "T" },
+      { "waitForScene": "Stats", "timeout": 3000 },
+      { "name": "the rows match the save's stats block",
+        "eval": "(() => { const st = window.game.scene.getScene('Stats'); return [st.rows.runsText.text, st.rows.bestWaveText.text, st.rows.boss_twinGateText.text, st.rows.boss_wardenText.text, st.rows.boss_hiveQueenText.text, st.rows.favShipText.text, st.rows.bestChainText.text]; })()",
+        "expect": { "equals": ["2", "1", "0", "0", "0", "WHISPER", "×0"] } },
+      { "name": "the save agrees",
+        "eval": "(() => { const s = JSON.parse(localStorage.getItem('huebreaker.save.v2')); return [s.stats.runs, s.stats.bestWave, s.stats.ships.whisper]; })()",
+        "expect": { "equals": [2, 1, 2] } },
+      { "name": "ESC returns to the Title",
+        "press": "Escape" },
+      { "waitForScene": "Title", "timeout": 3000 },
+      { "name": "the STATS button also opens it",
+        "tapObject": "window.game.scene.getScene('Title').statsHit" },
+      { "waitForScene": "Stats", "timeout": 3000 },
+      { "shot": "shots/e2e-m10-stats-desktop.png" },
+      { "name": "H returns to the Title",
+        "press": "H" },
+      { "waitForScene": "Title", "timeout": 3000 }
+    ]
+  },
+  {
+    "name": "stats: a pre-M10 v2 save loads with zeroed stats (favourite ship falls back to WHISPER), phone size, STATS/Hangar back (screenshot)",
+    "viewport": "phone",
+    "query": "scene=Stats",
+    "storage": {
+      "huebreaker.save.v2": "{\"version\":2,\"shards\":15,\"highScore\":640,\"equippedShip\":\"whisper\",\"unlockedShips\":[\"whisper\"],\"perm\":{\"hull\":0,\"precision\":0,\"magnetism\":0,\"scavenger\":0,\"coolant\":0},\"ownedCosmetics\":[\"color.neon\",\"trail.dot\",\"boom.burst\"],\"equippedCosmetics\":{\"color\":\"color.neon\",\"trail\":\"trail.dot\",\"boom\":\"boom.burst\"},\"settings\":{\"volume\":0.8,\"musicVolume\":0.6,\"screenShake\":true},\"bestChain\":7}"
+    },
+    "steps": [
+      { "wait": 700 },
+      { "expectScene": "Stats" },
+      { "name": "rows render zeroed but sane",
+        "eval": "(() => { const st = window.game.scene.getScene('Stats'); return [st.rows.runsText.text, st.rows.bestWaveText.text, st.rows.favShipText.text, st.rows.bestChainText.text]; })()",
+        "expect": { "equals": ["0", "0", "WHISPER", "×7"] } },
+      { "shot": "shots/e2e-m10-stats-phone.png" },
+      { "name": "tap BACK returns to the Title",
+        "tapObject": "window.game.scene.getScene('Stats').backHit" },
+      { "waitForScene": "Title", "timeout": 3000 },
+      { "name": "the Hangar MISSIONS tab defaults cleanly for the same save",
+        "goto": "scene=Hangar" },
+      { "wait": 700 },
+      { "press": "4" },
+      { "wait": 300 },
+      {
+        "eval": "(() => { const h = window.game.scene.getScene('Hangar'); return [h.tab, h.rows.length, h.rows.every(r => r.pct.text === '0%')]; })()",
+        "expect": { "equals": [3, 3, true] }
+      }
+    ]
+  }
+]

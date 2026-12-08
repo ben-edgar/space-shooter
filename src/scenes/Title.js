@@ -41,9 +41,13 @@ export default class Title extends Phaser.Scene {
     // formation, autopilot ship) running behind this screen.
     this.scene.launch('Game', { attract: true });
     // Scenes render in SceneManager list order, later entries painting on
-    // top; Game sits after Title in the list, so move it BELOW Title instead
-    // of lifting Title above it.
-    this.scene.moveDown('Game');
+    // top; Game sits after Title in the list, so move it to the VERY BACK
+    // instead of lifting Title above it. (sendToBack, not moveDown: Phaser's
+    // moveDown only swaps ADJACENT entries — fine while Game sat directly
+    // under Title, but ShipSelect/Hangar pushed it two deep and the one swap
+    // left Game painting OVER the Title screen. sendToBack unshifts it to
+    // index 0 no matter how many scenes sit between.)
+    this.scene.sendToBack('Game');
 
     // Dim the backdrop so the foreground text stays readable, but keep the
     // attract-mode action clearly visible behind it. The dim covers the
@@ -87,9 +91,10 @@ export default class Title extends Phaser.Scene {
     });
 
     // M8: the Hangar (shop) hangs under the PRESS SPACE prompt; M10 adds
-    // SETTINGS and HOW TO PLAY below it. The tap-anywhere handler excludes
-    // every button via its hit-test, and the overlay guard below keeps a tap
-    // meant for Settings/HowTo from starting a run underneath.
+    // SETTINGS and HOW TO PLAY below it. v3-M10 slots DAILY RUN and STATS
+    // into the same stack. The tap-anywhere handler excludes every button
+    // via its hit-test, and the overlay guard below keeps a tap meant for
+    // Settings/HowTo from starting a run underneath.
     this.hangarButton = this.add.text(0, 0, 'HANGAR', {
       fontFamily: 'monospace',
       fontSize: '17px',
@@ -101,6 +106,38 @@ export default class Title extends Phaser.Scene {
     const openHangar = () => this.scene.start('Hangar');
     this.hangarButton.on('pointerdown', openHangar);
     this.hangarHit.on('pointerdown', openHangar);
+
+    // v3-M10: DAILY RUN launches today's daily (D key or tap) — the fixed
+    // hull of the day, its own per-date best, straight into the run (no
+    // ShipSelect). The Date rides along so the Game banks the record under
+    // today's key even across a midnight restart.
+    this.dailyButton = this.add.text(0, 0, 'DAILY RUN', {
+      fontFamily: 'monospace',
+      fontSize: '17px',
+      fontStyle: 'bold',
+      color: '#ff2bd6',
+    }).setOrigin(0.5).setDepth(26).setInteractive({ useHandCursor: true });
+    // 44px tall: the ≥44px touch-target promise (same as SETTINGS/HOW TO
+    // PLAY below) — a few px of edge overlap with the 40px-spaced neighbours
+    // is harmless ( centres are 40px apart, taps aim at the centre).
+    this.dailyHit = this.add.zone(0, 0, 220, 44).setOrigin(0.5).setDepth(27)
+      .setInteractive({ useHandCursor: true });
+    const startDaily = () => this.startDaily();
+    this.dailyButton.on('pointerdown', startDaily);
+    this.dailyHit.on('pointerdown', startDaily);
+
+    // v3-M10: STATS opens the career screen (T key or tap).
+    this.statsButton = this.add.text(0, 0, 'STATS', {
+      fontFamily: 'monospace',
+      fontSize: '17px',
+      fontStyle: 'bold',
+      color: '#22e6ff',
+    }).setOrigin(0.5).setDepth(26).setInteractive({ useHandCursor: true });
+    this.statsHit = this.add.zone(0, 0, 220, 44).setOrigin(0.5).setDepth(27)
+      .setInteractive({ useHandCursor: true });
+    const openStats = () => this.scene.start('Stats');
+    this.statsButton.on('pointerdown', openStats);
+    this.statsHit.on('pointerdown', openStats);
 
     // M10: SETTINGS opens the settings overlay (S key or tap).
     this.settingsButton = this.add.text(0, 0, 'SETTINGS', {
@@ -153,6 +190,11 @@ export default class Title extends Phaser.Scene {
     this.spaceKey = this.input.keyboard.addKey('SPACE');
     this.hangarKey = this.input.keyboard.addKey('H');
     this.settingsKey = this.input.keyboard.addKey('S');
+    // v3-M10: D launches the daily, T opens the stats screen (neither key
+    // is used anywhere else on this screen — the controls table documents
+    // both; ShipSelect's D is its own scene's key).
+    this.dailyKey = this.input.keyboard.addKey('D');
+    this.statsKey = this.input.keyboard.addKey('T');
     // M10: '?' (Shift+/) opens HOW TO PLAY. Phaser's KeyCodes table has no
     // '?' entry, so this listens on the raw keydown for event.key — it
     // collides with nothing (documented in README and src/logic/howto.js).
@@ -171,6 +213,8 @@ export default class Title extends Phaser.Scene {
       this.hangarKey.reset();
       this.settingsKey.reset();
       this.spaceKey.reset();
+      this.dailyKey.reset();
+      this.statsKey.reset();
     };
     const overlayScenes = [this.scene.get('Settings'), this.scene.get('HowTo')];
     for (const overlay of overlayScenes) {
@@ -206,6 +250,16 @@ export default class Title extends Phaser.Scene {
     this.scene.start('ShipSelect');
   }
 
+  /**
+   * v3-M10: launch today's DAILY run — scene.start('Game', { daily: true })
+   * replaces this screen AND the attract backdrop's Game instance in one go
+   * (the same job SPACE-to-ShipSelect does in two steps; the daily skips
+   * ShipSelect entirely — the ship is the day's fixed hull).
+   */
+  startDaily() {
+    this.scene.start('Game', { daily: true });
+  }
+
   /** M10: is an overlay scene (Settings/HowTo) currently on top of us? */
   overlayOpen() {
     return this.scene.isActive('Settings') || this.scene.isActive('HowTo');
@@ -230,15 +284,19 @@ export default class Title extends Phaser.Scene {
     const titleY = base.y + 220;
     for (const layer of this.logo) layer.setPosition(base.cx, titleY);
     this.subtitle.setPosition(base.cx, titleY + 54);
-    this.prompt.setPosition(base.cx, base.y + 560);
-    this.hangarButton.setPosition(base.cx, base.y + 606);
-    this.hangarHit.setPosition(base.cx, base.y + 606);
-    this.settingsButton.setPosition(base.cx, base.y + 648);
-    this.settingsHit.setPosition(base.cx, base.y + 648);
-    this.howToButton.setPosition(base.cx, base.y + 690);
-    this.howToHit.setPosition(base.cx, base.y + 690);
-    this.hint1.setPosition(base.cx, base.y + 736);
-    this.hint2.setPosition(base.cx, base.y + 762);
+    this.prompt.setPosition(base.cx, base.y + 548);
+    this.hangarButton.setPosition(base.cx, base.y + 594);
+    this.hangarHit.setPosition(base.cx, base.y + 594);
+    this.dailyButton.setPosition(base.cx, base.y + 634);
+    this.dailyHit.setPosition(base.cx, base.y + 634);
+    this.statsButton.setPosition(base.cx, base.y + 674);
+    this.statsHit.setPosition(base.cx, base.y + 674);
+    this.settingsButton.setPosition(base.cx, base.y + 714);
+    this.settingsHit.setPosition(base.cx, base.y + 714);
+    this.howToButton.setPosition(base.cx, base.y + 754);
+    this.howToHit.setPosition(base.cx, base.y + 754);
+    this.hint1.setPosition(base.cx, base.y + 796);
+    this.hint2.setPosition(base.cx, base.y + 820);
   }
 
   update(time) {
@@ -252,11 +310,23 @@ export default class Title extends Phaser.Scene {
       if (Phaser.Input.Keyboard.JustDown(this.hangarKey)) return;
       if (Phaser.Input.Keyboard.JustDown(this.settingsKey)) return;
       if (Phaser.Input.Keyboard.JustDown(this.spaceKey)) return;
+      if (Phaser.Input.Keyboard.JustDown(this.dailyKey)) return;
+      if (Phaser.Input.Keyboard.JustDown(this.statsKey)) return;
       return;
     }
     if (time >= this.armedAt && Phaser.Input.Keyboard.JustDown(this.hangarKey)) {
       // M8: H opens the Hangar (shop) instead of a run.
       this.scene.start('Hangar');
+      return;
+    }
+    if (time >= this.armedAt && Phaser.Input.Keyboard.JustDown(this.dailyKey)) {
+      // v3-M10: D launches today's daily run.
+      this.startDaily();
+      return;
+    }
+    if (time >= this.armedAt && Phaser.Input.Keyboard.JustDown(this.statsKey)) {
+      // v3-M10: T opens the stats screen.
+      this.scene.start('Stats');
       return;
     }
     if (time >= this.armedAt && Phaser.Input.Keyboard.JustDown(this.settingsKey)) {

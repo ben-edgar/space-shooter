@@ -9,7 +9,8 @@
 // (dive scheduling), pause.js (the pause menu), input.js (keys/touch) and
 // storage.js (best-effort localStorage).
 import Starfield from '../entities/Starfield.js';
-import { isDemoMode, requestedWave } from '../urlOptions.js';
+import { isDemoMode, isDailyMode, requestedWave } from '../urlOptions.js';
+import { dailyKey } from '../logic/daily.js';
 import { startLives } from '../logic/ships.js';
 import { initSfx } from '../audio/Sfx.js';
 import { initMusic } from '../audio/Music.js';
@@ -43,6 +44,7 @@ import {
   debugEndRun, respawnPlayer, hitPlayer, updateAegisVisual,
 } from './game/hits.js';
 import { startWave, launchWave } from './game/wave.js';
+import { noteWaveCleared, runStatsSnapshot } from './game/runstats.js';
 import { bossBlocksWaveClear, onBulletHitBossPart } from './game/boss.js';
 import { showUpgradeScreen, applyForcedStacks } from './game/cards.js';
 import { updateDrone } from './game/drone.js';
@@ -69,6 +71,13 @@ export default class Game extends Phaser.Scene {
     // the HUD — it's a full game the viewer watches.
     this.attract = Boolean(data && data.attract);
     this.demo = this.attract || isDemoMode();
+    // v3-M10 daily run: launched by the Title's D key / DAILY button with
+    // { daily: true }, or directly by ?daily=1. The ship is fixed by the
+    // day (installRunState) and the record goes to dailyBests, not the
+    // global high score (GameOver / recordRunResult read this flag).
+    this.daily = Boolean(data && data.daily) || isDailyMode();
+    /** The 'YYYY-MM-DD' key this run banks its daily record under. */
+    this.dailyDateKey = dailyKey();
     this.score = 0;
 
     // Gameplay randomness: ?seed=N installs deterministic generator
@@ -310,6 +319,11 @@ export default class Game extends Phaser.Scene {
             // v3-M7: the run's best hue chain rides along so GameOver
             // shows it and folds it into the save's bestChain stat.
             bestChain: this.chain ? this.chain.best : 0,
+            // v3-M10: the run's observables ride along for the missions /
+            // stats fold, and the daily flag + key route the record.
+            runStats: runStatsSnapshot(this),
+            daily: this.daily,
+            dailyKey: this.dailyDateKey,
           });
         }
       }
@@ -421,6 +435,9 @@ export default class Game extends Phaser.Scene {
     if (this.respawnSince === null && this.enemies.isEmpty()
       && !bossBlocksWaveClear(this)) {
       this.respawnSince = time;
+      // v3-M10: the wave cleared — count it for the missions/stats (clean
+      // clears, boss tallies); runs through here exactly once per clear.
+      noteWaveCleared(this);
       // Soft rumble marks the wave-clear moment (not a per-kill shake).
       this.shake(SHAKE_WAVE_CLEAR_MS, SHAKE_WAVE_CLEAR_INTENSITY);
       // Greed (v3 M3): the wave-clear bonus shards drop AT the player —

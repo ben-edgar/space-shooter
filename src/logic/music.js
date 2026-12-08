@@ -128,6 +128,7 @@ const SCENE_TRACKS = {
   HowTo: 'menu',
   Settings: 'menu',
   GameOver: 'menu',
+  Stats: 'menu',
   Game: null,
 };
 

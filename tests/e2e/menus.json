@@ -14,6 +14,17 @@
     "expectScene": "Title"
    },
    {
+    "name": "Title paints OVER the attract backdrop: among active scenes Game sits BELOW Title (earlier index paints first)",
+    "eval": "(() => { const s = window.game.scene.getScenes(true).map((sc) => sc.sys.settings.key); return [s.includes('Game'), s.includes('Title'), s.indexOf('Game') >= 0 && s.indexOf('Game') < s.indexOf('Title')]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
     "press": "H"
    },
    {
@@ -168,6 +179,13 @@
    },
    {
     "expectScene": "Title"
+   },
+   {
+    "name": "after the reload the occlusion still holds (Game below Title)",
+    "eval": "(() => { const s = window.game.scene.getScenes(true).map((sc) => sc.sys.settings.key); return s.indexOf('Game') >= 0 && s.indexOf('Game') < s.indexOf('Title'); })()",
+    "expect": {
+     "equals": true
+    }
    },
    {
     "eval": "(() => { const s = JSON.parse(localStorage.getItem('huebreaker.save.v2')); return [s.settings.volume, s.settings.screenShake]; })()",

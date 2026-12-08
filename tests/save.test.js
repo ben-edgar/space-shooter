@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 
 import {
   SAVE_KEY, V1_HIGH_SCORE_KEY, SAVE_VERSION,
-  defaultSave, loadSave, saveGame, recordRunResult,
+  defaultSave, loadSave, saveGame, recordRunResult, foldRun,
 } from '../src/logic/save.js';
 import { STARTER_SHIP_ID, SHIPS } from '../src/logic/ships.js';
 import {
@@ -398,10 +398,15 @@ test('recordRunResult is pure: raises highScore, adds shards', () => {
 
 test('recordRunResult sanitises hostile run results', () => {
   const save = defaultSave();
-  assert.deepEqual(
-    recordRunResult(save, { score: NaN, shardsEarned: -10 }),
-    save,
-  );
+  // M10 behaviour change: a folded run ALWAYS counts as one more play in
+  // stats.runs (a scoreless run is still a run — the 'play 3 runs' mission
+  // depends on it), but every hostile value still sanitises to no change
+  // in score/shards/chain/highScore.
+  const hostile = recordRunResult(save, { score: NaN, shardsEarned: -10 });
+  assert.equal(hostile.highScore, save.highScore);
+  assert.equal(hostile.shards, save.shards);
+  assert.equal(hostile.bestChain, save.bestChain);
+  assert.equal(hostile.stats.runs, save.stats.runs + 1);
   const floaty = recordRunResult(save, { score: 99.9, shardsEarned: 2.7 });
   assert.equal(floaty.score === undefined, true);
   assert.equal(floaty.highScore, 99);
@@ -440,4 +445,98 @@ test('saveGame refuses to clobber a newer-version save (downgrade guard)', () =>
     setItem: (k, v) => store3.set(k, v),
   };
   assert.equal(saveGame(storage3, defaultSave()), true);
+});
+
+// --- v3-M10: the mission/stats/daily fold ---------------------------------------
+
+test('v2 saves from before M10 load with fresh stats/missions/dailyBests', () => {
+  const legacy = stored({
+    version: 2, shards: 300, highScore: 4321, equippedShip: 'whisper',
+    unlockedShips: ['whisper'], perm: { hull: 0 }, ownedCosmetics: [],
+    settings: { volume: 0.8 },
+  });
+  const storage = mockStorage({ [SAVE_KEY]: legacy });
+  const save = loadSave(storage);
+  const fresh = defaultSave();
+  assert.deepEqual(save.stats, fresh.stats);
+  assert.deepEqual(save.missions, fresh.missions);
+  assert.deepEqual(save.dailyBests, {});
+  assert.equal(save.shards, 300); // nothing else lost
+});
+
+test('foldRun folds runStats into the stats counters', () => {
+  const save = defaultSave();
+  const { save: next } = foldRun(save, {
+    score: 500, shardsEarned: 10, bestChain: 4,
+    runStats: {
+      shipId: 'wasp', bestWave: 3, bestSector: 2,
+      killsByType: { tank: 3, ghost: 99 },
+      bossesKilled: { warden: 1, nope: 5 },
+      picksByRarity: { rare: 2, epic: 9 },
+      shotsFired: 50, abilityUses: 1, cleanWaves: 1, bossesClean: 0,
+    },
+  });
+  assert.equal(next.stats.runs, 1);
+  assert.equal(next.stats.bestWave, 3);
+  assert.equal(next.stats.bosses.warden, 1);
+  assert.equal(next.stats.bosses.twinGate, 0);
+  assert.equal(next.stats.ships.wasp, 1);
+  assert.equal(next.stats.ships.whisper, 0);
+  assert.equal(next.highScore, 500);
+  // bestWave 3 keeps every default mission under 1 — no bonus here.
+  assert.equal(next.shards, 10);
+});
+
+test('foldRun pays a crossed mission once, adds the bonus, replaces it', () => {
+  // 'runs3' is a BEST mission over the lifetime run count: two runs banked,
+  // stored progress 2/3, and the third fold (stats.runs 2 → 3) crosses 1.
+  const save = {
+    ...defaultSave(),
+    stats: { ...defaultSave().stats, runs: 2 },
+    missions: { active: ['runs3'], progress: { runs3: 2 / 3 }, completed: [] },
+  };
+  const fold = foldRun(save, { score: 0, shardsEarned: 5 });
+  assert.deepEqual(fold.completedMissions.map((c) => c.id), ['runs3']);
+  assert.equal(fold.missionBonus, 20);
+  assert.equal(fold.save.shards, 25); // 5 earned + 20 reward, paid once
+  assert.equal(fold.save.missions.completed.join(','), 'runs3');
+  assert.equal(fold.save.missions.active.length, 3);
+  assert.equal(fold.save.missions.active.includes('runs3'), false);
+  // A second fold never pays it again.
+  const again = foldRun(fold.save, { score: 0, shardsEarned: 1 });
+  assert.deepEqual(again.completedMissions, []);
+  assert.equal(again.save.shards, 26);
+});
+
+test('a daily run banks dailyBests and leaves the global high score alone', () => {
+  const save = { ...defaultSave(), highScore: 5000 };
+  const fold = foldRun(save, {
+    score: 900, shardsEarned: 3, daily: true, dailyKey: '2026-02-14',
+    runStats: { bestWave: 4 },
+  });
+  assert.equal(fold.save.highScore, 5000); // untouched by the daily
+  assert.equal(fold.save.dailyBests['2026-02-14'], 900);
+  // Dailies DO count for stats (runs, bestWave) — documented decision.
+  assert.equal(fold.save.stats.runs, 1);
+  assert.equal(fold.save.stats.bestWave, 4);
+  // A worse daily never lowers the record; the date key defaults to today.
+  const worse = foldRun(fold.save, { score: 100, daily: true, dailyKey: '2026-02-14' });
+  assert.equal(worse.save.dailyBests['2026-02-14'], 900);
+  const noKey = foldRun(save, { score: 700, daily: true });
+  assert.equal(Object.keys(noKey.save.dailyBests).length, 1);
+});
+
+test('recordRunResult and foldRun agree, and hostile inputs never throw', () => {
+  const save = defaultSave();
+  const result = { score: 42, shardsEarned: 2, bestChain: 1 };
+  assert.deepEqual(recordRunResult(save, result), foldRun(save, result).save);
+  assert.deepEqual(recordRunResult(save, undefined), { ...save });
+  assert.deepEqual(recordRunResult(save, null), { ...save });
+  const hostile = foldRun(save, {
+    runStats: 'garbage', dailyKey: 42, score: Infinity,
+  });
+  // Infinity sanitises to 0 (toCount), so nothing moves.
+  assert.equal(hostile.save.highScore, save.highScore);
+  assert.equal(hostile.save.shards, save.shards);
+  assert.deepEqual(hostile.completedMissions, []);
 });

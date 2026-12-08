@@ -9,6 +9,7 @@ import { isTouchDevice } from '../../ui/touch.js';
 import { baseOf } from '../../ui/viewport.js';
 import { neonText } from '../../ui/neonText.js';
 import { loadSave, saveGame, recordRunResult } from '../../logic/save.js';
+import { runStatsSnapshot } from './runstats.js';
 import { shiftTimestamps } from '../../logic/pause.js';
 import { UPGRADE_POOL } from '../../logic/upgrades.js';
 import { romanNumeral } from '../../logic/cards.js';
@@ -228,6 +229,10 @@ export function quitToHangar(scene) {
       shardsEarned: scene.shardsEarned,
       // v3-M7: the run's best hue chain banks like the score does.
       bestChain: scene.chain ? scene.chain.best : 0,
+      // v3-M10: missions + stats fold exactly like the GameOver path.
+      runStats: runStatsSnapshot(scene),
+      daily: scene.daily,
+      dailyKey: scene.dailyDateKey,
     });
     saveGame(storage, updated);
     // e2e seam: the save as persisted by this quit.

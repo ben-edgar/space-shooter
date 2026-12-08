@@ -133,6 +133,12 @@ export default class Bullets {
   spawnOne(x, y, hue, eff, angleRad, dmgOverride) {
     const bullet = this.group.get(x, y, 'bullet');
     if (!bullet) return null;
+    // v3-M10 run stats: every real bullet spawned is a shot (the fire-150
+    // mission; Hue Burst and Twin bolts count — they are shots). The
+    // attract backdrop's autopilot shots do not (that run never banks).
+    if (this.scene.runStats && !this.scene.attract) {
+      this.scene.runStats.shotsFired += 1;
+    }
     bullet.setActive(true).setVisible(true);
     bullet.body.reset(x, y);
     const speed = eff.bulletSpeed ?? SPEED;
