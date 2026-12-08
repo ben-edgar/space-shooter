@@ -8,6 +8,7 @@ import {
   noteVolleyHit, noteVolleyMiss, CHAIN_HUD_AT, FIZZLE_COOLDOWN_MS,
 } from '../../logic/chain.js';
 import { updateChainHud } from './hud.js';
+import { explodeCapped } from '../../logic/particleCap.js';
 
 /**
  * The kill-sound pitch step for the scene's CURRENT chain (one semitone
@@ -124,7 +125,7 @@ export function noteBulletMiss(scene, bullet) {
   if (scene.chain.chain < before) {
     scene.chainFizzleUntil = now + FIZZLE_COOLDOWN_MS;
     // Grey puff where the volley died — deliberately silent.
-    scene.missFx.explode(4, volley.x, volley.y);
+    explodeCapped(scene, scene.missFx, 4, volley.x, volley.y);
     updateChainHud(scene);
   }
 }
@@ -160,7 +161,7 @@ export function chainShimmer(scene, x, y) {
     ease: 'Cubic.easeOut',
     onComplete: () => ring.destroy(),
   });
-  shimmerFx(scene).explode(6, x, y);
+  explodeCapped(scene, shimmerFx(scene), 6, x, y);
 }
 
 /** The lazy white shimmer emitter (one per scene run; 'spark' texture is
@@ -176,6 +177,8 @@ function shimmerFx(scene) {
       blendMode: 'ADD',
       emitting: false,
     }).setDepth(6);
+      // v3-M12: the global particle budget counts it too.
+      scene.particleEmitters.push(scene.chainShimmerFx);
   }
   return scene.chainShimmerFx;
 }

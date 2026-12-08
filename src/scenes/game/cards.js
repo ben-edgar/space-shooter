@@ -21,7 +21,7 @@ import { deriveEffects } from '../../logic/runEffects.js';
 import { gainLife } from '../../logic/lives.js';
 import { playSfx } from '../../audio/Sfx.js';
 import { showUpgradeCards } from '../../ui/upgradeCards.js';
-import { runShardBalance } from './hud.js';
+import { runShardBalance, setLivesHud } from './hud.js';
 import { refreshFireRate } from './fire.js';
 import { refreshDrones } from './drone.js';
 import { startWave, refreshEnemyBulletSpeed } from './wave.js';
@@ -299,13 +299,15 @@ export function pickUpgrade(scene, index) {
   applyRunEffects(scene);
   if (card.id === 'extraLife') {
     scene.lives = gainLife(scene.lives);
-    scene.livesText.setText(`LIVES ${scene.lives.lives}`);
+    // v3-M12: the lives HUD repaint (incl. clearing the 1-life pulse)
+    // rides through setLivesHud like every other life change.
+    setLivesHud(scene);
   }
   if ((scene.runStacks.bloodOath ?? 0) > 0 && scene.lives.lives > 1) {
     // Cursed downside: maximum lives are 1 for the rest of the run. Re-checked
     // after EVERY pick — a later Extra Life must not lift the cap.
     scene.lives = { lives: 1 };
-    scene.livesText.setText('LIVES 1');
+    setLivesHud(scene); // v3-M12: the 1-life red pulse + vignette light up
     refreshFireRate(scene); // Berserk counts the (now larger) loss pool
   }
   // Tear down before unfreezing: the screen must not outlive the pick.

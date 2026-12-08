@@ -94,6 +94,9 @@ export function spawnFormation(mgr, cfg = waveConfig(1), rng = Math.random, type
     const elite = type !== 'splitling' && rollElite(cfg.wave, mgr.eliteRng);
     enemy.elite = elite;
     enemy.hp = elite ? effectiveStats(type, true).hp : stats.hp;
+    // v3-M12: max hp rides on the enemy so the damage-number gate
+    // (4+ hp enemies) reads the ELITE-modified value, not the base table.
+    enemy.maxHp = enemy.hp;
     if (elite) {
       // Glowing outline: a white ring that pulses on the enemy (M5).
       enemy.eliteRing = mgr.scene.add.image(start.x, start.y, 'ring')

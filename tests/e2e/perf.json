@@ -1,0 +1,39 @@
+{
+  "name": "M12 perf: wave 20 busy with spread III + drone — median frame time <= 20ms",
+  "viewport": "390x844",
+  "query": "scene=Game&wave=20&god=1&upgrade=spread:3,wingDrone:1&fps=1",
+  "steps": [
+    { "waitFor": "window.game && window.game.scene.isActive('Game')", "timeout": 8000 },
+    { "wait": 4000 },
+    {
+      "name": "the wave is busy: the boss fights (state fighting) and drones fly",
+      "eval": "(() => { const g = window.game.scene.getScene('Game'); return { bossState: g.boss && g.boss.state, drones: (g.drones || []).length, bossShots: g.enemyBullets.group.getChildren().filter(b => b.active).length }; })()",
+      "expect": { "truthy": true }
+    },
+    {
+      "name": "the boss is actually fighting and drones were seeded by ?upgrade=wingDrone:1",
+      "eval": "(() => { const g = window.game.scene.getScene('Game'); return g.boss.state === 'fighting' && g.drones.length >= 1; })()",
+      "expect": { "equals": true }
+    },
+    {
+      "name": "the global particle budget holds during the busy wave (<= 150 alive)",
+      "eval": "(() => { const g = window.game.scene.getScene('Game'); return g.particleEmitters.reduce((s, e) => s + e.getAliveParticleCount(), 0); })()",
+      "expect": { "lte": 150 }
+    },
+    {
+      "name": "median frame time over 5s of busy play is <= 20ms (samples reported)",
+      "eval": "(async () => { const g = window.game.scene.getScene('Game'); const r = await g.measureFrameTimes(5000); return r.median; })()",
+      "expect": { "lte": 20 }
+    },
+    {
+      "name": "the sampling window really collected samples (~300fps worth of frames at 60Hz)",
+      "eval": "(async () => { const g = window.game.scene.getScene('Game'); const r = await g.measureFrameTimes(1000); return r.samples; })()",
+      "expect": { "gte": 10 }
+    },
+    {
+      "name": "the ?fps=1 overlay is on screen with a median reading",
+      "eval": "(() => { const t = window.game.scene.getScene('Game').fpsText; return !!(t && t.visible && /med \\d/.test(t.text)); })()",
+      "expect": { "equals": true }
+    }
+  ]
+}

@@ -160,6 +160,7 @@ export function spawnSplitlings(mgr, x, y, hue) {
     e.type = SPLITTER_CHILD;
     e.behavior = statsFor(SPLITTER_CHILD).behavior;
     e.hp = statsFor(SPLITTER_CHILD).hp;
+    e.maxHp = e.hp; // v3-M12 damage-number gate reads maxHp
     e.child = true; // no grid slot: leaves the screen after its dive
     e.slotIndex = -1;
     e.diveEligible = false;

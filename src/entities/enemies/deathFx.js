@@ -1,6 +1,9 @@
 // Kill explosion visuals: the boom-style burst, the per-type death
 // signature and the expanding ring pop (extracted from
 // src/entities/Enemies.js unchanged — M2 split).
+// v3-M12: every burst goes through explodeCapped — the GLOBAL particle
+// budget (≤150 alive) lives in src/logic/particleCap.js.
+import { explodeCapped } from '../../logic/particleCap.js';
 /**
  * The BOOM cosmetic switch (v2 M8): switches the kill explosion's LOOK
  * only — kills, drops and scoring are untouched. Called from kill() after
@@ -23,17 +26,17 @@ export function boomKillFx(mgr, enemy) {
     case 'boom.shatter':
       // Line shards flung outward + a couple of embers, no burst cloud.
       mgr.shards.setParticleTint(enemy.hue);
-      mgr.shards.explode(9, enemy.x, enemy.y);
+      explodeCapped(mgr.scene, mgr.shards, 9, enemy.x, enemy.y);
       mgr.embers.setParticleTint(enemy.hue);
-      mgr.embers.explode(3, enemy.x, enemy.y);
+      explodeCapped(mgr.scene, mgr.embers, 3, enemy.x, enemy.y);
       break;
     case 'boom.supernova': {
       // A bigger, brighter flash: dense burst, white core flare and a
       // short camera shake (the biggest kill in the game).
       mgr.fx.setParticleTint(enemy.hue);
-      mgr.fx.explode(36, enemy.x, enemy.y);
+      explodeCapped(mgr.scene, mgr.fx, 36, enemy.x, enemy.y);
       mgr.embers.setParticleTint(enemy.hue);
-      mgr.embers.explode(8, enemy.x, enemy.y);
+      explodeCapped(mgr.scene, mgr.embers, 8, enemy.x, enemy.y);
       const flare = mgr.scene.add.image(enemy.x, enemy.y, 'spark')
         .setTint(0xffffff).setDepth(6).setScale(1).setAlpha(1);
       mgr.scene.tweens.add({
@@ -52,9 +55,9 @@ export function boomKillFx(mgr, enemy) {
     default: {
       // 'boom.burst' (and any unknown style): the M5 look, unchanged.
       mgr.fx.setParticleTint(enemy.hue);
-      mgr.fx.explode(20, enemy.x, enemy.y);
+      explodeCapped(mgr.scene, mgr.fx, 20, enemy.x, enemy.y);
       mgr.embers.setParticleTint(enemy.hue);
-      mgr.embers.explode(5, enemy.x, enemy.y);
+      explodeCapped(mgr.scene, mgr.embers, 5, enemy.x, enemy.y);
       expandRing(mgr, enemy.x, enemy.y, enemy.hue, 2.4, 200);
       break;
     }
@@ -122,7 +125,7 @@ export function typeDeathFx(mgr, enemy) {
       // biggest kill shake in the game (gated by settings.screenShake).
       expandRing(mgr, x, y, hue, 4.6, 420);
       mgr.embers.setParticleTint(hue);
-      mgr.embers.explode(6, x, y);
+      explodeCapped(mgr.scene, mgr.embers, 6, x, y);
       mgr.scene.shake(200, 0.012);
       break;
     }
@@ -167,7 +170,7 @@ export function typeDeathFx(mgr, enemy) {
         : 90;
       mgr.coneFx.setEmitterAngle({ min: deg - 26, max: deg + 26 });
       mgr.coneFx.setParticleTint(hue);
-      mgr.coneFx.explode(14, x, y);
+      explodeCapped(mgr.scene, mgr.coneFx, 14, x, y);
       break;
     }
     case 'splitling': {

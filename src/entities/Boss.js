@@ -19,6 +19,8 @@ import { HUE_MAGENTA, HUE_CYAN } from '../logic/hues.js';
 import { clamp } from '../logic/layout.js';
 import { playSfxInScene } from '../audio/Sfx.js';
 import { noteChainKill, killPitchSemisOf } from '../scenes/game/chain.js';
+import { explodeCapped } from '../logic/particleCap.js';
+import { startHitStop, spawnDamageNumber } from '../scenes/game/feel.js';
 import {
   BOSS_FLYIN_MS, BOSS_TELEGRAPH_MS, BOSS_SLOWMO_MS, BOSS_SLOWMO_SCALE,
   BOSS_DEATH_MS, partHpFor, radialAngles, radialOffsetDeg,
@@ -800,6 +802,8 @@ export default class Boss {
     if (this.state === 'dying' || this.state === 'cleared') return false;
     if (part.role === 'core' && this.coreLocked()) return false;
     part.hp -= dmg;
+    // v3-M12 damage numbers on every landed boss-part hit (capped, white).
+    spawnDamageNumber(this.scene, part.x, part.y, dmg);
     if (part.hp > 0) {
       part.setTintFill(0xffffff);
       this.later(60, () => this.clearTelegraph(part));
@@ -818,6 +822,8 @@ export default class Boss {
     // the chain like any other kill — the pops below pitch up with the
     // fresh chain (killPylon/killSegment read killPitchSemisOf).
     noteChainKill(this.scene, part.x, part.y);
+    // v3-M12: boss-part kills land the same 60 ms hit-stop as tanks.
+    startHitStop(this.scene);
     if (this.kind === 'hiveQueen') {
       this.killSegment(part);
       return true;
@@ -830,9 +836,9 @@ export default class Boss {
   killPylon(part) {
     const en = this.scene.enemies;
     en.fx.setParticleTint(part.hue);
-    en.fx.explode(28, part.x, part.y);
+    explodeCapped(this.scene, en.fx, 28, part.x, part.y);
     en.embers.setParticleTint(part.hue);
-    en.embers.explode(8, part.x, part.y);
+    explodeCapped(this.scene, en.embers, 8, part.x, part.y);
     en.expandRing(part.x, part.y, part.hue, 3.6, 320);
     playSfxInScene(this.scene, 'explosion', killPitchSemisOf(this.scene));
     this.scene.shake(140, 0.006);
@@ -853,7 +859,7 @@ export default class Boss {
     this.exposureEndsAt = this.scene.time.now + this.def.shield.exposureMs;
     const en = this.scene.enemies;
     en.fx.setParticleTint(sh.hue);
-    en.fx.explode(26, sh.x, sh.y);
+    explodeCapped(this.scene, en.fx, 26, sh.x, sh.y);
     en.expandRing(sh.x, sh.y, sh.hue, 4.2, 360);
     playSfxInScene(this.scene, 'explosion');
     this.scene.shake(160, 0.007);
@@ -891,9 +897,9 @@ export default class Boss {
   killSegment(part) {
     const en = this.scene.enemies;
     en.fx.setParticleTint(part.hue);
-    en.fx.explode(16, part.x, part.y);
+    explodeCapped(this.scene, en.fx, 16, part.x, part.y);
     en.embers.setParticleTint(part.hue);
-    en.embers.explode(5, part.x, part.y);
+    explodeCapped(this.scene, en.embers, 5, part.x, part.y);
     // The destroyed segment opens a weak point: a bright ring where the
     // port was, in the segment's own hue.
     en.expandRing(part.x, part.y, part.hue, 2.6, 260);
@@ -969,7 +975,7 @@ export default class Boss {
         const hue = i % 2 === 0 ? HUE_MAGENTA : HUE_CYAN;
         const en = this.scene.enemies;
         en.fx.setParticleTint(hue);
-        en.fx.explode(16, ox, oy);
+        explodeCapped(this.scene, en.fx, 16, ox, oy);
         en.expandRing(ox, oy, hue, 2.2, 260);
         playSfxInScene(this.scene, 'explosion');
         this.scene.shake(110, 0.005);
@@ -983,6 +989,14 @@ export default class Boss {
   /** The payout (DESIGN v3-M6): a shower of shards + the score bonus. */
   payOut() {
     if (!this.scene.sys.isActive()) return;
+    // v3-M12: the FINAL blast gets its own 500 ms slow-mo beat (DESIGN
+    // v3-M12 "boss death = staged explosions + 500 ms slow-mo") — the
+    // opening impact already played one in beginDeath; finish() (500 ms
+    // later) restores timeScale, so the two beats never overlap. A live
+    // hit-stop composes fine: hit-stop pauses the physics world, this only
+    // scales its time, and no hit-stop can arm while 'dying' (damagePart
+    // refuses hits in that state).
+    this.scene.physics.world.timeScale = BOSS_SLOWMO_SCALE;
     const { shards, score } = this.def.payout;
     const cx = this.core.x;
     const cy = this.core.y;

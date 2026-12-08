@@ -426,6 +426,32 @@ cards are up (the world is already frozen for the pick); the attract-mode
 backdrop skips the screen, while `?demo=1` shows it and the autopilot picks
 by itself.
 
+### Feel & performance (v3-M12)
+
+- **Hit-stop**: killing a TANK, a GUARDIAN or a boss part freezes the world
+  for 60 ms (a dedicated physics-pause holder + a loop-clock window in the
+  update loop — it can't disturb the pause bookkeeping or the fair-fire /
+  dive deadlines; see `src/scenes/game/feel.js` for the full safety
+  argument). The boss's own death does NOT hit-stop — it owns a slow-mo
+  beat instead.
+- **Damage numbers**: non-fatal hits on 4+ max-hp enemies (tanks and their
+  elite doubles) and every landed boss-part hit float a small white "-N"
+  (capped at 8 concurrent, white so it never carries hue meaning).
+- **Low life**: at 1 life left the LIVES readout turns red and pulses
+  slowly, and a soft red vignette fades in around the screen edges. Under
+  **Reduced flashing** both become a static dim — same cue, no motion.
+- **Wave clear**: clearing a formation bursts a ring and slides "WAVE
+  CLEAR" across the screen; the upgrade card waits for the slide to finish
+  so the two never overlap. On boss waves the slide only starts after the
+  boss's death sequence completed.
+- **Boss finale**: the core death keeps its staged explosions and gets a
+  second 500 ms slow-mo on the FINAL blast (the opening impact already plays
+  one), then the shard payout and the wave-clear slide.
+- **Particles are budgeted**: every burst goes through a global cap of 150
+  alive particles (`src/logic/particleCap.js`), score popups stay capped at
+  12, damage numbers at 8, and bullets / enemy bullets / mines / shards /
+  trail ghosts are all pooled.
+
 ### Touch controls
 
 On touch devices (or with `?touch=1`) the keyboard controls keep working and
@@ -529,6 +555,12 @@ Then open <http://localhost:8080>.
   `dailyBests` instead of the global high score. The run's randomness is
   seeded from the date (every player gets the same daily that day); `?seed=`
   overrides that seed. Combines with `?wave=` etc. like any other run.
+- `?fps=1` (or `fps=true`) — v3-M12: a small frame-time overlay under the
+  right-edge HUD (current ms · median ms, refreshed 4×/s). The underlying
+  frame-time ring buffer is always sampled, which is also how the perf
+  e2e spec works: `tests/e2e/perf.json` runs wave 20 with Spread III +
+  Wing Drone at 390×844 and asserts the MEDIAN frame time stays ≤ 20 ms
+  over 5 s of busy play (`scene.measureFrameTimes(ms)` is the seam).
 - `?touch=1` (or `?touch=true`) — force touch mode (touch UI, drag controls
   and touch hints) on any device. Used by the e2e specs and screenshots;
   real touch devices are detected automatically.

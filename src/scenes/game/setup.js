@@ -160,6 +160,38 @@ export function initRunState(scene) {
   scene.physicsPausedByUser = false; // P key / ?pauseat auto-pause
   scene.physicsPausedByCard = false; // WAVE N card is showing
   scene.physicsPausedByGameOver = false; // final-death freeze before GameOver
+  // v3-M12 hit-stop: a FOURTH physics holder — a 60 ms world freeze on
+  // tank/guardian/boss-part kills (scenes/game/feel.js). Loop-clock
+  // timestamp; deliberately NOT pause-shifted (see feel.js for the safety
+  // argument — a pause simply defers the release past the window).
+  scene.hitStopUntil = null;
+  // M12 review fix: reset the holder TOO — if the scene transitions inside
+  // the 60 ms window (game-over freeze after a tank kill, demo restart)
+  // the gate never runs to release it, and a stranded holder would wedge
+  // physics paused for the whole next run.
+  scene.physicsPausedByHitStop = false;
+  // M12 review fix: the chain shimmer emitter belongs to the OLD scene —
+  // without the reset its lazily-created instance would never be
+  // re-registered in the fresh particleEmitters registry.
+  scene.chainShimmerFx = null;
+  /** e2e seam: hit-stops armed this run. */
+  scene.hitStops = 0;
+  // v3-M12 wave-clear slide: scene time the "WAVE CLEAR" slide finishes (the
+  // upgrade card waits for it — pause-shifted like every deadline).
+  scene.waveClearUntil = null;
+  /** e2e seam: the live "WAVE CLEAR" slide layers (null when no slide). */
+  scene.waveClearText = null;
+  /** e2e seam: live floating damage numbers (capped, fx cap 8). */
+  scene.activeDamageNumbers = 0;
+  // v3-M12 frame-time sampling: fixed ring buffer, written every update
+  // frame (scenes/game/feel.js noteFrameTime; perf spec reads the median).
+  scene.frameTimes = new Float32Array(120);
+  scene.frameTimeIndex = 0;
+  scene.frameTimeCount = 0;
+  /** Monotonic frame counter (the perf window's sample count). */
+  scene.frameTimeTotal = 0;
+  /** Every particle emitter the GLOBAL cap counts (setupWorld fills it). */
+  scene.particleEmitters = [];
 }
 
 /**
@@ -390,4 +422,20 @@ export function setupWorld(scene, rngs, runSave) {
   scene.playerFx = fx.playerFx;
   scene.deathFx = fx.deathFx;
   scene.missFx = fx.missFx;
+
+  // v3-M12 global particle budget (DESIGN: ≤150 alive): every emitter the
+  // Game scene owns registers HERE, and every burst goes through
+  // explodeCapped() (src/logic/particleCap.js), which sums their alive
+  // counts before emitting. The lazily-built chain shimmer emitter
+  // (scenes/game/chain.js) and the fps overlay register themselves.
+  scene.particleEmitters.push(
+    fx.playerFx, fx.deathFx, fx.missFx,
+    scene.enemies.fx, scene.enemies.embers, scene.enemies.shards,
+    scene.enemies.coneFx,
+    scene.mines.fx,
+    scene.shardPickups.fx,
+  );
+  if (scene.trailFx && scene.trailFx.emitter) {
+    scene.particleEmitters.push(scene.trailFx.emitter);
+  }
 }

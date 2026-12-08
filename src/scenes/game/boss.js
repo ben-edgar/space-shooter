@@ -6,6 +6,7 @@
 import Boss from '../../entities/Boss.js';
 import { bossForWave, bossLoopScale } from '../../logic/bosses.js';
 import { noteBulletTouched, noteWrongHueTouch } from './chain.js';
+import { explodeCapped } from '../../logic/particleCap.js';
 
 // Wrong-hue / blocked-hit spark retrigger gate: one gray spark per this
 // many ms per bullet (same doctrine as the formation spark in combat.js).
@@ -62,7 +63,7 @@ export function onBulletHitBossPart(scene, bullet, part) {
   const spark = () => {
     if (now - (bullet.lastBossSparkAt ?? -Infinity) >= SPARK_COOLDOWN_MS) {
       bullet.lastBossSparkAt = now;
-      scene.missFx.explode(3, bullet.x, bullet.y);
+      explodeCapped(scene, scene.missFx, 3, bullet.x, bullet.y);
     }
   };
   // A locked core is invulnerable until its lock falls: gray sparks.

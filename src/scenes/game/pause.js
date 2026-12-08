@@ -305,6 +305,7 @@ export function timeBookkeeping(scene) {
       'abilityReadyAt', // ship ability cooldown (v3 M4)
       'aegisWallUntil', // Bulwark Aegis Wall invulnerability (v3 M4)
       'chainFizzleUntil', // hue-chain fizzle cooldown (v3 M7)
+      'waveClearUntil', // v3-M12: the upgrade card waits out the slide
     ] },
     { obj: scene.player, keys: ['nextFireAt', 'lastFlipAt'] },
   ];

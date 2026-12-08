@@ -11,6 +11,7 @@ import {
   SHARD_SWEEP_MS, SHARD_DRIFT_SPEED,
 } from '../logic/shards.js';
 import { projectX, clampIntoField } from '../logic/playfield.js';
+import { explodeCapped } from '../logic/particleCap.js';
 import { playSfxInScene } from '../audio/Sfx.js';
 
 /** Gold: neutral currency color, distinct from both enemy hues. */
@@ -130,7 +131,7 @@ export default class ShardPickups {
   collect(rec) {
     if (rec.collected) return;
     rec.collected = true;
-    this.fx.explode(8, rec.sprite.x, rec.sprite.y);
+    explodeCapped(this.scene, this.fx, 8, rec.sprite.x, rec.sprite.y);
     this.spawnValuePopup(rec.sprite.x, rec.sprite.y, rec.value);
     rec.sprite.destroy();
     this.collected += 1;

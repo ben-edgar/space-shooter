@@ -15,6 +15,7 @@ import {
   hueBurstAngles, hueBurstHues, closestDiverDistance, autoUseAbility,
 } from '../../logic/abilities.js';
 import { damageEnemy } from './combat.js';
+import { explodeCapped } from '../../logic/particleCap.js';
 
 // Dash tuning: the 240px burst plays out over this many ms (fast, but the
 // trail is visible); the i-frames come from the ability def (250ms).
@@ -119,7 +120,7 @@ function doDash(scene, time, def) {
   if (scene.playerFx) {
     for (let i = 0; i < DASH_RING_COUNT; i++) {
       const t = i / (DASH_RING_COUNT - 1);
-      scene.playerFx.explode(3, from + (to - from) * t, sprite.y);
+      explodeCapped(scene, scene.playerFx, 3, from + (to - from) * t, sprite.y);
     }
   }
   scene.tweens.add({

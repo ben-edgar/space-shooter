@@ -35,6 +35,8 @@
 // ?daily=1         v3-M10: launch today's DAILY run directly (fixed ship of
 //                  the day, ShipSelect bypassed; the Title's D key and the
 //                  DAILY button launch the same run via a scene flag).
+// ?fps=1            v3-M12: small frame-time overlay (current + median ms,
+//                  top-right under the HUD), refreshed 4x per second.
 import { makeRng, makeRngChannels } from './logic/rng.js';
 import { MODIFIER_IDS } from './logic/modifiers.js';
 import { FORMATION_SHAPES } from './logic/formation.js';
@@ -218,6 +220,18 @@ export function shardSpawnCount() {
   const n = Number(raw);
   if (!Number.isFinite(n)) return 0;
   return Math.min(40, Math.max(1, Math.floor(n)));
+}
+
+/**
+ * True when ?fps=1 (or fps=true, v3-M12): the Game shows the small
+ * frame-time overlay (current + median ms under the HUD, updated 4x/s).
+ * The frame-time ring buffer it reads is ALWAYS sampled (cheap, fixed-size),
+ * so the perf e2e spec can measure without this flag.
+ * @returns {boolean}
+ */
+export function fpsOverlay() {
+  const fps = getParams().get('fps');
+  return fps === '1' || fps === 'true';
 }
 
 /**

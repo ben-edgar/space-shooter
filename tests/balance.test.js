@@ -304,3 +304,141 @@ test('M3 draft projection: ~45 cards, epic-rich late waves, no early exhaustion'
   assert.ok(w15.epic / (w15.common + w15.rare + w15.epic) >= 0.15);
   assert.deepEqual(w15, { common: 45, rare: 30, epic: 25 });
 });
+
+// --- v3-M12: difficulty projection — the casual-player tripwire ---------------
+//
+// MODEL (smoke-level balance tripwire, NOT a simulator — every assumption
+// below is deliberate and coarse):
+// - A wave lasts T = entrySec + count / killRate seconds (fly-in + the time
+//   to shoot the formation down at the player's kill rate).
+// - Threats per wave come from the pure wave DATA: dives (DIVE_ELIGIBLE_SHARE
+//   of the roster dives, at the wave's average dive gap) + enemy shots
+//   (one burst of fire.maxShots per formation enemy per wave).
+// - The player has a dodge CAPACITY in threats/second. Below capacity, hits
+//   are ~never (0 — the fair-fire seam guarantees every threat is dodgeable
+//   and early waves are sparse); above it, the OVERFLOW ratio maps to at most
+//   perOver expected lives lost PER WAVE (capped at 1: a wave can never
+//   take more than one life in this model).
+// - Boss-wave loss is DERIVED from the boss table: fight length (loop-
+//   scaled total hp ÷ kill rate) maps to expected lives at the model's
+//   exposure rate — so the "boss waves ≈ lose about one life" contract is
+//   a property of the DATA, not a hard-coded constant.
+// - Lives: 3 (the starting pool). "Reaches wave N" means the cumulative
+//   expected lives lost hits 3 at wave N.
+// This is a tripwire for ABSURDITY (an unplayable opener or an unbreakable
+// late game), not a difficulty simulator — game data changes only when it
+// trips something visibly wrong.
+
+import { bossForWave, bossLoopScale, partHpFor } from '../src/logic/bosses.js';
+
+const DIVE_ELIGIBLE_SHARE = 0.6; // formation+flinker+guardian-ish share
+
+const CASUAL_MODEL = {
+  killRate: 0.9, // kills/sec — slow hue switching
+  entrySec: 4, // fly-in + repositioning
+  capacity: 3.0, // threats/sec the casual player dodges for free
+  perOver: 0.25, // expected lives lost per wave at full overflow
+  bossPerFightSec: 0.015, // exposure-driven boss loss rate (see bossLoss)
+  bossLossFloor: 0.4,
+};
+const GOOD_MODEL = {
+  killRate: 1.7,
+  entrySec: 3,
+  capacity: 5.5,
+  perOver: 0.25,
+  // A good player trades chips for boss damage: less time under fire per
+  // point of boss hp, so a third of the casual exposure rate.
+  bossPerFightSec: 0.005,
+  bossLossFloor: 0.15,
+};
+
+/** Total boss hp for a wave, loop-scaled, summed over every part. */
+function bossTotalHp(w) {
+  const def = bossForWave(w);
+  if (!def) return 0;
+  const s = bossLoopScale(w);
+  let hp = partHpFor(def.core.hp, s);
+  if (def.pylons) hp += 2 * partHpFor(def.pylons.hp, s);
+  if (def.segments) {
+    hp += def.segments.count * partHpFor(def.segments.hp, s);
+  }
+  if (def.shield) hp += partHpFor(def.shield.hp, s); // broken+repeats, approx
+  return hp;
+}
+
+/**
+ * Expected lives lost on a boss wave, DERIVED from boss data (reviewer fix:
+ * not a constant). The fight lasts bossHp/killRate seconds of sustained
+ * volleys; exposure maps to expected lives at the model's rate, floored so
+ * even a fast kill costs chip damage, capped at 1.4 (one fight ≈ one life —
+ * the DESIGN contract falls out of the data, and later loops cost more as
+ * the +30% hp scaling lengthens the fight).
+ */
+function bossLoss(w, m) {
+  const fightSec = bossTotalHp(w) / m.killRate;
+  return Math.min(1.4, m.bossLossFloor + fightSec * m.bossPerFightSec);
+}
+
+/** Expected lives lost on wave w under a player model. */
+function expectedLivesLost(w, m) {
+  if (bossForWave(w)) return bossLoss(w, m);
+  const cfg = waveConfig(w);
+  const tSec = m.entrySec + cfg.count / m.killRate;
+  const avgGapSec = (cfg.dive.minGapMs + cfg.dive.maxGapMs) / 2000;
+  const threats = DIVE_ELIGIBLE_SHARE / avgGapSec
+    + (cfg.count * cfg.fire.maxShots) / tSec;
+  const over = Math.max(0, threats - m.capacity) / m.capacity;
+  return Math.min(1, over) * m.perOver;
+}
+
+/** Cumulative expected lives lost through wave w (inclusive). */
+function cumLivesLost(maxWave, m) {
+  let cum = 0;
+  for (let w = 1; w <= maxWave; w++) cum += expectedLivesLost(w, m);
+  return cum;
+}
+
+/** First wave where the cumulative expected loss exhausts 3 lives. */
+function deathWave(m) {
+  let cum = 0;
+  for (let w = 1; w <= 60; w++) {
+    cum += expectedLivesLost(w, m);
+    if (cum >= 3) return w;
+  }
+  return Infinity; // never — absurd for an endless game
+}
+
+test('difficulty: a casual player takes ~0 deaths on waves 1-3 (DESIGN v3-M12)', () => {
+  const cum = cumLivesLost(3, CASUAL_MODEL);
+  assert.ok(cum <= 0.3,
+    `casual cum(1-3) = ${cum.toFixed(2)} expected deaths, want ≈ 0 (≤ 0.3)`);
+});
+
+test('difficulty: every boss wave costs a casual player about one life', () => {
+  for (const w of [5, 10, 15, 20, 25]) {
+    assert.ok(bossForWave(w), `wave ${w} should be a boss wave`);
+    const loss = expectedLivesLost(w, CASUAL_MODEL);
+    assert.ok(loss >= 0.6 && loss <= 1.4,
+      `boss wave ${w}: ${loss.toFixed(2)} expected lives lost, want ≈ 1`);
+  }
+});
+
+test('difficulty: a good player dies around wave 15-25 (DESIGN v3-M12)', () => {
+  const died = deathWave(GOOD_MODEL);
+  // Landed: ~23. The model's capacity/kill-rate constants are calibrated
+  // against the wave data; a data change that pushes this out of the band
+  // means the late game is either a wall or a pushover.
+  assert.ok(died >= 15 && died <= 25,
+    `good player projected to die at wave ${died}, want 15-25`);
+});
+
+test('difficulty: casual pressure ramps to matter before the good player does', () => {
+  // Ordering sanity: the good model is strictly less exposed per wave from
+  // wave 8 on (higher capacity, faster clears), and both are non-zero late.
+  assert.ok(expectedLivesLost(15, CASUAL_MODEL)
+    >= expectedLivesLost(15, GOOD_MODEL), 'good player under-protected?');
+  assert.ok(cumLivesLost(15, CASUAL_MODEL) > 3,
+    'the casual player should NOT coast to wave 15 on 3 lives');
+  assert.ok(cumLivesLost(9, GOOD_MODEL) < 1.2,
+    'a good player should still be comfortable at wave 9');
+});

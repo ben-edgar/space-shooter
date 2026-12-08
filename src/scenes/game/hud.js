@@ -43,6 +43,12 @@ export function buildHud(scene, field) {
     color: '#ffffff',
   }).setOrigin(1, 0).setDepth(10);
 
+  // v3-M12 low-life feedback: a large soft red vignette (radial gradient
+  // drawn ONCE into a canvas texture) that fades in around the edges while
+  // the ship has exactly 1 life left, alongside the red pulse on the LIVES
+  // text (setLivesHud). Hidden unless lives === 1.
+  buildLowLifeVignette(scene);
+
   // Small persistent wave readout under LIVES (the WAVE N card is transient).
   scene.waveText = scene.add.text(field.right - 16, field.y + 34, 'WAVE 1', {
     fontFamily: 'monospace',
@@ -112,6 +118,7 @@ export function buildHud(scene, field) {
     // chrome. The Title layered on top owns the visible state.
     scene.scoreText.setVisible(false);
     scene.livesText.setVisible(false);
+    if (scene.lowLifeVignette) scene.lowLifeVignette.setVisible(false);
     scene.waveText.setVisible(false);
     scene.chainText.setVisible(false);
     scene.hueLabel.setVisible(false);
@@ -137,6 +144,13 @@ export function layoutHud(scene, field) {
   scene.shardIcon.setPosition(field.right - 38, field.y + 128);
   scene.shardText.setPosition(field.right - 16, field.y + 121);
   scene.livesText.setPosition(field.right - 16, field.y + 8);
+  // The low-life vignette covers the WHOLE canvas (soft edges, so a
+  // non-uniform scale from the 256px master is invisible).
+  if (scene.lowLifeVignette) {
+    scene.lowLifeVignette
+      .setPosition(scene.scale.width / 2, scene.scale.height / 2)
+      .setScale(scene.scale.width / 256, scene.scale.height / 256);
+  }
   scene.waveText.setPosition(field.right - 16, field.y + 34);
   scene.chainText.setPosition(field.x + 16, field.y + 32);
   scene.hueLabel.setPosition(field.cx - 22, field.y + 16);
@@ -222,4 +236,78 @@ export function pulseShardHud(scene) {
     yoyo: true,
     ease: 'Quad.easeOut',
   });
+}
+
+// --- v3-M12 low-life feedback ------------------------------------------------
+
+/** Build the one-time vignette texture + the (hidden) overlay image. */
+function buildLowLifeVignette(scene) {
+  if (!scene.textures.exists('lowLifeVignette')) {
+    const tex = scene.textures.createCanvas('lowLifeVignette', 256, 256);
+    const ctx = tex.getContext();
+    // Transparent centre, deep red edges: a soft radial "heartbeat" frame.
+    const grad = ctx.createRadialGradient(128, 128, 70, 128, 128, 182);
+    grad.addColorStop(0, 'rgba(140, 12, 34, 0)');
+    grad.addColorStop(0.65, 'rgba(140, 12, 34, 0.30)');
+    grad.addColorStop(1, 'rgba(90, 4, 20, 0.72)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 256, 256);
+    tex.refresh();
+  }
+  // Under the HUD (depth 10), over the world.
+  scene.lowLifeVignette = scene.add.image(0, 0, 'lowLifeVignette')
+    .setDepth(9).setVisible(false).setAlpha(0);
+}
+
+/**
+ * v3-M12: repaint the LIVES readout AND drive the low-life feedback. With
+ * exactly 1 life left the text turns red and pulses slowly, and the vignette
+ * fades in around the screen edges. Reduced Flashing (M11) replaces BOTH
+ * pulses with a static dim — no motion, no pulse, same information. Any
+ * other life count resets everything to the plain white readout. Called on
+ * every life change (hits.js hitPlayer, cards.js Extra Life / Blood Oath,
+ * the debugLowLife seam).
+ * @param {import('../Game.js').default} scene
+ */
+export function setLivesHud(scene) {
+  const lives = scene.lives.lives;
+  const text = scene.livesText;
+  const vig = scene.lowLifeVignette ?? null;
+  text.setText(`LIVES ${lives}`);
+  scene.tweens.killTweensOf(text);
+  if (vig) scene.tweens.killTweensOf(vig);
+  text.setAlpha(1).setScale(1);
+  const lowLife = lives === 1 && !scene.attract;
+  if (!lowLife) {
+    text.setColor('#ffffff');
+    if (vig) { vig.setVisible(false).setAlpha(0); }
+    return;
+  }
+  text.setColor('#ff5566');
+  if (scene.reducedFlash) {
+    // Static dim: the cue stays, the motion goes.
+    text.setAlpha(0.85);
+    if (vig) vig.setVisible(true).setAlpha(0.5);
+    return;
+  }
+  // Subtle red pulse on the text; a slow "heartbeat" vignette around it.
+  scene.tweens.add({
+    targets: text,
+    alpha: 0.55,
+    duration: 650,
+    yoyo: true,
+    repeat: -1,
+    ease: 'Sine.easeInOut',
+  });
+  if (vig) {
+    vig.setVisible(true).setAlpha(0.25);
+    scene.tweens.add({
+      targets: vig,
+      alpha: 0.6,
+      duration: 1300,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut',
+    });
+  }
 }

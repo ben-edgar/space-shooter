@@ -8,6 +8,8 @@ import { AEGIS_RING_SCALE } from './setup.js';
 import { refreshFireRate } from './fire.js';
 import { damageEnemy, shockwave, isGuardianShielded } from './combat.js';
 import { notePlayerHit } from './chain.js';
+import { explodeCapped } from '../../logic/particleCap.js';
+import { setLivesHud } from './hud.js';
 
 // Hit/respawn tuning (ms).
 const SHIP_RESPAWN_DELAY_MS = 1200; // wreck pause before the ship is back
@@ -70,7 +72,7 @@ export function onDivingEnemyHitPlayer(scene, _sprite, enemy) {
   if ((scene.runEffects.ramDamage ?? 0) > 0) {
     damageEnemy(scene, enemy, scene.runEffects.ramDamage);
   } else if (isGuardianShielded(enemy)) {
-    scene.missFx.explode(6, enemy.x, enemy.y);
+    explodeCapped(scene, scene.missFx, 6, enemy.x, enemy.y);
   } else {
     scene.enemies.kill(enemy);
   }
@@ -89,7 +91,7 @@ export function consumeAegis(scene) {
   scene.aegisCharges -= 1;
   updateAegisVisual(scene);
   // Cyan pop + the ring itself flashing outward: the shield ate it.
-  scene.playerFx.explode(12, scene.player.sprite.x, scene.player.sprite.y);
+  explodeCapped(scene, scene.playerFx, 12, scene.player.sprite.x, scene.player.sprite.y);
   const ring = scene.add.image(
     scene.player.sprite.x, scene.player.sprite.y, 'ring')
     .setTint(0xffffff).setDepth(6).setScale(1).setAlpha(0.9);
@@ -123,12 +125,14 @@ export function hitPlayer(scene) {
   // (Aegis/dodge blocks never reach here — they return before hitPlayer).
   notePlayerHit(scene);
   scene.lives = loseLife(scene.lives);
-  scene.livesText.setText(`LIVES ${scene.lives.lives}`);
+  // v3-M12: livesText repaint + the 1-life red pulse / vignette ride
+  // through setLivesHud (hud.js) so every life change stays in sync.
+  setLivesHud(scene);
   // M5 juice: bigger white + cyan burst, a medium camera shake and a brief
   // red flash (the ship itself vanishes under the explosion, so the flash
   // carries the "you got hit" tint cue).
-  scene.playerFx.explode(24, scene.player.sprite.x, scene.player.sprite.y);
-  scene.deathFx.explode(22, scene.player.sprite.x, scene.player.sprite.y);
+  explodeCapped(scene, scene.playerFx, 24, scene.player.sprite.x, scene.player.sprite.y);
+  explodeCapped(scene, scene.deathFx, 22, scene.player.sprite.x, scene.player.sprite.y);
   scene.shake(SHAKE_HIT_MS, SHAKE_HIT_INTENSITY);
   // v3-M11: the ONE flashing door — Reduced Flashing suppresses it (the
   // shake above still applies, scaled by the shake-strength slider).

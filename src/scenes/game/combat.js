@@ -8,6 +8,10 @@ import { mergeDropMods } from '../../logic/shards.js';
 import { rollDrop } from '../../logic/economy.js';
 import { modifierEffects } from '../../logic/modifiers.js';
 import { spawnScorePopup } from './fx.js';
+import {
+  spawnDamageNumber, startHitStop,
+} from './feel.js';
+import { explodeCapped } from '../../logic/particleCap.js';
 import { debugHitBoss } from './boss.js';
 import { NOVA_COOLDOWN_MS } from '../../logic/runEffects.js';
 import { noteExecutorKill } from './fire.js';
@@ -60,7 +64,7 @@ export function onBulletHitEnemy(scene, bullet, enemy) {
     const now = scene.time.now;
     if (now - (bullet.lastSparkAt ?? -Infinity) >= SPARK_COOLDOWN_MS) {
       bullet.lastSparkAt = now;
-      scene.missFx.explode(3, bullet.x, bullet.y);
+      explodeCapped(scene, scene.missFx, 3, bullet.x, bullet.y);
     }
     return;
   }
@@ -69,7 +73,7 @@ export function onBulletHitEnemy(scene, bullet, enemy) {
     const now = scene.time.now;
     if (now - bullet.lastSparkAt >= SPARK_COOLDOWN_MS) {
       bullet.lastSparkAt = now;
-      scene.missFx.explode(3, bullet.x, bullet.y);
+      explodeCapped(scene, scene.missFx, 3, bullet.x, bullet.y);
       // Subtle white flicker on the drone itself: the bullet passed, but
       // the hull acknowledges the hit. Rate gate keeps it from strobing.
       flashEnemy(scene, enemy);
@@ -174,6 +178,12 @@ export function damageEnemy(scene, enemy, dmg = 1, crit = false) {
   if (enemy.hp > 0) {
     // Armored, not dead: the white hit flash sells the "chipping it down".
     flashEnemy(scene, enemy);
+    // v3-M12 damage numbers: ONLY on 4+ max-hp enemies (tanks and their
+    // elite doubles) — 1-2 hp mobs die in one hit and would only add noise.
+    // White text, capped (spawnDamageNumber), colorblind-safe by design.
+    if ((enemy.maxHp ?? 0) >= 4) {
+      spawnDamageNumber(scene, enemy.x, enemy.y, dmg);
+    }
     if (crit) critFlash(scene, enemy.x, enemy.y);
     return true;
   }
@@ -202,6 +212,9 @@ export function damageEnemy(scene, enemy, dmg = 1, crit = false) {
   // score/drop below read the fresh multiplier/bonus).
   noteChainKill(scene, enemy.x, enemy.y);
   scene.enemies.kill(enemy);
+  // v3-M12 hit-stop: the two armored formation types land a 60 ms world
+  // freeze on death (feel.js — pause-holder based, seam-safe).
+  if (dropType === 'tank' || dropType === 'guardian') startHitStop(scene);
   // Shard drop (M6): one roll on the dedicated drop-rng channel with the
   // run + permanent Scavenger/Wealth mods merged in — and the chain's
   // +1%/chain drop bonus (cap +20%) merged into the SAME mods object, so

@@ -33,7 +33,9 @@ import {
   runShardBalance, updateChainHud,
 } from './game/hud.js';
 import { tickExecutor } from './game/fire.js';
-import { scatterDebugShards } from './game/fx.js';
+import {
+  scatterDebugShards, showWaveClear,
+} from './game/fx.js';
 import {
   onBulletHitEnemy, debugHitType, debugKillN, debugWrongHueTouch, tryNovaFlip,
 } from './game/combat.js';
@@ -58,6 +60,10 @@ import {
 import {
   maybeStartTutorial, tutorialTick,
 } from './game/tutorial.js';
+import {
+  hitStopGate, noteFrameTime, tickFpsOverlay, buildFpsOverlay,
+  layoutFpsOverlay, medianFrameTime, measureFrameTimes, debugLowLife,
+} from './game/feel.js';
 
 // Beat between a cleared formation and the next wave's card (ms).
 const PRE_CARD_DELAY_MS = 300;
@@ -170,6 +176,12 @@ export default class Game extends Phaser.Scene {
     // live in src/scenes/game/tutorial.js; ?tutorial=0 opts out for tests
     // and screenshots.
     maybeStartTutorial(this, runSave);
+
+    // v3-M12: the ?fps=1 frame-time overlay (top-right under the HUD,
+    // refreshed 4x/s). The frame-time ring buffer it reads is sampled
+    // every frame regardless (noteFrameTime, update) — the perf e2e spec
+    // (tests/e2e/perf.json) measures through measureFrameTimes().
+    buildFpsOverlay(this, field);
   }
 
   /**
@@ -233,6 +245,7 @@ export default class Game extends Phaser.Scene {
     }
     if (this.upgradeScreen) this.upgradeScreen.relayout();
     if (this.pauseOverlay) layoutPauseOverlay(this);
+    layoutFpsOverlay(this, field);
   }
 
   /** P: toggle pause (keydown events fire even while the world is frozen).
@@ -254,7 +267,7 @@ export default class Game extends Phaser.Scene {
    */
   syncPhysicsPause() {
     const frozen = this.physicsPausedByUser || this.physicsPausedByCard
-      || this.physicsPausedByGameOver;
+      || this.physicsPausedByGameOver || this.physicsPausedByHitStop;
     if (frozen) this.physics.pause();
     else this.physics.resume();
   }
@@ -305,6 +318,12 @@ export default class Game extends Phaser.Scene {
   }
 
   update(time, delta) {
+    // v3-M12: sample EVERY frame (fixed ring buffer, no allocations) before
+    // any early return, and keep the ?fps=1 overlay ticking — even frozen
+    // frames are frames for the perf measurement.
+    noteFrameTime(this, delta);
+    tickFpsOverlay(this, time);
+
     // Paused: everything below is frozen. P resumes (keydown event) and M
     // still toggles mute (shared helper listens independently).
     if (this.gamePaused) return;
@@ -375,6 +394,12 @@ export default class Game extends Phaser.Scene {
       // 'showing': keep the frame frozen (no updates, no overlaps).
       if (phase !== 'idle') return;
     }
+
+    // v3-M12 hit-stop: a tank/guardian/boss-part kill froze the world for
+    // 60 ms (physics paused by a dedicated holder, see scenes/game/feel.js
+    // for the full safety argument). Skip the whole world section while the
+    // window is open; the first frame past it releases the holder.
+    if (hitStopGate(this, time)) return;
 
     // Scheduled respawn of the wrecked ship.
     if (this.respawnAt !== null && time >= this.respawnAt && this.player.dead) {
@@ -475,6 +500,11 @@ export default class Game extends Phaser.Scene {
       noteWaveCleared(this);
       // Soft rumble marks the wave-clear moment (not a per-kill shake).
       this.shake(SHAKE_WAVE_CLEAR_MS, SHAKE_WAVE_CLEAR_INTENSITY);
+      // v3-M12: burst + "WAVE CLEAR" slide; the upgrade card below waits
+      // for the slide (scene.waveClearUntil) so the two never overlap. On
+      // a boss wave this point is only reached after the death sequence
+      // finished (bossBlocksWaveClear), so the finale owns its own beat.
+      showWaveClear(this, time);
       // Greed (v3 M3): the wave-clear bonus shards drop AT the player —
       // inside the pickup radius, so the sweep below collects them like
       // any other drop (and the HUD counter stays the single source).
@@ -498,9 +528,11 @@ export default class Game extends Phaser.Scene {
       this.sweepUntil = swept > 0 ? time + SHARD_SWEEP_MS : null;
     }
     if (shouldRespawn(time, this.respawnSince, PRE_CARD_DELAY_MS)
-      && (this.sweepUntil === null || time >= this.sweepUntil)) {
+      && (this.sweepUntil === null || time >= this.sweepUntil)
+      && (this.waveClearUntil === null || time >= this.waveClearUntil)) {
       this.respawnSince = null;
       this.sweepUntil = null;
+      this.waveClearUntil = null;
       showUpgradeScreen(this);
     }
   }
@@ -574,6 +606,25 @@ export default class Game extends Phaser.Scene {
 
   /** Debug seam: end the run immediately (hits.js; e2e seam). */
   debugEndRun() { return debugEndRun(this); }
+
+  /**
+   * v3-M12 debug seam: force the low-life state (1 life, invulnerable) so
+   * specs and screenshots can check the red pulse + vignette (feel.js).
+   */
+  debugLowLife() { return debugLowLife(this); }
+
+  /**
+   * v3-M12 perf seam: the MEDIAN frame time (ms) of the recent ring
+   * buffer (0 when nothing recorded yet).
+   */
+  medianFrameTime() { return medianFrameTime(this); }
+
+  /**
+   * v3-M12 perf seam: sample frame times for `ms` and resolve with
+   * {median, samples, windowMs} (feel.js). The perf e2e spec awaits this.
+   * @param {number} ms
+   */
+  measureFrameTimes(ms) { return measureFrameTimes(this, ms); }
 
   /** Debug seam: damage every alive enemy of one type (combat.js; e2e).
    * Optional `filter` predicate narrows it to specific enemies. */

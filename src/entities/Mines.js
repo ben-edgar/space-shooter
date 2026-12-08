@@ -12,6 +12,7 @@ import { projectX, clampIntoField } from '../logic/playfield.js';
 import { HUE_MAGENTA, HUE_CYAN, canDamage } from '../logic/hues.js';
 import { mineDrift } from '../logic/mines.js';
 import { sigilForHue, SIGIL_DOT } from '../logic/sigils.js';
+import { explodeCapped } from '../logic/particleCap.js';
 
 const MINE_R = 7;
 
@@ -92,6 +93,15 @@ export default class Mines {
     /** Lifetime count of mines dropped (test seam: the demo/e2e specs
      * snapshot it to prove mines really spawn during a window). */
     this.totalSpawned = 0;
+    // M12 perf audit: ONE shared pop emitter for the whole manager. The
+    // old code created a NEW emitter per mine pop (an unbounded leak of
+    // emitter objects on wave 8+); it is now pooled and inside the global
+    // particle budget (registered in scenes/game/setup.js setupWorld).
+    this.fx = scene.add.particles(0, 0, 'spark', {
+      speed: { min: 40, max: 160 }, lifespan: 260,
+      scale: { start: 1.2, end: 0 }, alpha: { start: 0.9, end: 0 },
+      blendMode: 'ADD', emitting: false,
+    }).setDepth(5);
   }
 
   /**
@@ -148,11 +158,8 @@ export default class Mines {
   /** Pop a mine (matching shot or debug): tiny hue spark, then destroy. */
   destroyMine(mine) {
     if (!mine || !mine.active) return;
-    this.scene.add.particles(0, 0, 'spark', {
-      x: mine.x, y: mine.y, speed: { min: 40, max: 160 }, lifespan: 260,
-      scale: { start: 1.2, end: 0 }, alpha: { start: 0.9, end: 0 },
-      tint: mine.hue, blendMode: 'ADD', emitting: false,
-    }).explode(8);
+    this.fx.setParticleTint(mine.hue);
+    explodeCapped(this.scene, this.fx, 8, mine.x, mine.y);
     mine.destroy();
   }
 
