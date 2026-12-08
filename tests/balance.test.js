@@ -33,6 +33,10 @@ import { pickWaveTypes } from '../src/logic/roster.js';
 import { rollDrop } from '../src/logic/economy.js';
 import { makeRng } from '../src/logic/rng.js';
 import { shipById } from '../src/logic/ships.js';
+import {
+  UPGRADE_POOL, draftUpgrades, freshStacks, takeUpgrade, isEvolved,
+  rarityWeightsFor,
+} from '../src/logic/upgrades.js';
 
 /** Per-type EXPECTED shards per kill (dropChance x shardValue, mods 0). */
 function expectedDropPerKill(type) {
@@ -80,14 +84,16 @@ test('economy: a wave-4 player banks ~25 shards (DESIGN: 25–45 band, upper bou
 });
 
 test('economy: a wave-6 player banks ~45 shards (DESIGN: 25–45 band, upper bound)', () => {
-  // Landed: ~52.8. The 28-enemy wave-6 grid pays ~16.6/wave; the real-play
-  // figure after collision attrition is ~45–48. Keep the bound under 55.
+  // Landed: ~53.0 (the M5 flinker debut nudges the wave-6 haul up ~0.2/wave
+  // against the pre-M5 ~52.8). The real-play figure after collision attrition
+  // is ~45–48. Keep the bound under 55.
   assert.ok(P.cum[6] >= 45 && P.cum[6] <= 55,
     `cum(wave 6) = ${P.cum[6].toFixed(1)}, want ~45+attrition (band 45–55)`);
 });
 
 test('economy: a wave-10 player banks 90–140 shards (DESIGN target, as-is)', () => {
-  // Landed: ~134.6 — inside the design band even before attrition.
+  // Landed: ~138.9 — inside the design band even before attrition (the M5
+  // flinker/guardian/miner ramp pushes it up from the pre-M5 ~134.6).
   assert.ok(P.cum[10] >= 90 && P.cum[10] <= 140,
     `cum(wave 10) = ${P.cum[10].toFixed(1)}, want 90–140`);
 });
@@ -102,13 +108,16 @@ test('economy: the wasp (100 shards) is affordable after ~3 new-player runs', ()
     'the first ship unlock stays priced at 100');
 });
 
-test('economy: per-wave drops rise then plateau (waves 7–15 flat, never falling)', () => {
-  for (let w = 2; w <= 7; w++) {
+test('economy: per-wave drops rise then plateau (waves 9–15 flat, never falling)', () => {
+  // M5: flinker (wave 6), guardian (7) and miner (8) ramp the curve up
+  // through wave 8; their mix caps land at wave 9, so the plateau moved
+  // from wave 7 to wave 9 (intended behavior change, DESIGN v3-M5).
+  for (let w = 2; w <= 8; w++) {
     assert.ok(P.perWave[w] >= P.perWave[w - 1],
       `wave ${w} pays less than wave ${w - 1}`);
   }
-  for (let w = 8; w <= 15; w++) {
-    assert.ok(Math.abs(P.perWave[w] - P.perWave[7]) < 1e-9,
+  for (let w = 9; w <= 15; w++) {
+    assert.ok(Math.abs(P.perWave[w] - P.perWave[9]) < 1e-9,
       `plateau broken at wave ${w}`);
   }
 });
@@ -128,8 +137,10 @@ test('difficulty: total formation hp per wave is non-decreasing, waves 1–15', 
     assert.ok(hp[w] >= hp[w - 1] - 1e-9,
       `wave ${w + 1} fields less total hp (${hp[w].toFixed(1)}) than wave ${w} (${hp[w - 1].toFixed(1)})`);
   }
-  // Plateau from wave 7 on.
-  assert.ok(Math.abs(hp[14] - hp[6]) < 1e-9, 'plateau hp broken');
+  // Plateau from wave 9 on (the M5 late types — flinker 6, guardian 7,
+  // miner 8 — finish ramping at wave 9; guardians carry +2 shield hp on
+  // top of the core hp modeled here, so the real soak only grows).
+  assert.ok(Math.abs(hp[14] - hp[8]) < 1e-9, 'plateau hp broken');
 });
 
 test('difficulty: wave 1 is clearly the easiest (the v1 opener)', () => {
@@ -137,7 +148,8 @@ test('difficulty: wave 1 is clearly the easiest (the v1 opener)', () => {
   assert.equal(w1.count, 8);
   assert.equal(w1.cyanRatio, 0); // pure magenta
   assert.deepEqual(typeMixFor(1), {
-    diver: 60, sniper: 0, tank: 0, splitter: 0, kamikaze: 0, splitling: 0,
+    diver: 60, sniper: 0, tank: 0, splitter: 0, kamikaze: 0,
+    flinker: 0, guardian: 0, miner: 0, splitling: 0,
   });
   // The slowest dive schedule and the gentlest fire schedule of any wave.
   assert.equal(w1.dive.firstDelayMs, waveConfig(1).dive.firstDelayMs);
@@ -178,7 +190,7 @@ test('difficulty: no wave fields more than 8 snipers (mix caps + hard cap)', () 
   assert.equal(MAX_SNIPERS_PER_FORMATION, 8);
 });
 
-test('difficulty: dive pressure rises to the wave-7 plateau and stays', () => {
+test('difficulty: dive pressure rises to the wave-7 plateau, then keeps growing to its floors (v3-M8)', () => {
   for (let w = 2; w <= 7; w++) {
     const a = waveConfig(w - 1).dive;
     const b = waveConfig(w).dive;
@@ -186,9 +198,48 @@ test('difficulty: dive pressure rises to the wave-7 plateau and stays', () => {
     assert.ok(b.minGapMs <= a.minGapMs);
     assert.ok(b.maxGapMs <= a.maxGapMs);
   }
-  for (let w = 8; w <= 15; w++) {
-    assert.deepEqual(waveConfig(w).dive, waveConfig(7).dive);
-    assert.deepEqual(waveConfig(w).fire, waveConfig(7).fire);
+  // Waves 1-7 keep their exact pre-M8 numbers (intended-change guard: the
+  // growth below only ever touches wave 8 and beyond).
+  assert.deepEqual(waveConfig(7).dive, {
+    firstDelayMs: 1200, minGapMs: 900, maxGapMs: 1600,
+    durationMinMs: 1600, durationJitterMs: 350,
+  });
+  assert.deepEqual(waveConfig(7).fire, { firstShotMs: 300, intervalMs: 380, maxShots: 5 });
+  // Past the plateau (v3-M8) the gaps shrink ×0.97/wave to a 600 ms floor,
+  // the fire interval ×0.98/wave to a 260 ms floor and the enemy bullet
+  // speed climbs +1%/wave to a +40% cap — projected over waves 8-25.
+  let prevMin = waveConfig(7).dive.minGapMs;
+  let prevInt = waveConfig(7).fire.intervalMs;
+  for (let w = 8; w <= 25; w++) {
+    const g = w - 7; // growth steps past the plateau
+    const cfg = waveConfig(w);
+    assert.equal(cfg.dive.minGapMs,
+      Math.max(600, Math.round(900 * Math.pow(0.97, g))), `minGap w${w}`);
+    assert.equal(cfg.dive.maxGapMs,
+      Math.max(600, Math.round(1600 * Math.pow(0.97, g))), `maxGap w${w}`);
+    assert.equal(cfg.fire.intervalMs,
+      Math.max(260, Math.round(380 * Math.pow(0.98, g))), `interval w${w}`);
+    assert.ok(Math.abs(cfg.bulletSpeedMul - Math.min(1.4, 1 + 0.01 * g)) < 1e-9,
+      `bulletSpeedMul w${w}`);
+    // Monotone tightening that never crosses its floor...
+    assert.ok(cfg.dive.minGapMs <= prevMin, `minGap rose at w${w}`);
+    assert.ok(cfg.fire.intervalMs <= prevInt, `interval rose at w${w}`);
+    prevMin = cfg.dive.minGapMs;
+    prevInt = cfg.fire.intervalMs;
+  }
+  // ...and the floors are the landing zone: gaps floor around wave 21, the
+  // fire interval around wave 25-26 (DESIGN: "reaches final values ≈ wave 25").
+  assert.equal(waveConfig(21).dive.minGapMs, 600);
+  assert.equal(waveConfig(25).fire.intervalMs, 264);
+  assert.equal(waveConfig(26).fire.intervalMs, 260);
+  assert.equal(waveConfig(60).bulletSpeedMul, 1.4);
+  // The knobs the growth deliberately does NOT touch stay at their plateau.
+  for (let w = 8; w <= 25; w++) {
+    assert.equal(waveConfig(w).dive.firstDelayMs, 1200);
+    assert.equal(waveConfig(w).dive.durationMinMs, 1600);
+    assert.equal(waveConfig(w).dive.durationJitterMs, 350);
+    assert.equal(waveConfig(w).fire.firstShotMs, 300);
+    assert.equal(waveConfig(w).fire.maxShots, 5);
   }
 });
 
@@ -199,7 +250,8 @@ test('economy: the projection matches economy.rollDrop in expectation', () => {
   // the splitter's OWN drop only — its splitlings roll separately when THEY
   // die, which is why expectedDropPerKill adds the children on top.
   const rng = makeRng(1234);
-  for (const type of ['diver', 'sniper', 'kamikaze', 'tank', 'splitter', 'splitling']) {
+  for (const type of ['diver', 'sniper', 'kamikaze', 'tank', 'splitter', 'splitling',
+    'flinker', 'guardian', 'miner']) {
     let total = 0;
     const n = 200000;
     for (let i = 0; i < n; i++) total += rollDrop(type, rng, {});
@@ -209,4 +261,184 @@ test('economy: the projection matches economy.rollDrop in expectation', () => {
     assert.ok(Math.abs(avg - perKill) < 0.01,
       `${type}: sampled ${avg.toFixed(3)} vs table ${perKill}`);
   }
+});
+// --- M3: upgrade draft projection over a 15-wave run -------------------------
+
+test('M3 draft projection: ~45 cards, epic-rich late waves, no early exhaustion', () => {
+  // One draft per cleared wave (waves 1..15 -> 15 drafts x 3 = ~45 cards).
+  // Policy: take the FIRST offered card (a greedy player proxy). The rarity
+  // curve (rarityWeightsFor) feeds each draft.
+  for (const seed of [1, 2, 3]) {
+    const rng = makeRng(seed * 7919);
+    let stacks = freshStacks();
+    let cards = 0;
+    let epics = 0;
+    let minOffersByWave12 = 3;
+    for (let w = 1; w <= 15; w++) {
+      const offer = draftUpgrades({ stacks, wave: w, rng });
+      cards += offer.length;
+      epics += offer.filter((c) => c.rarity === 'epic').length;
+      if (w <= 12) minOffersByWave12 = Math.min(minOffersByWave12, offer.length);
+      if (offer.length) stacks = takeUpgrade(stacks, offer[0].id);
+    }
+    // ~45 cards over a 15-wave run (full screens, no stalls).
+    assert.ok(cards >= 42 && cards <= 45, `seed ${seed}: ${cards} cards`);
+    // The epic curve pays off: >= 15% of all drafted cards are epic.
+    assert.ok(epics / cards >= 0.15,
+      `seed ${seed}: epic share ${(epics / cards).toFixed(3)}`);
+    // No impossible pool exhaustion before wave 12: 33 base upgrades x 3
+    // levels = 99 picks of capacity vs at most 11 drafts x 3 = 33 picks.
+    const capacity = UPGRADE_POOL
+      .filter((u) => !isEvolved(u.id))
+      .reduce((sum, u) => sum + u.maxLevel, 0);
+    assert.ok(capacity >= 99 && capacity > 12 * 3, 'capacity vs picks');
+    assert.equal(minOffersByWave12, 3,
+      `seed ${seed}: a draft came up short before wave 12`);
+  }
+  // At wave 15 the rarity weights themselves guarantee the epic share:
+  // 25 epic / (45 common + 30 rare + 25 epic) = 23.8% >= 15% whenever the
+  // epic pool is not exhausted (pool exhaustion is a PLAY outcome, checked
+  // above only for the greedy-policy seeds, and can never happen before
+  // wave 12 by capacity alone).
+  const w15 = rarityWeightsFor(15);
+  assert.ok(w15.epic / (w15.common + w15.rare + w15.epic) >= 0.15);
+  assert.deepEqual(w15, { common: 45, rare: 30, epic: 25 });
+});
+
+// --- v3-M12: difficulty projection — the casual-player tripwire ---------------
+//
+// MODEL (smoke-level balance tripwire, NOT a simulator — every assumption
+// below is deliberate and coarse):
+// - A wave lasts T = entrySec + count / killRate seconds (fly-in + the time
+//   to shoot the formation down at the player's kill rate).
+// - Threats per wave come from the pure wave DATA: dives (DIVE_ELIGIBLE_SHARE
+//   of the roster dives, at the wave's average dive gap) + enemy shots
+//   (one burst of fire.maxShots per formation enemy per wave).
+// - The player has a dodge CAPACITY in threats/second. Below capacity, hits
+//   are ~never (0 — the fair-fire seam guarantees every threat is dodgeable
+//   and early waves are sparse); above it, the OVERFLOW ratio maps to at most
+//   perOver expected lives lost PER WAVE (capped at 1: a wave can never
+//   take more than one life in this model).
+// - Boss-wave loss is DERIVED from the boss table: fight length (loop-
+//   scaled total hp ÷ kill rate) maps to expected lives at the model's
+//   exposure rate — so the "boss waves ≈ lose about one life" contract is
+//   a property of the DATA, not a hard-coded constant.
+// - Lives: 3 (the starting pool). "Reaches wave N" means the cumulative
+//   expected lives lost hits 3 at wave N.
+// This is a tripwire for ABSURDITY (an unplayable opener or an unbreakable
+// late game), not a difficulty simulator — game data changes only when it
+// trips something visibly wrong.
+
+import { bossForWave, bossLoopScale, partHpFor } from '../src/logic/bosses.js';
+
+const DIVE_ELIGIBLE_SHARE = 0.6; // formation+flinker+guardian-ish share
+
+const CASUAL_MODEL = {
+  killRate: 0.9, // kills/sec — slow hue switching
+  entrySec: 4, // fly-in + repositioning
+  capacity: 3.0, // threats/sec the casual player dodges for free
+  perOver: 0.25, // expected lives lost per wave at full overflow
+  bossPerFightSec: 0.015, // exposure-driven boss loss rate (see bossLoss)
+  bossLossFloor: 0.4,
+};
+const GOOD_MODEL = {
+  killRate: 1.7,
+  entrySec: 3,
+  capacity: 5.5,
+  perOver: 0.25,
+  // A good player trades chips for boss damage: less time under fire per
+  // point of boss hp, so a third of the casual exposure rate.
+  bossPerFightSec: 0.005,
+  bossLossFloor: 0.15,
+};
+
+/** Total boss hp for a wave, loop-scaled, summed over every part. */
+function bossTotalHp(w) {
+  const def = bossForWave(w);
+  if (!def) return 0;
+  const s = bossLoopScale(w);
+  let hp = partHpFor(def.core.hp, s);
+  if (def.pylons) hp += 2 * partHpFor(def.pylons.hp, s);
+  if (def.segments) {
+    hp += def.segments.count * partHpFor(def.segments.hp, s);
+  }
+  if (def.shield) hp += partHpFor(def.shield.hp, s); // broken+repeats, approx
+  return hp;
+}
+
+/**
+ * Expected lives lost on a boss wave, DERIVED from boss data (reviewer fix:
+ * not a constant). The fight lasts bossHp/killRate seconds of sustained
+ * volleys; exposure maps to expected lives at the model's rate, floored so
+ * even a fast kill costs chip damage, capped at 1.4 (one fight ≈ one life —
+ * the DESIGN contract falls out of the data, and later loops cost more as
+ * the +30% hp scaling lengthens the fight).
+ */
+function bossLoss(w, m) {
+  const fightSec = bossTotalHp(w) / m.killRate;
+  return Math.min(1.4, m.bossLossFloor + fightSec * m.bossPerFightSec);
+}
+
+/** Expected lives lost on wave w under a player model. */
+function expectedLivesLost(w, m) {
+  if (bossForWave(w)) return bossLoss(w, m);
+  const cfg = waveConfig(w);
+  const tSec = m.entrySec + cfg.count / m.killRate;
+  const avgGapSec = (cfg.dive.minGapMs + cfg.dive.maxGapMs) / 2000;
+  const threats = DIVE_ELIGIBLE_SHARE / avgGapSec
+    + (cfg.count * cfg.fire.maxShots) / tSec;
+  const over = Math.max(0, threats - m.capacity) / m.capacity;
+  return Math.min(1, over) * m.perOver;
+}
+
+/** Cumulative expected lives lost through wave w (inclusive). */
+function cumLivesLost(maxWave, m) {
+  let cum = 0;
+  for (let w = 1; w <= maxWave; w++) cum += expectedLivesLost(w, m);
+  return cum;
+}
+
+/** First wave where the cumulative expected loss exhausts 3 lives. */
+function deathWave(m) {
+  let cum = 0;
+  for (let w = 1; w <= 60; w++) {
+    cum += expectedLivesLost(w, m);
+    if (cum >= 3) return w;
+  }
+  return Infinity; // never — absurd for an endless game
+}
+
+test('difficulty: a casual player takes ~0 deaths on waves 1-3 (DESIGN v3-M12)', () => {
+  const cum = cumLivesLost(3, CASUAL_MODEL);
+  assert.ok(cum <= 0.3,
+    `casual cum(1-3) = ${cum.toFixed(2)} expected deaths, want ≈ 0 (≤ 0.3)`);
+});
+
+test('difficulty: every boss wave costs a casual player about one life', () => {
+  for (const w of [5, 10, 15, 20, 25]) {
+    assert.ok(bossForWave(w), `wave ${w} should be a boss wave`);
+    const loss = expectedLivesLost(w, CASUAL_MODEL);
+    assert.ok(loss >= 0.6 && loss <= 1.4,
+      `boss wave ${w}: ${loss.toFixed(2)} expected lives lost, want ≈ 1`);
+  }
+});
+
+test('difficulty: a good player dies around wave 15-25 (DESIGN v3-M12)', () => {
+  const died = deathWave(GOOD_MODEL);
+  // Landed: ~23. The model's capacity/kill-rate constants are calibrated
+  // against the wave data; a data change that pushes this out of the band
+  // means the late game is either a wall or a pushover.
+  assert.ok(died >= 15 && died <= 25,
+    `good player projected to die at wave ${died}, want 15-25`);
+});
+
+test('difficulty: casual pressure ramps to matter before the good player does', () => {
+  // Ordering sanity: the good model is strictly less exposed per wave from
+  // wave 8 on (higher capacity, faster clears), and both are non-zero late.
+  assert.ok(expectedLivesLost(15, CASUAL_MODEL)
+    >= expectedLivesLost(15, GOOD_MODEL), 'good player under-protected?');
+  assert.ok(cumLivesLost(15, CASUAL_MODEL) > 3,
+    'the casual player should NOT coast to wave 15 on 3 lives');
+  assert.ok(cumLivesLost(9, GOOD_MODEL) < 1.2,
+    'a good player should still be comfortable at wave 9');
 });

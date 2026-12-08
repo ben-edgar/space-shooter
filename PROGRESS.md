@@ -1,5 +1,69 @@
 # PROGRESS
 
+## Morning summary (overnight-v3)
+
+**HUEBREAKER v3 is complete.** All 12 milestones of `OVERNIGHT-v3.md` are built,
+reviewed (worker → reviewer → worker chains; every FIX-FIRST verdict enforced and
+re-verified), and committed on branch `overnight-v3` (~16 commits, pushed). Final
+state: **460 Node unit tests and 170 e2e specs, all passing**, zero page errors,
+plus a Final QA pass (~37 screenshots at desktop / phone / phone-landscape, all
+inspected; v2 saves migrate to v3 with nothing lost).
+
+**What got built on top of v2:**
+- **Full-width playfield** — gameplay uses the whole canvas width (menus stay
+  centered); mid-run resize re-projects ship, formations, dives and shards.
+- **Fair shots** — every enemy shot clamps to the fire line (≥10% of field
+  height) and the 60° aim cone at a single chokepoint; e2e logs and audits real
+  shots.
+- **Deep upgrade economy** — 33 upgrades + 4 evolutions, levels I–III, cursed
+  cards, wave-scaled rarity, reroll (10/20/40/80) + lock, pause BUILD panel.
+- **Ship abilities** — Whisper dash, Wasp hue burst, Bulwark aegis wall, Prism
+  hue pulse (E / ✦ button), Hangar Coolant track, autopilot use.
+- **New enemies + bosses** — flinker, guardian (linked-ally shield), miner
+  (mines), elites from wave 10; Twin Gate / Warden / Hive Queen bosses every 5
+  waves with +30% hp per loop.
+- **Endless variety** — 4 sector palettes, 3 formations, 2 dive patterns, wave
+  8+ growth, 4 wave modifiers (seeded, never on bosses).
+- **Chain system** — rising kill pitch, CHAIN ×N HUD, score/shard multipliers,
+  best chain persisted.
+- **Music** — original Web Audio synth (no files): menu/game/boss tracks, chain
+  layers, MUSIC+SFX sliders, M mutes both, gesture-gated, visibility-safe.
+- **Missions / daily / stats** — 12-mission pool (3 active, persistent progress,
+  banked once), date-seeded daily runs (everyone gets the same run that day),
+  stats screen (T).
+- **Accessibility** — save format v3 with lossless v2 migration, shake strength
+  slider, colorblind sigils (▲/●) everywhere hue matters, reduced flashing,
+  gated first-run tutorial (HowTo replays it), new-best count-up.
+- **Feel + perf** — hit-stop, damage numbers, low-life pulse, WAVE CLEAR slide,
+  boss finale slow-mo, `?fps=1` overlay, global 150-particle cap (fixed a real
+  per-pop emitter leak), perf spec asserts ≤20 ms median at wave 20 on a phone.
+- **Fixed along the way:** playthrough spec race (M1c), Title occluded by the
+  attract backdrop (found in M10), prism e2e race, Hangar underline + Settings
+  ring clipping and a flaky variety spec (Final QA).
+
+**What to try first:** `python3 -m http.server 8080` → Title has DAILY RUN (D)
+and STATS (T); a fresh save gets the tutorial; wave 5 is the first boss;
+Settings has music/sfx sliders, shake strength, colorblind marks and reduced
+flashing; `?fps=1&wave=15` shows the frame overlay in a busy fight.
+
+**Still rough (known, non-blocking):** boss death `later()` timers aren't
+pause-shifted (benign); Warden sweep-gap marker could be clearer; demo-mode
+boss specs assert survival rather than kill; pause→Settings→resume plays the
+menu track under the paused game (deliberate); `rm` is blocked by the safety
+baseline so stray `/tmp/hb-*.log` files and `tests/e2e/_diag.json` remain and
+can be deleted manually; README/DESIGN note the localStorage key is still
+named `...v2` with payload version 3 (deliberate).
+
+**Blocked:** nothing.
+
+**3 next ideas:**
+1. Leaderboards-by-ghost: replay the best run's input trace as a translucent
+   "rival ship" (saves already store runs; the daily seed makes it fair).
+2. Endless-mode meta: sector streaks with named achievements and a codex screen
+   for enemies/bosses/modifiers seen so far (stats already track most).
+3. Gamepad + remappable keys: the input layer is centralized enough to add
+   polling and a rebind screen cheaply.
+
 ## Morning summary (overnight-v2)
 
 **HUEBREAKER v2 is complete.** All 11 milestones of `OVERNIGHT-v2.md` are built,
@@ -115,6 +179,27 @@ declares the Phaser global instead.)
    the only accessibility lever today.
 
 Log of the overnight build. Most recent at the bottom (summary goes on top when the run ends).
+
+## v3 log
+
+- **Step 0 (branch):** on `overnight-v3`, pushed to origin.
+- **Step 1 (design):** "v3" section added to `DESIGN.md` with concrete numbers for M1–M12: full-width playfield + fair-shot constants; 33-upgrade pool with levels/evolutions/cursed cards/reroll+lock; 4 ship abilities (E key, 8–12 s CDs); flinker/guardian/miner + elites; 3 bosses (Twin Gate/Warden/Hive Queen) every 5th wave; hue chain rules; sectors + 3 formations + 2 dive patterns + wave modifiers; Web Audio music tracks; missions/daily/stats; tutorial/colorblind/reduced-flash; hit-stop + perf budget (median ≤20 ms @ wave 20) + balance pass. Committed "v3 design".
+- **M1a (full-width playfield): DONE (reviewer FIX-FIRST → fixed).** New pure `src/logic/playfield.js` (rect = full canvas width × 960, speedScale = min(2, sqrt(w/540)), spacing/projectX/clamp; 11 unit tests). All gameplay — player move (kb+touch), bullets, formations, dive clamps, kamikazes, shards, drone, autopilot — now spans the whole canvas; score left corner / lives right corner / hue top-center; formation spacing scales with width. Mid-run resize re-projects ship, formation, shards, bullets, mid-dive beziers, splitling dives and parked kamikazes (fixes two v2 accepted quirks). Review found + we fixed: parked-kamikaze stale x, fullscreen button had moved into the play area (now top-left under SCORE), splitlings skipped by dive re-projection, stale 540-column assertion in scale.json, misleading resize check in fullwidth.json. e2e `tests/e2e/fullwidth.json` covers kb+touch edge clamps within 30 px at desktop/touch, after widen AND shrink resizes. 268 unit tests, 87 specs green; screenshots checked. Note: the M1c playthrough flake fix (below) got swept into the same commit (3868874) because `git add tests` — noted, not worth rewriting pushed history for.
+- **M1b (fair shots): DONE (reviewer SHIP + fast-follow probe added).** `src/logic/fairShots.js`: MIN_FIRE_Y_RATIO=0.90, MAX_AIM_ANGLE_DEG=60, clampAimVelocity (clamps, never skips). Single chokepoint in `EnemyBullets.fire()`: origins below the fire line clamp up; `aimed:true` shots clamp to the cone (reviewer audited: both enemy fire call sites route through it, no bypass). e2e `fairshots.json`: two seeded runs log every enemy shot (origin+velocity) and assert both rules, plus a deterministic chokepoint probe proving the clamp actively fires. 279 unit tests, 91 specs green. Commit 994affe.
+- **M1c (playthrough flake): DONE.** Root cause found: NOT a game bug — wave 2 spawns its 12 enemies synchronously, but leftover bullets/drone fire from the wave-1 clear keep flying through the card screen and can kill 1–2 during the fly-in, so the alive count can never reach 12 and the waitFor raced the kill (pre-existing; reproduced on a clean baseline worktree). Spec fix without weakening: wrap `enemies.group.create` to count SPAWNS and wait for `__spawned >= 12` (same "wave 2 fields 12" meaning, no race). playthrough.json ran 5/5 consecutive passes. The change landed in the M1a commit (3868874) per the note above.
+- M1 complete: full suite green (279 unit, 91 specs), M1c 5× consecutive.
+- **M2 (split big files): DONE (reviewer SHIP).** Game.js (1578) → 398-line orchestrator + src/scenes/game/{setup,pause,cards,combat,hits,hud,wave,fx,input,drone,dive,storage}.js; Enemies.js (980) → ~200-line manager + src/entities/enemies/{behavior,maneuvers,deathFx,textures,relayoutMgr,relayout,emitters,constants}.js. Reviewer line-by-line verified pure refactor (constants/timings/seams intact, acyclic imports). Suite identical before/after (279 unit, e2e green), no test edits. Commit 9723f96.
+- **Pre-existing flake #2 found+fixed during M2:** m9-juice "busy wave 8" desktop spec failed ~2/6 on PRE-M2 commits too (so not the refactor): it required 2 SIMULTANEOUS score popups in 60 s but wave-8 autopilot kill pace is ~1 kill/4 s (instrumented via a timeline probe). Fix keeps intent: prove the autopilot is really fighting (score>0, count in [16,32)), then new `debugKillN` seam kills 2 individual enemies through the real pipeline for a guaranteed popup pair. 5/5 consecutive passes.
+- Housekeeping: `tests/e2e/_diag.json` is a leftover diagnostic spec; `rm` is blocked by the safety baseline (unattended run), so it stays — remove manually if desired. Temp logs in /tmp likewise could not be deleted.
+- **M3 (deeper run upgrades): DONE (reviewer FIX-FIRST → fixed).** Pool grew 15→33 base + 4 evolutions (prismLance, hueStorm, swarmCore, singularity) with levels I–III (`levels` tables + `levelDescs`), cursed cards (bloodOath/midasTouch/feverDream, ☠ red styling + downside line), wave-scaled rarity (epic 10→25), evolution guaranteed as first card when a pair both hits III. Reroll (10/20/40/80 cap) + lock (10, carries to next screen) via pure `src/logic/cardShop.js`, keys R/L + touch buttons with live prices; pause-menu BUILD panel. All new runEffects fields wired (twin cannon, ricochet, frost, crit, warpDrive dodge, thorns, ram, executor, drone swarm, aegis regen, wave shard bonus…), pause-safe timestamps. Debug seams `?upgrade=id:level`, `?offer=`, `?runShards=`. Review fixes: warp-drive dodge was a delayed-hit bug (+ pure dodge.js + e2e), gold shard HUD icon (pre-existing missing-texture order bug), reroll price label, bloodOath cap after every pick; reviewer claim 5a (reroll draw order) checked and correctly REJECTED. Commit fd2f87c. 304 unit tests, 103 specs green.
+- **M4 (ship abilities): DONE (reviewer SHIP + nits fixed).** Per DESIGN v3-M4: Whisper dash (240px, 250ms i-frames, CD 8s), Wasp hue burst (12 alternating-hue fan, CD 10s), Bulwark aegis wall (4s invuln, CD 12s), Prism hue pulse (2 dmg to all current-hue, CD 9s). E key + bottom-left ✦ touch button, HUD/touch cooldown rings, pure src/logic/abilities.js, pause-safe clocks, Hangar Coolant track (−15/−30%, 125/300◆, no save bump, v2 saves load), autopilot ability use near divers. e2e abilities.json: real E/tap per ship, cooldown gating, E inert while paused, Coolant persist. Post-review: hangar row/LAUNCH 4px overlap fixed (rowH 96), aegis ring flicker fixed. Commit 735baee. 314 unit tests, 111 specs green.
+- **M5 (new enemy types + elites): DONE (reviewer FIX-FIRST → fixed).** Flinker (wave 6+, hue flip 2.5s w/ 400ms telegraph, pure src/logic/flinker.js), Guardian (wave 7+, 2hp shield ring + linked neighbor immune to ALL damage paths until it dies, link line; contact slam hits the player but spares the linked ally — documented design call), Miner (wave 8+, hovers at 35%, drops mines 1.8s), Mines (src/entities/Mines.js: parent hue, 1hp, matching-hue-only, closed-form seeded drift, bullet-grade contact gates, swept at wave clear), elites wave 10+ (12% seeded on new channels 6/7 — 0-5 bit-identical so ?seed= stays honest; hp×2/pts×2/drop×1.5/+2 shards, outline). Autopilot learns shielded targets + mine threats. Review fixes: guardian-link contact-kill bypass (+ honest e2e), vacuous demo assertion → totalSpawned counter, miner fly-to-hover resize snap, comment overstatements. Commit a863370. 329 unit tests, 119 specs green.
+- **M6 (boss fights): DONE (reviewer SHIP).** Every 5th wave is a boss: WARNING intro, segmented health bar, staged death + slow-mo, payouts 25/35/45◆ + 500/750/1000 pts, rotation Twin Gate→Warden→Hive Queen with +30% hp per loop (w20/35/…). Twin Gate (w5): pylons M/C + locked core; Warden (w10): 2s hue-cycling shield, 2s core exposure, gap-sweep walls + telegraphed columns; Hive Queen (w15): 4 alternating-hue segments, hue-swapping core with 700ms warning, splitling broods. All attacks obey the fair-shot chokepoint (e2e asserts every logged shot). Pure src/logic/bosses.js + 21 tests; ?holdcard=1; bosses.json 10 specs. Review follow-ups (noted, not blocking): boss death `later()` timers not pause-shifted (benign), Warden sweep gap marker polish, Warden/Queen demo specs assert survival not kill. Commit 647981a. 351 unit tests, 129 specs green.
+- **M7 (hue chain): DONE (reviewer SHIP + 2 MEDIUM fixed in-pass).** Pure src/logic/chain.js per DESIGN's exact rules: +1/kill; break only on bare wrong-hue touch or player hit; fizzle (−2) for a volley that passes the rows hitting nothing with a matching-hue enemy on screen, throttled 1/1.5s; exemptions drone/homing/Prism-purified/phase-chips (drone kills build). ScoreMul cap ×3, drop +1%/chain cap +20% in the same seeded draw; rising kill pitch (semitone/chain cap +12 via jsfxr param re-render); CHAIN ×N HUD ≥5 + shimmer; BEST CHAIN on GameOver + persisted (no save bump). Debug `?chain=N`, `debugWrongHueTouch`. Post-review: `chainFizzleUntil` added to pause bookkeeping; exempt volleys no longer open tracking at all so drone/homing/Prism misses can never fizzle — which exposed that the fizzle spec was firing with the drone `fan:false` flag (the old code let drone shots fizzle); spec now fires a real player volley. Commit edd8766. 367 unit tests, 133 specs green.
+- **M8 (endless variety): DONE (reviewer SHIP).** Sectors (ceil(wave/5), 4 palettes tinting bg/stars/accents, SECTOR on the card); wedge/pillars/stagger formations from wave 6 (seeded, zero draws pre-6); sweep + pincer dive patterns; growth from wave 8 (gap ×0.97 floor 600, fire ×0.98 floor 260, bullet speed +1% cap +40%, waves 1–7 byte-identical); wave modifiers from wave 8 (30%, ch9, never bosses): Swift Winds / Mirror Hue / Shard Rush / Iron Rain, announced on the card. `?shape=` `?modifier=` seams; variety.json 7 specs. Reviewer nits noted in commit. Commit d3bd85c. 389 unit tests, 140 specs green.
+- **M9 (music): DONE (reviewer SHIP + seam strengthened in-pass).** Pure src/logic/music.js (16-step patterns, tempos 92/128/140, sector→key, chain layers A≥5/B≥10) + src/audio/Music.js lookahead synth (25ms/100ms, anchor-based, gesture-gated AudioContext, visibility suspend, setTrack ramps scheduled voices out — never stacks). Menu/game/boss tracks per scene; MUSIC+SFX sliders saved (no bump); M mutes both. e2e via seams; the reviewer's vacuous `activeTracks<=1` assertion replaced with schedulerRunning-after-gesture + bounded voice-set checks. Review LOW-2 recorded decision: pause→Settings→back plays the menu track under the paused game (deliberate). Commit 6e198ed. 404 unit tests, 145 specs green.
+- **M10 (missions/daily/stats): DONE (reviewer FIX-FIRST → fixed).** 12-mission pool (pure), always 3 active (hostile saves trimmed to top 3), progress persists, reward once, seeded replacement; Hangar MISSIONS tab + GameOver completion lines (exact arithmetic). Daily: date-seeded rng channels (same run for everyone that day; ?seed= wins), fixed ship by day-of-year, D key/button/?daily=1, per-date bests (7 kept), excluded from the global high score. Stats screen (T). **Pre-existing bug found and fixed: the Title was painted over by the attract Game** (moveDown only swaps adjacent scenes) — now sendToBack + scene-order spec. Playthrough spawn-wait hardened. Review fixes: dailySeed wiring (HIGH), occlusion spec, mission trim, 44px zones, GameOver daily-key default. Commit 41cc33d. 430 unit tests, 156 specs green.
+- **M11 (tutorial + accessibility): DONE (reviewer SHIP + fixes in-pass).** Save format v3 with lossless v2 migration (shake toggle→slider on=80/off=0, migrators get tutorialDone); SHAKE STRENGTH slider + COLORBLIND MARKS + REDUCED FLASHING (no camera flashes, shake ≤30%); sigils (▲/●) on enemies, bullets, hull, HUD, mines; 3 gated first-run hints at 0.4× (dive scheduler gated — seeds untouched), skip-safe, wave-1-only, HowTo replay; new-best count-up + NEW BEST flare (calm under reduced flash); pause status line. Fixed in-pass: prism e2e race (pulse can clear the wave → card blocks E; spec now clears overlays first, polled). Commit 87ab7b3. 449 unit tests, 168 specs green.
 
 ## v2 log
 

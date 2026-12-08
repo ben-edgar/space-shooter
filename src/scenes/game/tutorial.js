@@ -1,0 +1,213 @@
+// First-run tutorial scene wiring (v3-M11): the caption bar, the 0.4× world
+// time scale, the skip rule and the persistence. The DECISIONS (which gate
+// is met, when to advance, which keys are the hint's own inputs) are the
+// pure state machine in src/logic/tutorial.js — this file only touches
+// Phaser.
+//
+// Time scaling, the safe way (documented decision): while a hint is ACTIVE
+// the PHYSICS world runs at 0.4× (scene.physics.world.timeScale) — every
+// physics-driven body (player shots, enemy shots, the ship's velocity moves)
+// slows with it — and the DIVE SCHEDULER is gated entirely (maybeStartDive
+// returns early), so no new threat starts during slow-mo. Timers/deadlines
+// elsewhere keep the normal loop clock (a scaled clock would fight the
+// pause timestamp-shifting in game/pause.js and the dive scheduler's
+// seed-pure draw order); the visible effect — bullets crawling, no new
+// dives, the ship easy to steer — is the tutorial's slow-mo. The formation
+// sway is cosmetic and stays on the real clock; fairness seams (diveLog,
+// ?seed= streams) are untouched because the scheduler draws NOTHING while
+// gated and resumes its normal schedule after.
+//
+// e2e seams: scene.tutorial ({active, done, skipped, hintIndex}), the bar
+// texts (scene.tutorialBar), and scene.tutorialSaved (the save write landed).
+/* global Phaser */
+import {
+  TUTORIAL_HINTS, TUTORIAL_TIME_SCALE,
+  createTutorialState, beginTutorial, tutorialAdvance, skipTutorial,
+  isTutorialInputKey,
+} from '../../logic/tutorial.js';
+import { tutorialDisabled } from '../../urlOptions.js';
+import { loadSave, saveGame } from '../../logic/save.js';
+import { setTutorialDoneInSave } from '../../logic/settings.js';
+import { playfieldOf, onViewportResize } from '../../ui/viewport.js';
+import { browserStorage } from './storage.js';
+
+/** Map a DOM KeyboardEvent.code to the tutorial's key names. */
+function keyNameOf(code) {
+  if (typeof code !== 'string') return '';
+  if (code.startsWith('Key')) return code.slice(3);
+  if (code === 'ShiftLeft' || code === 'ShiftRight') return 'Shift';
+  return code; // ArrowLeft, Space, ...
+}
+
+/** The current observations the gates read. */
+function observe(scene) {
+  return {
+    x: scene.player ? scene.player.sprite.x : 0,
+    shotsFired: scene.runStats ? scene.runStats.shotsFired : 0,
+    hue: scene.player ? scene.player.hue : 0,
+  };
+}
+
+/**
+ * Start the first-run tutorial when this run qualifies: not the attract
+ * backdrop, not the demo, ?tutorial=0 absent and the save's tutorialDone
+ * false. Called once from Game.create (after the first wave starts).
+ * @param {import('../Game.js').default} scene
+ * @param {object} runSave the run's loaded save
+ */
+export function maybeStartTutorial(scene, runSave) {
+  // The Game scene instance is reused across runs: drop any tutorial left
+  // over from a run that ended mid-hint (its bar objects died with the
+  // scene), so it can't gate dives or touch destroyed text this run.
+  scene.tutorial = undefined;
+  scene.tutorialBar = null;
+  scene.onTutorialKey = null;
+  if (scene.attract || scene.demo || tutorialDisabled()) return;
+  if (runSave && runSave.tutorialDone === true) return;
+  // The hints teach WAVE 1: a run launched straight into a later wave
+  // (?wave=N) skips the tutorial without burning the flag.
+  if (scene.waveNumber !== 1) return;
+  const state = createTutorialState();
+  beginTutorial(state, observe(scene));
+  /** @type {?object} e2e seam: the live tutorial state (see header). */
+  scene.tutorial = state;
+  buildTutorialBar(scene);
+  // Slow-mo: physics bodies crawl while the hint waits for its input.
+  // Arcade physics timeScale is inverted (2 = half speed), hence 1 / x.
+  scene.physics.world.timeScale = 1 / TUTORIAL_TIME_SCALE;
+  // Skip rule: ANY key that is not the current hint's own input skips ALL
+  // hints (the hint's inputs advance their own gates instead — see the
+  // pure module). The SKIP affordance under the caption is tappable too;
+  // taps elsewhere belong to the tutorial's own inputs (drag/fire/flip).
+  scene.onTutorialKey = (event) => onTutorialKeyDown(scene, event);
+  scene.input.keyboard.on('keydown', scene.onTutorialKey);
+  scene.events.once('shutdown', () => {
+    scene.input.keyboard.off('keydown', scene.onTutorialKey);
+  });
+  refreshTutorialBar(scene);
+}
+
+/** Build the caption bar: dimmed panel + hint text + SKIP affordance. */
+function buildTutorialBar(scene) {
+  const field = playfieldOf(scene);
+  // ABOVE the ship's row (the ship sits at field.bottom - 50): the caption
+  // never covers the ship or the HUD.
+  const y = field.bottom - 132;
+  const width = Math.min(430, scene.scale.width - 32);
+  scene.tutorialBar = {
+    panel: scene.add.rectangle(field.cx, y, width, 64, 0x05010f, 0.85)
+      .setStrokeStyle(1, 0x22e6ff, 0.8).setDepth(12),
+    text: scene.add.text(field.cx, y - 12, '', {
+      fontFamily: 'monospace',
+      fontSize: '17px',
+      fontStyle: 'bold',
+      color: '#eafeff',
+    }).setOrigin(0.5).setDepth(13),
+    skip: scene.add.text(field.cx, y + 16,
+      'SKIP — ANY OTHER KEY  ·  TAP HERE', {
+        fontFamily: 'monospace',
+        fontSize: '11px',
+        color: '#9aa0b4',
+      }).setOrigin(0.5).setDepth(13).setInteractive({ useHandCursor: true }),
+  };
+  scene.tutorialBar.skip.on('pointerdown', () => {
+    finishTutorial(scene, true);
+  });
+  layoutTutorialBar(scene);
+  onViewportResize(scene, () => layoutTutorialBar(scene));
+}
+
+/** Re-place the bar against the current playfield (resize-safe). */
+export function layoutTutorialBar(scene) {
+  if (!scene.tutorialBar) return;
+  const field = playfieldOf(scene);
+  const y = field.bottom - 132;
+  const width = Math.min(430, scene.scale.width - 32);
+  const { panel, text, skip } = scene.tutorialBar;
+  panel.setPosition(field.cx, y).setSize(width, 64);
+  text.setPosition(field.cx, y - 12);
+  skip.setPosition(field.cx, y + 16);
+}
+
+/** Paint the current hint's text onto the bar. */
+function refreshTutorialBar(scene) {
+  if (!scene.tutorial || !scene.tutorialBar) return;
+  const hint = TUTORIAL_HINTS[scene.tutorial.hintIndex];
+  if (hint) scene.tutorialBar.text.setText(hint.text);
+}
+
+/** The keydown skip rule (see maybeStartTutorial). */
+function onTutorialKeyDown(scene, event) {
+  const state = scene.tutorial;
+  if (!state || !state.active) return;
+  // Reviewer fix: keys that belong to an overlay (pause menu arrows,
+  // Settings opened from pause, card screen) must NOT count as "skip the
+  // tutorial" — that would silently consume the first-run hints.
+  if (scene.gamePaused || scene.upgradeScreen) return;
+  const key = keyNameOf(event.code);
+  if (isTutorialInputKey(state, key)) return; // the hint's own input
+  finishTutorial(scene, true);
+}
+
+/**
+ * Advance the tutorial one frame: check the current hint's gate against the
+ * ship's live state, repaint on an advance, and finish when the last hint
+ * completes. Called every frame from Game.update.
+ * @param {import('../Game.js').default} scene
+ */
+export function tutorialTick(scene) {
+  const state = scene.tutorial;
+  if (!state || !state.active || !scene.player) return;
+  // Reviewer fix: a hint never outlives wave 1 — if the player somehow
+  // cleared the wave without doing the input (or is stuck on touch),
+  // end it silently instead of running the world at 0.4× into wave 2.
+  if (scene.waveNumber > 1) {
+    finishTutorial(scene, true);
+    return;
+  }
+  tutorialAdvance(state, observe(scene));
+  if (state.active) {
+    refreshTutorialBar(scene);
+  } else if (state.done) {
+    // All three hints taught: persist and hand the world back at 1×.
+    finishTutorial(scene, false);
+  }
+}
+
+/**
+ * End the tutorial (skipped OR finished): remove the bar, restore the 1×
+ * physics clock and persist tutorialDone so it never runs again. Idempotent.
+ * @param {import('../Game.js').default} scene
+ * @param {boolean} skipped true when the player skipped (any other key/tap)
+ */
+function finishTutorial(scene, skipped) {
+  const state = scene.tutorial;
+  // Latched, not active-gated: the LAST gate sets active=false itself inside
+  // tutorialAdvance (see src/logic/tutorial.js), so the teardown must key off
+  // its own `finished` latch to run exactly once for BOTH end paths.
+  if (!state || state.finished) return;
+  state.finished = true;
+  if (skipped) skipTutorial(state);
+  state.active = false;
+  if (scene.onTutorialKey && scene.input?.keyboard) {
+    scene.input.keyboard.off('keydown', scene.onTutorialKey);
+  }
+  scene.onTutorialKey = null;
+  if (scene.tutorialBar) {
+    scene.tutorialBar.panel.destroy();
+    scene.tutorialBar.text.destroy();
+    scene.tutorialBar.skip.destroy();
+    scene.tutorialBar = null;
+  }
+  scene.physics.world.timeScale = 1;
+  // Persist: tutorialDone rides the v3 save like every other flag. A run
+  // that never reaches this (quit before hint one) leaves it false and the
+  // tutorial waits for the next run.
+  if (!scene.attract && !scene.demo) {
+    const storage = browserStorage();
+    const updated = setTutorialDoneInSave(loadSave(storage), true);
+    saveGame(storage, updated);
+    /** e2e seam: the tutorial's save write landed. */
+    scene.tutorialSaved = true;
+  }
+}

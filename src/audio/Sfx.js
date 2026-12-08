@@ -30,6 +30,12 @@ export const SFX = {
 
 // name -> jsfxr audio object (from sfxr.toWave(...).getAudio()), or null.
 const sounds = new Map();
+// name -> the jsfxr Params object the bank was generated from (M7 hue
+// chain): the pitch-stepped kill variants are DERIVED from these, so every
+// semitone step of one sound keeps its character.
+const baseParams = new Map();
+// "name#semis" -> pitch-shifted audio object, generated lazily per step.
+const pitched = new Map();
 let initialized = false; // gesture listeners installed
 let generated = false; // sound bank rendered
 let muted = false;
@@ -109,8 +115,12 @@ function generateSounds() {
         // object whose play() starts a fresh source node from the cached
         // buffer, so one render serves every playback. The M10 master volume
         // scales each preset's baked sound_vol, keeping the built-in mix.
-        const wave = sfxr.toWave(sfxr.generate(
-          spec.algorithm, { sound_vol: spec.vol * volume }));
+        // The Params object is kept (M7): pitch-stepped variants derive
+        // from it so a semitone step keeps the preset's character.
+        const params = sfxr.generate(
+          spec.algorithm, { sound_vol: spec.vol * volume });
+        baseParams.set(name, params);
+        const wave = sfxr.toWave(params);
         sounds.set(name, wave.getAudio());
       } catch {
         // One bad preset must not take the others down.
@@ -122,14 +132,66 @@ function generateSounds() {
 }
 
 /**
+ * The jsfxr base-frequency parameter for a sound pitched `semis` semitones
+ * up from `baseFreq`. jsfxr's pitch is 1/(f*f + 0.001) (see vendor's
+ * period math), so multiplying the frequency by 2^(semis/12) means
+ * f1 = sqrt(2^(semis/12) * (f0^2 + 0.001) - 0.001). Pure — tested.
+ * @param {number} baseFreq the preset's p_base_freq (0..1)
+ * @param {number} semis semitones up (>= 0)
+ * @returns {number} the shifted p_base_freq (clamped 0..2)
+ */
+export function freqForSemitones(baseFreq, semis) {
+  const f0 = Number.isFinite(baseFreq) ? Math.min(Math.max(baseFreq, 0), 1) : 0;
+  const steps = Number.isFinite(semis) ? Math.max(0, semis) : 0;
+  const ratio = Math.pow(2, steps / 12);
+  const f1 = Math.sqrt(ratio * (f0 * f0 + 0.001) - 0.001);
+  return Math.min(Math.max(f1, 0), 2);
+}
+
+/**
+ * The pitch-stepped variant of a bank sound (M7 hue chain: the kill sound
+ * rises a semitone per chain step). jsfxr presets are fixed, so the
+ * variant is regenerated LAZILY on first use from the cached Params with
+ * a shifted p_base_freq — one render per (name, semis) pair, then cached.
+ * Returns null when the base is missing or generation fails (play() then
+ * falls back to the unshifted sound — silence beats a crash).
+ * @param {string} name an SFX key
+ * @param {number} semis semitones up (1..12)
+ * @returns {object|null} the audio object, or null
+ */
+function pitchedSound(name, semis) {
+  const key = `${name}#${semis}`;
+  if (pitched.has(key)) return pitched.get(key);
+  const base = baseParams.get(name);
+  const spec = SFX[name];
+  if (!base || !spec) return null;
+  try {
+    const copy = Object.assign({}, base);
+    copy.p_base_freq = freqForSemitones(base.p_base_freq, semis);
+    copy.sound_vol = spec.vol * volume; // match the current master volume
+    const audio = sfxr.toWave(copy).getAudio();
+    pitched.set(key, audio);
+    return audio;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Play a named sound (see SFX). No-op when muted, before the first user
  * gesture, or when anything in the audio stack fails.
  * @param {string} name one of the SFX keys
+ * @param {number} [semis=0] pitch the sound UP this many semitones (M7:
+ *        the kill sound steps up per chain). Clamped 0..12; generation or
+ *        lookup failures fall back to the unshifted sound.
  */
-export function playSfx(name) {
+export function playSfx(name, semis = 0) {
   if (muted || !unlocked) return;
   generateSounds();
-  const sound = sounds.get(name);
+  let sound = sounds.get(name);
+  const step = Number.isFinite(semis)
+    ? Math.min(12, Math.max(0, Math.floor(semis))) : 0;
+  if (step > 0) sound = pitchedSound(name, step) ?? sound;
   if (!sound) return;
   try {
     // HTMLAudio fallback (no WebAudio): a reused <audio> element stays parked
@@ -169,10 +231,11 @@ export function playSfx(name) {
  * @param {Phaser.Scene} scene the scene owning the effect (Game sets
  *        `attract` in create())
  * @param {string} name one of the SFX keys
+ * @param {number} [semis=0] pitch shift in semitones (see playSfx)
  */
-export function playSfxInScene(scene, name) {
+export function playSfxInScene(scene, name, semis = 0) {
   if (scene && scene.attract) return;
-  playSfx(name);
+  playSfx(name, semis);
 }
 
 /**
@@ -187,6 +250,8 @@ export function setVolume(value) {
   volume = typeof value === 'number' && Number.isFinite(value)
     ? Math.min(Math.max(value, 0), 1) : 1;
   sounds.clear();
+  baseParams.clear(); // the pitched variants carry the old volume: re-render
+  pitched.clear();
   generated = false;
   return volume;
 }
@@ -216,6 +281,8 @@ export function toggleMuted() {
 /** Test seam: forget cached sounds, the init guard and the gesture flag. */
 export function resetSfxForTests() {
   sounds.clear();
+  baseParams.clear();
+  pitched.clear();
   initialized = false;
   generated = false;
   muted = false;

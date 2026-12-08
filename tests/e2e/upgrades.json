@@ -2,7 +2,7 @@
  {
   "name": "upgrades: card screen after a cleared wave; arrows don't move the frozen ship; key 2 picks card 2; arrows+Space picks too",
   "viewport": "small",
-  "query": "scene=Game&seed=1&god=1",
+  "query": "scene=Game&seed=1&god=1&tutorial=0",
   "steps": [
    {
     "wait": 800
@@ -24,7 +24,7 @@
     "eval": "[window.game.scene.getScene('Game').upgradeScreen.cards.map((c) => c.id).join(','), window.game.scene.getScene('Game').physics.world.isPaused]",
     "expect": {
      "equals": [
-      "phaseRounds,thrust,wealth",
+      "phaseRounds,overcharge,midasTouch",
       true
      ]
     }
@@ -54,11 +54,11 @@
     }
    },
    {
-    "name": "key 2 picks the SECOND card (thrust) and increments its stack",
+    "name": "key 2 picks the SECOND card (overcharge) and increments its level",
     "press": "2"
    },
    {
-    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.runStacks.thrust, g.upgradeScreen === null, Object.values(g.runStacks).filter((v) => v > 0).length, g.waveNumber]; })()",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.runStacks.overcharge, g.upgradeScreen === null, Object.values(g.runStacks).filter((v) => v > 0).length, g.waveNumber]; })()",
     "expect": {
      "equals": [
       1,
@@ -69,7 +69,7 @@
     }
    },
    {
-    "name": "clear wave 2 the same way; the draft continues on the seeded channel",
+    "name": "clear wave 2 the same way; the draft continues on the seeded channel (wave-aware rarities, M3)",
     "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 12",
     "timeout": 8000
    },
@@ -126,7 +126,7 @@
     "press": "Space"
    },
    {
-    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.runStacks.spread, g.runStacks.thrust, g.upgradeScreen === null, g.waveNumber]; })()",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.runStacks.spread, g.runStacks.overcharge, g.upgradeScreen === null, g.waveNumber]; })()",
     "expect": {
      "equals": [
       1,
@@ -153,7 +153,7 @@
  {
   "name": "upgrades: ?upgrade= forces the first card \u2014 rapidFire shortens the fire cooldown",
   "viewport": "small",
-  "query": "scene=Game&seed=1&god=1&upgrade=rapidFire",
+  "query": "scene=Game&seed=1&god=1&upgrade=rapidFire&tutorial=0",
   "steps": [
    {
     "wait": 800
@@ -195,7 +195,7 @@
  {
   "name": "upgrades: extraLife pick grants +1 life immediately (state and HUD)",
   "viewport": "small",
-  "query": "scene=Game&seed=1&god=1&upgrade=extraLife",
+  "query": "scene=Game&seed=1&god=1&upgrade=extraLife&tutorial=0",
   "steps": [
    {
     "wait": 800
@@ -231,7 +231,7 @@
  {
   "name": "upgrades: spread pick fires a 2-bullet fan; wingDrone follows and fires \u2014 desktop card screenshot",
   "viewport": "desktop",
-  "query": "scene=Game&seed=1&god=1&upgrade=spread",
+  "query": "scene=Game&seed=1&god=1&upgrade=spread&tutorial=0",
   "steps": [
    {
     "wait": 800
@@ -280,7 +280,7 @@
  {
   "name": "upgrades: wingDrone follows the ship and fires matching-hue bullets (screenshot)",
   "viewport": "desktop",
-  "query": "scene=Game&seed=1&god=1&upgrade=wingDrone",
+  "query": "scene=Game&seed=1&god=1&upgrade=wingDrone&tutorial=0",
   "steps": [
    {
     "wait": 800
@@ -320,7 +320,7 @@
  {
   "name": "upgrades: on a phone (touch), tapping a card picks it \u2014 phone screenshot of the card screen",
   "viewport": "phone",
-  "query": "scene=Game&seed=1&god=1&upgrade=extraLife&touch=1",
+  "query": "scene=Game&seed=1&god=1&upgrade=extraLife&touch=1&tutorial=0",
   "steps": [
    {
     "wait": 800
@@ -361,7 +361,7 @@
  {
   "name": "upgrades: P is ignored during the card screen; the demo autopilot picks a card itself (no stall)",
   "viewport": "small",
-  "query": "scene=Game&seed=1&god=1",
+  "query": "scene=Game&seed=1&god=1&tutorial=0",
   "steps": [
    {
     "wait": 800

@@ -11,6 +11,8 @@
 /* global Phaser */
 import { initSfx, playSfx } from '../audio/Sfx.js';
 import { setVolume } from '../audio/Sfx.js';
+import { initMusic, setTrack } from '../audio/Music.js';
+import { trackForScene } from '../logic/music.js';
 import { volumeFor } from '../logic/settings.js';
 import { wireMuteToggle } from '../audio/muteKey.js';
 import { wireFullscreen } from '../ui/fullscreen.js';
@@ -49,6 +51,9 @@ export default class ShipSelect extends Phaser.Scene {
 
   create() {
     initSfx();
+    // v3-M9: menu track under the ship-select screen.
+    initMusic();
+    setTrack(trackForScene('ShipSelect'));
     this.touch = isTouchDevice();
     this.storage = browserStorage();
     this.save = loadSave(this.storage);

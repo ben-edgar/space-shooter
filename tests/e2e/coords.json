@@ -1,229 +1,229 @@
 [
-  {
-    "name": "coords: gx/gy tap and drag in game space (desktop mouse)",
-    "viewport": "small",
-    "query": "scene=Title",
-    "steps": [
-      {
-        "wait": 600
-      },
-      {
-        "tap": {
-          "gx": 100,
-          "gy": 200
-        }
-      },
-      {
-        "eval": "Math.abs(window.game.input.activePointer.x-100)<=1 && Math.abs(window.game.input.activePointer.y-200)<=1",
-        "expect": {
-          "equals": true
-        }
-      },
-      {
-        "eval": "Math.abs(window.game.input.activePointer.worldX-100)<=1 && Math.abs(window.game.input.activePointer.worldY-200)<=1",
-        "expect": {
-          "equals": true
-        }
-      },
-      {
-        "drag": {
-          "gfrom": [
-            400,
-            500
-          ],
-          "gto": [
-            60,
-            120
-          ],
-          "ms": 300
-        }
-      },
-      {
-        "eval": "Math.abs(window.game.input.activePointer.x-60)<=1 && Math.abs(window.game.input.activePointer.y-120)<=1",
-        "expect": {
-          "equals": true
-        }
-      }
-    ]
-  },
-  {
-    "name": "coords: gx/gy tap and drag in game space (phone touch)",
-    "viewport": "phone",
-    "query": "scene=Title",
-    "steps": [
-      {
-        "wait": 600
-      },
-      {
-        "tap": {
-          "gx": 120,
-          "gy": 300
-        }
-      },
-      {
-        "eval": "[Math.round(window.game.input.activePointer.x), Math.round(window.game.input.activePointer.y)]",
-        "expect": {
-          "equals": [
-            120,
-            300
-          ]
-        }
-      },
-      {
-        "eval": "[Math.round(window.game.input.activePointer.worldX), Math.round(window.game.input.activePointer.worldY)]",
-        "expect": {
-          "equals": [
-            120,
-            300
-          ]
-        }
-      },
-      {
-        "drag": {
-          "gfrom": [
-            100,
-            500
-          ],
-          "gto": [
-            150,
-            100
-          ],
-          "ms": 300
-        }
-      },
-      {
-        "eval": "[Math.round(window.game.input.activePointer.x), Math.round(window.game.input.activePointer.y)]",
-        "expect": {
-          "equals": [
-            150,
-            100
-          ]
-        }
-      }
-    ]
-  },
-  {
-    "name": "coords: gx/gy taps and drags still map after a viewport resize (canvas scaled by EXPAND)",
-    "viewport": "small",
-    "query": "scene=Title",
-    "steps": [
-      {
-        "wait": 600
-      },
-      {
-        "resize": "600x900"
-      },
-      {
-        "tap": {
-          "gx": 300,
-          "gy": 400
-        }
-      },
-      {
-        "eval": "Math.abs(window.game.input.activePointer.x-300)<=1 && Math.abs(window.game.input.activePointer.y-400)<=1",
-        "expect": {
-          "equals": true
-        }
-      },
-      {
-        "drag": {
-          "gfrom": [
-            50,
-            60
-          ],
-          "gto": [
-            440,
-            600
-          ],
-          "ms": 200
-        }
-      },
-      {
-        "eval": "Math.abs(window.game.input.activePointer.x-440)<=1 && Math.abs(window.game.input.activePointer.y-600)<=1",
-        "expect": {
-          "equals": true
-        }
-      }
-    ]
-  },
-  {
-    "name": "coords: tapObject taps the centre of a Phaser object",
-    "viewport": "small",
-    "query": "scene=Title",
-    "steps": [
-      {
-        "wait": 600
-      },
-      {
-        "eval": "window.__prompt = window.game.scene.getScene('Title').children.list.find((o) => o.text === 'PRESS SPACE'); window.__c = window.__prompt.getBounds(); [Math.round(window.__c.centerX), Math.round(window.__c.centerY)]",
-        "expect": {
-          "equals": [
-            360,
-            560
-          ]
-        }
-      },
-      {
-        "tapObject": "window.__prompt"
-      },
-      {
-        "eval": "Math.abs(window.game.input.activePointer.x-360)<=1 && Math.abs(window.game.input.activePointer.y-560)<=1",
-        "expect": {
-          "equals": true
-        }
-      },
-      {
-        "tapObject": "window.game.scene.getScene('Title').children.list.find((o) => o.text && o.text.startsWith('HUE-MATCHING'))",
-        "ms": 120
-      },
-      {
-        "eval": "Math.abs(window.game.input.activePointer.y-274)<=1",
-        "expect": {
-          "equals": true
-        }
-      }
-    ]
-  },
-  {
-    "name": "coords: resize changes the viewport mid-spec",
-    "viewport": "small",
-    "steps": [
-      {
-        "wait": 300
-      },
-      {
-        "eval": "[window.innerWidth, window.innerHeight]",
-        "expect": {
-          "equals": [
-            480,
-            640
-          ]
-        }
-      },
-      {
-        "resize": "phone-landscape"
-      },
-      {
-        "eval": "[window.innerWidth, window.innerHeight]",
-        "expect": {
-          "equals": [
-            844,
-            390
-          ]
-        }
-      },
-      {
-        "resize": "600x900"
-      },
-      {
-        "eval": "[window.innerWidth, window.innerHeight]",
-        "expect": {
-          "equals": [
-            600,
-            900
-          ]
-        }
-      }
-    ]
-  }
+ {
+  "name": "coords: gx/gy tap and drag in game space (desktop mouse)",
+  "viewport": "small",
+  "query": "scene=Title&tutorial=0",
+  "steps": [
+   {
+    "wait": 600
+   },
+   {
+    "tap": {
+     "gx": 100,
+     "gy": 200
+    }
+   },
+   {
+    "eval": "Math.abs(window.game.input.activePointer.x-100)<=1 && Math.abs(window.game.input.activePointer.y-200)<=1",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "eval": "Math.abs(window.game.input.activePointer.worldX-100)<=1 && Math.abs(window.game.input.activePointer.worldY-200)<=1",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "drag": {
+     "gfrom": [
+      400,
+      500
+     ],
+     "gto": [
+      60,
+      120
+     ],
+     "ms": 300
+    }
+   },
+   {
+    "eval": "Math.abs(window.game.input.activePointer.x-60)<=1 && Math.abs(window.game.input.activePointer.y-120)<=1",
+    "expect": {
+     "equals": true
+    }
+   }
+  ]
+ },
+ {
+  "name": "coords: gx/gy tap and drag in game space (phone touch)",
+  "viewport": "phone",
+  "query": "scene=Title&tutorial=0",
+  "steps": [
+   {
+    "wait": 600
+   },
+   {
+    "tap": {
+     "gx": 120,
+     "gy": 300
+    }
+   },
+   {
+    "eval": "[Math.round(window.game.input.activePointer.x), Math.round(window.game.input.activePointer.y)]",
+    "expect": {
+     "equals": [
+      120,
+      300
+     ]
+    }
+   },
+   {
+    "eval": "[Math.round(window.game.input.activePointer.worldX), Math.round(window.game.input.activePointer.worldY)]",
+    "expect": {
+     "equals": [
+      120,
+      300
+     ]
+    }
+   },
+   {
+    "drag": {
+     "gfrom": [
+      100,
+      500
+     ],
+     "gto": [
+      150,
+      100
+     ],
+     "ms": 300
+    }
+   },
+   {
+    "eval": "[Math.round(window.game.input.activePointer.x), Math.round(window.game.input.activePointer.y)]",
+    "expect": {
+     "equals": [
+      150,
+      100
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "coords: gx/gy taps and drags still map after a viewport resize (canvas scaled by EXPAND)",
+  "viewport": "small",
+  "query": "scene=Title&tutorial=0",
+  "steps": [
+   {
+    "wait": 600
+   },
+   {
+    "resize": "600x900"
+   },
+   {
+    "tap": {
+     "gx": 300,
+     "gy": 400
+    }
+   },
+   {
+    "eval": "Math.abs(window.game.input.activePointer.x-300)<=1 && Math.abs(window.game.input.activePointer.y-400)<=1",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "drag": {
+     "gfrom": [
+      50,
+      60
+     ],
+     "gto": [
+      440,
+      600
+     ],
+     "ms": 200
+    }
+   },
+   {
+    "eval": "Math.abs(window.game.input.activePointer.x-440)<=1 && Math.abs(window.game.input.activePointer.y-600)<=1",
+    "expect": {
+     "equals": true
+    }
+   }
+  ]
+ },
+ {
+  "name": "coords: tapObject taps the centre of a Phaser object",
+  "viewport": "small",
+  "query": "scene=Title&tutorial=0",
+  "steps": [
+   {
+    "wait": 600
+   },
+   {
+    "eval": "window.__prompt = window.game.scene.getScene('Title').children.list.find((o) => o.text === 'PRESS SPACE'); window.__c = window.__prompt.getBounds(); [Math.round(window.__c.centerX), Math.round(window.__c.centerY)]",
+    "expect": {
+     "equals": [
+      360,
+      548
+     ]
+    }
+   },
+   {
+    "tapObject": "window.__prompt"
+   },
+   {
+    "eval": "Math.abs(window.game.input.activePointer.x-360)<=1 && Math.abs(window.game.input.activePointer.y-548)<=1",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "tapObject": "window.game.scene.getScene('Title').children.list.find((o) => o.text && o.text.startsWith('HUE-MATCHING'))",
+    "ms": 120
+   },
+   {
+    "eval": "Math.abs(window.game.input.activePointer.y-274)<=1",
+    "expect": {
+     "equals": true
+    }
+   }
+  ]
+ },
+ {
+  "name": "coords: resize changes the viewport mid-spec",
+  "viewport": "small",
+  "steps": [
+   {
+    "wait": 300
+   },
+   {
+    "eval": "[window.innerWidth, window.innerHeight]",
+    "expect": {
+     "equals": [
+      480,
+      640
+     ]
+    }
+   },
+   {
+    "resize": "phone-landscape"
+   },
+   {
+    "eval": "[window.innerWidth, window.innerHeight]",
+    "expect": {
+     "equals": [
+      844,
+      390
+     ]
+    }
+   },
+   {
+    "resize": "600x900"
+   },
+   {
+    "eval": "[window.innerWidth, window.innerHeight]",
+    "expect": {
+     "equals": [
+      600,
+      900
+     ]
+    }
+   }
+  ]
+ }
 ]

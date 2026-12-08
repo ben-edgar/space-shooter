@@ -16,6 +16,8 @@
 /* global Phaser */
 import { initSfx, playSfx } from '../audio/Sfx.js';
 import { setVolume } from '../audio/Sfx.js';
+import { initMusic, setTrack } from '../audio/Music.js';
+import { trackForScene } from '../logic/music.js';
 import { volumeFor } from '../logic/settings.js';
 import { wireMuteToggle } from '../audio/muteKey.js';
 import { wireFullscreen } from '../ui/fullscreen.js';
@@ -28,6 +30,7 @@ import {
 } from '../logic/shop.js';
 import { loadSave, saveGame } from '../logic/save.js';
 import { buyShip, equipShip, buyPerm, buyCosmetic, equipCosmetic } from '../logic/hangar.js';
+import { missionById } from '../logic/missions.js';
 import Starfield from '../entities/Starfield.js';
 import { buildShipTextures, SHIP_DRAW } from '../entities/shipTextures.js';
 import { buildRingTexture } from '../entities/Player.js';
@@ -140,8 +143,11 @@ export function buildCosmeticSwatch(scene, c) {
 export default class Hangar extends Phaser.Scene {
   constructor() { super('Hangar'); }
 
-  create() {
+  create(data) {
     initSfx();
+    // v3-M9: menu track under the hangar.
+    initMusic();
+    setTrack(trackForScene('Hangar'));
     this.touch = isTouchDevice();
     this.storage = browserStorage();
     this.save = loadSave(this.storage);
@@ -169,9 +175,11 @@ export default class Hangar extends Phaser.Scene {
       color: '#ffd23f',
     }).setOrigin(1, 0).setDepth(DEPTH);
 
-    // Tab headers: three equal slots; the active one lights up.
+    // Tab headers: four equal slots; the active one lights up (v3-M10 adds
+    // the MISSIONS tab).
     this.tabHits = [];
-    this.tabLabels = ['1 SHIPS', '2 UPGRADES', '3 COSMETICS'].map((label, i) => {
+    this.tabLabels = ['1 SHIPS', '2 UPGRADES', '3 COSMETICS',
+      '4 MISSIONS'].map((label, i) => {
       const text = this.add.text(0, 0, label, {
         fontFamily: 'monospace', fontSize: '15px', fontStyle: 'bold',
         color: '#9aa0b4',
@@ -185,6 +193,8 @@ export default class Hangar extends Phaser.Scene {
     const tabUnderline = this.add.rectangle(0, 0, 120, 3, 0x22e6ff)
       .setDepth(DEPTH);
     this.tabUnderline = tabUnderline;
+    // v3-M10: the number of tabs (the layout and the Tab cycle share it).
+    this.tabCount = 4;
 
     this.prompt = this.add.text(0, 0, '', {
       fontFamily: 'monospace', fontSize: '12px', color: '#9aa0b4',
@@ -223,14 +233,14 @@ export default class Hangar extends Phaser.Scene {
     wireFullscreen(this);
 
     this.keys = this.input.keyboard.addKeys({
-      one: 'ONE', two: 'TWO', three: 'THREE',
+      one: 'ONE', two: 'TWO', three: 'THREE', four: 'FOUR',
       tab: 'TAB', left: 'LEFT', right: 'RIGHT', up: 'UP', down: 'DOWN',
       space: 'SPACE', enter: 'ENTER', esc: 'ESC', h: 'H',
     });
 
     // Cursor state: one index per 1-D tab, a {group, index} pair for the
     // cosmetics grid.
-    this.cursor = { 0: 0, 1: 0, 2: { group: 0, index: 0 } };
+    this.cursor = { 0: 0, 1: 0, 2: { group: 0, index: 0 }, 3: 0 };
     this.tab = 0;
     /** Actionable row/cell entries of the current tab. */
     this.rows = [];
@@ -244,6 +254,18 @@ export default class Hangar extends Phaser.Scene {
     });
     this.setTab(0);
 
+    // v3-M10: a run that FINISHED missions on its way here (GameOver's H
+    // hands the completions over) lands on the MISSIONS tab with the
+    // claim flash — the rewards are already banked in the save.
+    const completions = data && Array.isArray(data.completedMissions)
+      ? data.completedMissions.filter((m) => m && typeof m.reward === 'number')
+      : [];
+    if (completions.length > 0) {
+      this.setTab(3);
+      const total = completions.reduce((s, m) => s + m.reward, 0);
+      this.flash(`MISSION COMPLETE — +${total} ◆ BANKED`);
+    }
+
     this.events.once('shutdown', () => {
       if (this.flashTimer) this.flashTimer.remove(false);
     });
@@ -251,7 +273,7 @@ export default class Hangar extends Phaser.Scene {
 
   // --- navigation ------------------------------------------------------------
 
-  /** Switch to a tab (0 ships, 1 upgrades, 2 cosmetics) and rebuild. */
+  /** Switch to a tab (0 ships, 1 upgrades, 2 cosmetics, 3 missions). */
   setTab(i) {
     if (i === this.tab && this.rows.length > 0) return;
     this.tab = i;
@@ -326,12 +348,15 @@ export default class Hangar extends Phaser.Scene {
     this.act();
   }
 
-  /** SPACE / tap on the cursor entry: buy or equip, with sounds + saves. */
+  /** SPACE / tap on the cursor entry: buy or equip, with sounds + saves.
+   * The MISSIONS tab (3) has nothing to act on — missions complete by
+   * playing, not by tapping — so the tap only rides the cursor there. */
   act() {
     const entry = this.currentEntry();
     if (!entry) return;
     if (this.tab === 0) this.actShip(entry);
     else if (this.tab === 1) this.actPerm(entry);
+    else if (this.tab === 3) return;
     else this.actCosmetic(entry);
   }
 
@@ -455,6 +480,7 @@ export default class Hangar extends Phaser.Scene {
     this.groupLabels = [];
     if (this.tab === 0) this.buildShipRows();
     else if (this.tab === 1) this.buildPermRows();
+    else if (this.tab === 3) this.buildMissionRows();
     else this.buildCosmeticCells();
     this.layoutRows(); // place against the base rect BEFORE the ring rides one
     this.refresh();
@@ -523,6 +549,43 @@ export default class Hangar extends Phaser.Scene {
     }
   }
 
+  /**
+   * MISSIONS tab (v3-M10): the three ACTIVE missions — text, a progress
+   * bar with the percent, and the shard reward. Non-interactive apart from
+   * the cursor (nothing to buy here); completed missions never appear (they
+   * were replaced at run end — see src/logic/missions.js).
+   */
+  buildMissionRows() {
+    const { active, progress } = this.save.missions;
+    for (const id of active) {
+      const mission = missionById(id);
+      if (!mission) continue;
+      const name = this.add.text(0, 0, mission.text, {
+        fontFamily: 'monospace', fontSize: '15px', fontStyle: 'bold',
+        color: '#ffffff',
+      }).setOrigin(0, 0.5).setDepth(DEPTH + 1);
+      const barTrack = this.add.rectangle(0, 0, 10, 8, 0x2a2a3e)
+        .setOrigin(0, 0.5).setDepth(DEPTH + 1);
+      const barFill = this.add.rectangle(0, 0, 0, 8, 0x22e6ff)
+        .setOrigin(0, 0.5).setDepth(DEPTH + 2);
+      const pct = this.add.text(0, 0, '', {
+        fontFamily: 'monospace', fontSize: '12px', color: '#9aa0b4',
+      }).setOrigin(0, 0.5).setDepth(DEPTH + 1);
+      const status = this.add.text(0, 0, `◆ ${mission.reward}`, {
+        fontFamily: 'monospace', fontSize: '14px', fontStyle: 'bold',
+        color: '#ffd23f',
+      }).setOrigin(1, 0.5).setDepth(DEPTH + 1);
+      const row = this.addRow([name, barTrack, barFill, pct, status],
+        { mission });
+      row.name = name;
+      row.barTrack = barTrack;
+      row.barFill = barFill;
+      row.pct = pct;
+      row.status = status;
+      row.progress = progress[id] ?? 0;
+    }
+  }
+
   /** COSMETICS tab: three labelled rows of preview swatches (buy/equip). */
   buildCosmeticCells() {
     COS_CATEGORIES.forEach((category, group) => {
@@ -553,8 +616,12 @@ export default class Hangar extends Phaser.Scene {
       label.setColor(i === this.tab ? '#22e6ff' : '#9aa0b4');
     });
     const base = baseOf(this);
+    // Four equal tab slots — must match layoutViewport()'s math, or the
+    // underline drifts right of its tab after every switch (QA found it
+    // still dividing by the old 3-tab count here).
+    const slot = base.width / this.tabCount;
     this.tabUnderline.setPosition(
-      base.x + (base.width / 3) * (this.tab + 0.5), base.y + 152);
+      base.x + slot * (this.tab + 0.5), base.y + 152);
     for (const row of this.rows) {
       if (this.tab === 0) {
         const unlocked = this.save.unlockedShips.includes(row.ship.id);
@@ -570,6 +637,13 @@ export default class Hangar extends Phaser.Scene {
         const price = nextTierPrice(track.id, tier);
         row.status.setText(price === null ? 'MAX' : `BUY ${price} ◆`);
         row.status.setColor(price === null ? '#9aa0b4' : '#ffd23f');
+      } else if (this.tab === 3) {
+        const p = Phaser.Math.Clamp(
+          this.save.missions.progress[row.mission.id] ?? 0, 0, 1);
+        const base = baseOf(this);
+        row.barTrack.setSize(base.width - 240, 8);
+        row.barFill.setSize(Math.round((base.width - 240) * p), 8);
+        row.pct.setText(`${Math.round(p * 100)}%`);
       } else {
         const c = row.cosmetic;
         const owned = this.save.ownedCosmetics.includes(c.id);
@@ -583,7 +657,7 @@ export default class Hangar extends Phaser.Scene {
     // Prompt line per tab.
     this.prompt.setText(this.touch
       ? 'TAP A TAB · TAP AN ITEM TO BUY / EQUIP · TAP LAUNCH'
-      : '1/2/3 TABS · ARROWS CURSOR · SPACE BUY/EQUIP · ENTER LAUNCH · H BACK');
+      : '1/2/3/4 TABS · ARROWS CURSOR · SPACE BUY/EQUIP · ENTER LAUNCH · H BACK');
   }
 
   /** Move/size the cursor ring onto the current entry (hidden when none). */
@@ -602,7 +676,7 @@ export default class Hangar extends Phaser.Scene {
         .setSize(64, 78);
       return;
     }
-    const h = this.tab === 0 ? 100 : 108;
+    const h = this.tab === 0 ? 100 : 96;
     this.cursorRing
       .setPosition(base.cx, entry.hit.y)
       .setSize(base.width - 24, h);
@@ -614,8 +688,8 @@ export default class Hangar extends Phaser.Scene {
     for (const layer of this.title) layer.setPosition(base.cx, base.y + 64);
     this.balanceText.setPosition(base.right - 16, base.y + 22);
 
-    // Tab headers: three equal slots.
-    const slot = base.width / 3;
+    // Tab headers: four equal slots.
+    const slot = base.width / this.tabCount;
     this.tabHits.forEach((hit, i) => {
       hit.setPosition(base.x + slot * (i + 0.5), base.y + 128)
         .setSize(slot - 8, 48);
@@ -659,8 +733,10 @@ export default class Hangar extends Phaser.Scene {
       });
       return;
     }
-    // 1-D rows.
-    const rowH = this.tab === 0 ? 108 : 116;
+    // 1-D rows. The upgrades tab holds five tracks since v3 M4 (Coolant):
+    // 96px rows keep the last one's hit zone clear of the LAUNCH button.
+    // The missions tab (v3-M10) shows three rows on the same grid.
+    const rowH = this.tab === 0 ? 108 : 96;
     const startY = base.y + 210;
     this.rows.forEach((row, i) => {
       const cy = startY + i * rowH + rowH / 2 - 12;
@@ -669,6 +745,12 @@ export default class Hangar extends Phaser.Scene {
         row.sprite.setPosition(base.x + 56, cy);
         row.name.setPosition(base.x + 96, cy - 18);
         row.desc.setPosition(base.x + 96, cy + 4);
+        row.status.setPosition(base.right - 24, cy);
+      } else if (this.tab === 3) {
+        row.name.setPosition(base.x + 28, cy - 16);
+        row.barTrack.setPosition(base.x + 28, cy + 12);
+        row.barFill.setPosition(base.x + 28, cy + 12);
+        row.pct.setPosition(base.x + 28 + (base.width - 240) + 12, cy + 12);
         row.status.setPosition(base.right - 24, cy);
       } else {
         row.name.setPosition(base.x + 28, cy - 22);
@@ -686,7 +768,8 @@ export default class Hangar extends Phaser.Scene {
     if (JD(k.one)) { this.setTab(0); return; }
     if (JD(k.two)) { this.setTab(1); return; }
     if (JD(k.three)) { this.setTab(2); return; }
-    if (JD(k.tab)) { this.setTab((this.tab + 1) % 3); return; }
+    if (JD(k.four)) { this.setTab(3); return; }
+    if (JD(k.tab)) { this.setTab((this.tab + 1) % this.tabCount); return; }
     if (JD(k.esc) || JD(k.h)) { this.goBack(); return; }
     if (JD(k.space)) { this.act(); return; }
     if (JD(k.enter)) { this.launch(); return; }

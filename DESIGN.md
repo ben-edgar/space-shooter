@@ -269,3 +269,234 @@ Missing/corrupt/old data degrades to a fresh save, never crashes.
 - Flow: Title → Hangar → ship select → Game → Game Over → Hangar or retry.
   Pause menu: resume / quit to Hangar. Settings: volume, screen shake.
   A how-to-play screen adapts hints to input device.
+---
+
+# v3 (overnight run 3)
+
+Two playtest fixes first (full-screen-width playfield, fair enemy shots),
+then depth: bigger upgrade drafts, ship abilities, new enemies, bosses,
+a hue chain, endless variety, synthesized music, missions/daily/stats,
+accessibility, and a feel/performance pass. The v3 numbers below are the
+balance contract; data tables live in `src/logic/`.
+
+## v3-M1: full-width playfield and fair shots
+
+- **Playfield = full canvas width, every time.** The 540-wide "base column"
+  stops constraining gameplay. A new pure module `src/logic/playfield.js`
+  owns the playfield rect: width = canvas width, height = base height (960,
+  centred as today). Ship, all bullets, formations, dives, kamikazes, shard
+  drops, wing drone, autopilot and HUD use it. Menus and the upgrade-card
+  screen stay centred in a 540-wide column (they are text, not play).
+- **No safe zones:** enemies and their shots reach the far left/right edges
+  (same 16 px margin as before). Formations spread wider on wide screens:
+  column spacing stays **68 px**, `cols = clamp(baseCols, 4, floor(width/68))`
+  where baseCols is the wave's column count (so an 8-col wave fills ≥544 px
+  and a 1920 px screen fields up to 12 columns... no: the WAVE grid caps
+  stays the difficulty contract; instead the formation is *centred* with
+  spacing scaled: `spacing = 68 * min(2, sqrt(width/540))`, capped so the
+  formation still fits its 4x8 max grid). Ship speed scales by
+  `min(2, sqrt(width/540))` for keyboard and touch.
+- HUD: score pinned to the **left** corner (x=16), lives to the **right**
+  corner (right=width-16); hue swatch stays top-centre.
+- **Resize:** on canvas resize, ship x clamps into the new playfield, the
+  formation re-lays-out (targets shift by the rect delta), shards and the
+  drone follow the rect, HUD re-pins, in-flight bullets clamp x. Nothing is
+  stranded off screen. (v2's accepted quirks — parked kamikazes, mid-dive
+  beziers — are fixed by re-projecting dive control points on resize.)
+- **Fair shots** (new constants in `src/logic/fairShots.js`, pure + tested,
+  used by EVERY firing path — enemies, bosses, later milestones):
+  - `MIN_FIRE_Y_RATIO = 0.90`: no enemy of any kind fires from below 90% of
+    playfield height (the player can't dodge shots from their own row).
+    A firing enemy below the line has its muzzle clamped UP to the line.
+  - `MAX_AIM_ANGLE_DEG = 60`: aimed shots are clamped to ≤60° from straight
+    down (clamped, never skipped). Sweeps/radial patterns are exempt from
+    the angle rule but never originate below the fire line.
+- Flaky-spec fix: `tests/e2e/playthrough.json`'s 12-enemy wait timed out
+  because of a real bug (found by M1c; fix lands with the milestone).
+
+## v3-M2: file split
+
+`src/scenes/Game.js` (~1550 lines) and `src/entities/Enemies.js` (~900) split
+by responsibility into files under ~400 lines (e.g. `scenes/game/` helpers:
+HUD, spawn, shards wiring; `entities/enemies/` behaviors). Zero behavior
+changes; the suites must pass identically before and after.
+
+## v3-M3: deeper run upgrades
+
+- **Pool: 33 upgrades** (15 existing + 18 new). New ids: twinCannon,
+  ricochet, slowField, heavyCaliber, greedy, frostRounds, berserk,
+  thornBurst, luckyCharm, quickDraw, stormBarrel, shieldBattery,
+  warpDrive, bloodOath (cursed), midasTouch (cursed), feverDream (cursed),
+  kineticLeap, executor.
+- **Levels I → II → III.** Every upgrade maxes at level 3 (replacing
+  maxStacks). Per-level values are explicit steps in `src/logic/upgrades.js`
+  (`levels: [v1, v2, v3]`); each level is a visible jump (e.g. Rapid Fire
+  +18% → +40% → +70%). Cards show "Lv II" and the next-level stat.
+- **Evolutions (4 pairs):** both at III ⇒ the evolved card enters the pool
+  on the next draft (and only then).
+  | Pair | Evolved | Effect |
+  |---|---|---|
+  | spread + piercing | **Prism Lance** | 3 bullets, pierce 3, +1 dmg per pierce |
+  | phaseRounds + novaFlip | **Hue Storm** | wrong-hue hits chip 2; nova radius 2× |
+  | wingDrone + overcharge | **Swarm Core** | 2 drones, drone shots +1 dmg |
+  | magnet + scavenger | **Singularity** | pickup radius ×3; drops always |
+  Cards read "evolves with X" (both partners).
+- **Cursed cards** (epic, big upside / real downside): bloodOath
+  (+70% fire rate, max lives 1 for the run), midasTouch (shards ×2, score
+  ×0.5), feverDream (enemy bullets 30% slower, enemy fire rate +40%).
+- **Rarity odds improve per wave:** weights common/rare/epic =
+  `60 − min(20, wave)`, `30`, `10 + min(15, wave)` (wave 20+: 40/30/25).
+- **Reroll & lock** on the card screen: REROLL costs `10 × 2^uses` shards
+  in the run (10, 20, 40, 80, cap 80); LOCK (10 shards) keeps one offered
+  card until the next pick screen. Both need shards; buttons + R/L keys.
+- **Build panel:** the pause menu gains a BUILD section listing owned
+  upgrades with levels and evolution progress.
+
+## v3-M4: ship abilities (key E, touch button, HUD cooldown ring)
+
+| Ship | Ability | Effect | Cooldown |
+|---|---|---|---|
+| Whisper | **Dash** | 240 px burst toward facing, 250 ms i-frames | 8 s |
+| Wasp | **Hue Burst** | 12-shot alternating-hue fan | 10 s |
+| Bulwark | **Aegis Wall** | 4 s invulnerable | 12 s |
+| Prism | **Hue Pulse** | nova: 2 dmg to ALL current-hue enemies | 9 s |
+
+- Key `E` (unused in v2); touch: round button bottom-LEFT (mirrors ◆);
+  cooldown ring drawn around it and on the HUD. Hangar gains a permanent
+  track **Coolant** (2 levels: −15%, −30% cooldown). The demo autopilot uses
+  abilities on cooldown when a diver is close. Pure cooldown/eligibility
+  math in `src/logic/abilities.js` + tests.
+
+## v3-M5: new enemy types (data: enemyTypes.js)
+
+| Type | Look | Behavior | hp | pts | firstWave |
+|---|---|---|---|---|---|
+| **Flinker** | diamond, blinking | flips hue every 2.5 s (400 ms glow telegraph) | 2 | 30 | 6 |
+| **Guardian** | ringed hex | shield 2; linked ally beside it takes NO damage until guardian dies (visible link line) | 3 | 45 | 7 |
+| **Miner** | wide triangle | flies to y≈35% then hovers, drops a **mine** every 1.8 s | 2 | 35 | 8 |
+- **Mine:** inherits the miner's hue (matching shot destroys it, 1 hp),
+  drifts down 70 px/s with ±20 px/s sway, hurts on contact, expires off
+  screen. Destructible; respects the fair-fire constants.
+- **Elites from wave 10:** 12% of spawns; glowing outline, hp ×2, points
+  ×2, dropChance ×1.5 (cap 1), shardValue +2. Seeded rng channel.
+
+## v3-M6: bosses (every 5th wave: 5, 10, 15, …)
+
+Boss waves replace the formation. Warning intro 1.5 s ("⚠ WARNING"), health
+bar pinned under the HUD, telegraphs (400 ms flash) before every attack, and
+every attack obeys the fair-fire constants. Rotates by `(wave/5 − 1) mod 3`:
+
+1. **Twin Gate** (wave 5): two pylons (left magenta 12 hp, right cyan 12 hp);
+   the core (20 hp) is invulnerable until BOTH pylons die. Attacks: aimed
+   3-shot volleys from pylons; radial 12-ring from the core every 4 s.
+2. **Warden** (wave 10): a shield that cycles magenta/cyan every 2 s — only
+   matching hue damages the shield (16 hp); the core (30 hp) is exposed
+   while the shield is down (2 s gap after each shield break). Attacks:
+   horizontal sweep volleys with a moving gap; falling columns.
+3. **Hive Queen** (wave 15): armoured core (25 hp) + 4 armour segments
+   (5 hp each, alternating hue) that must be destroyed to expose the core.
+   Attacks: spawns splitlings every 6 s; aimed spread; hue-swap core with a
+   700 ms colour-warning flash.
+
+Each loop adds **+30% hp**. Death: staged explosions ~800 ms, slow-mo beat,
+payout **25 / 35 / 45 shards** + score 500/750/1000. `?wave=5|10|15` lands
+directly on each boss. Pure boss definitions in `src/logic/bosses.js` + tests.
+
+## v3-M7: hue chain
+
+- **Build:** +1 per kill. **Break** on exactly: (a) a player bullet touching
+  an enemy whose hue does NOT match the bullet, (b) the player being hit.
+  Missed shots do NOT break it (spreading fire would make it unfair), but a
+  volley that hits nothing while a matching-hue enemy IS on screen and the
+  volley passed the enemy rows costs the chain 2 (a "fizzle", grey puff, no
+  sound) — tuned so deliberate spraying is mildly punished and normal play
+  never notices.
+- **Exempt from breaking:** wing-drone shots, homing curve-overshoots,
+  Phase Rounds chips, and Prism's alternating gun (its off-hue bullets pass
+  through without breaking — "purified"). Drone kills DO build the chain.
+- **Rewards:** score multiplier `1 + 0.1 × chain`, cap ×3 (chain 20); shard
+  drop chance `+1% per chain`, cap +20%. Kill sound pitch rises a semitone
+  per chain step (cap +12), chain ≥ 5 adds a shimmer particle ring and a HUD
+  "CHAIN ×N". Best chain shown on Game Over and saved in stats.
+- Pure rules in `src/logic/chain.js` + tests.
+
+## v3-M8: endless variety
+
+- **Sectors:** sector = `ceil(wave / 5)`, cycling 4 palettes (bg tint, star
+  tint, formation tint) — `SECTOR` name on the wave card at each boundary.
+- **New formations (3):** wedge (V pointing down), pillars (2 vertical
+  columns), stagger (checkerboard offset rows). Chosen by seeded rng from
+  wave 6+. **New dive patterns (2):** sweep (S-curve across the screen) and
+  pincer (paired divers converge on the ship's x).
+- **Continued growth:** past the v2 plateau (wave 7): dive gap ×0.97/wave
+  (floor 600 ms), fire interval ×0.98/wave (floor 260 ms), enemy bullet
+  speed +1%/wave (cap +40%). Reaches final values ≈ wave 25 and stays.
+- **Wave modifiers from wave 8:** 30% chance/wave (seeded channel), one at
+  a time, announced on the wave card: **Swift Winds** (dives 40% faster),
+  **Mirror Hue** (the wave's hue roles swap mid-formation: enemies start the
+  wave on the OPPOSITE hue of the previous wave), **Shard Rush** (drops ×2),
+  **Iron Rain** (enemy fire +50% but drops ×1.5). Pure data + tests.
+
+## v3-M9: music (Web Audio, in code)
+
+- Hand-rolled Web Audio synth (no libs, no files): a lookahead scheduler
+  (25 ms tick, 100 ms horizon) driving oscillators + noise; patterns are
+  pure data in `src/logic/music.js` (bass/arp/drum step patterns, tested).
+- **Tracks:** Menu — 92 bpm ambient pad + sparse bell; Game — 128 bpm bass +
+  arp + hats, key follows the sector; Boss — 140 bpm driving bass + toms.
+  **Chain layer:** at chain ≥ 5 an extra octave arp joins, ≥ 10 a shimmer.
+- Music/sfx sliders in Settings (music default 0.6, sfx default 0.8), saved.
+  `M` mutes both. Start only after a user gesture; `visibilitychange` hides
+  → suspend; scene changes stop the previous scheduler (never stack).
+
+## v3-M10: missions, daily run, stats
+
+- **Missions:** pool of 12 (reach wave N with ship X, chain ≥ C, beat a boss
+  untouched, kill K of a type in one run, collect S shards in a run…). Always
+  **3 active**, shard rewards 15–40, completed ones replaced by a seeded draw
+  (no same-day repeat until pool exhausted). Progress persists in the save
+  and shows in the Hangar; completions flash on Game Over.
+- **Daily run:** seed = `hash(YYYY-MM-DD)`; one ship fixed per day
+  (`dayOfYear % 4` of the 4 hulls, all owned for the daily); its own best
+  score saved per date (last 7 kept); launched from the Title (`D` key).
+- **Stats screen** from the Title (`T`): runs, best wave, bosses beaten,
+  favourite ship, best chain. Saved counters.
+
+## v3-M11: first-run + accessibility
+
+- **Tutorial:** first Game ever shows 3 gated hints in wave 1 (move → fire →
+  "flip hue to match!"), each waits for the input, world runs slow (0.4×)
+  during hints; skippable with any key/tap; saved flag `tutorialDone`.
+  Replayable via a TUTORIAL button on How to Play.
+- **Colorblind marks** (setting): enemies get shape sigils (magenta ▲,
+  cyan ●) on body and bullets, player hull gets the same sigil, HUD hue
+  swatch gets letters. Hue is never colour-only.
+- **Reduced flashing:** disables camera flashes and big shakes. **Shake
+  strength:** slider 0–100% (default 80%), replaces the on/off toggle
+  (on = 80%). All saved; save format bumps to v3 with migration.
+
+## v3-M12: feel + performance
+
+- Hit-stop 60 ms on tank/guardian/boss kills; damage numbers on 4+ hp
+  enemies and bosses; low-life (1 left) red pulse + heartbeat vignette;
+  wave-clear burst + "WAVE CLEAR" slide; boss death = staged explosions +
+  500 ms slow-mo.
+- `?fps=1` overlay. E2E spec: wave 20 with spread III + drone, 390×844,
+  assert median frame time ≤ 20 ms over 5 s. Bullet/shard/popup pooling,
+  particle caps (≤150 alive), score popups capped (already 12).
+- Difficulty pass: balance test projects waves 1–25 — waves 1–3 ≈ 0 deaths
+  for a casual player, boss waves ≈ one life, a good player dies ~wave
+  15–25.
+
+## v3 URL options (additions)
+
+`?fps=1` (frame overlay), `?daily=1` (launch today's daily), `?chain=N`
+(start a run with chain N for testing), `?boss=N` (start at boss N). All
+existing options keep working; README lists them all.
+
+## v3 save format
+
+Bump to v3: adds `settings.musicVolume`, `settings.shakeStrength` (number),
+`settings.colorblind`, `settings.reducedFlash`, `tutorialDone`, `stats {}`,
+`missions {}` (active ids + progress), `dailyBests {}` (last 7), `bestChain`.
+v2 saves migrate on load; nothing is lost.

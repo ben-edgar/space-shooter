@@ -2,7 +2,7 @@
  {
   "name": "m9: picking a card DURING the reveal animation works and unfreezes the world immediately",
   "viewport": "small",
-  "query": "scene=Game&seed=1&god=1",
+  "query": "scene=Game&seed=1&god=1&tutorial=0",
   "steps": [
    {
     "wait": 800
@@ -54,7 +54,7 @@
  {
   "name": "m9: score popups are capped at 12 when a 32-enemy wave dies at once, then drain",
   "viewport": "small",
-  "query": "scene=Game&wave=8&seed=1&god=1",
+  "query": "scene=Game&wave=8&seed=1&god=1&tutorial=0",
   "steps": [
    {
     "wait": 800
@@ -67,8 +67,8 @@
     "timeout": 8000
    },
    {
-    "name": "kill the whole formation in one frame; only 12 popups spawn",
-    "eval": "(() => { const g = window.game.scene.getScene('Game'); const ts = [...new Set(g.enemies.group.getChildren().filter((e) => e.active).map((e) => e.type))]; for (const t of ts) g.debugHitType(t, 9); return [g.enemies.group.countActive(true), g.activePopups]; })()",
+    "name": "kill the whole formation (repeat passes while anything lives — a living guardian shields its linked ally, and guardians can chain, M5); only 12 popups spawn",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); let passes = 0; while (g.enemies.group.countActive(true) > 0 && passes < 4) { const ts = [...new Set(g.enemies.group.getChildren().filter((e) => e.active).map((e) => e.type))]; for (const t of ts) g.debugHitType(t, 9); passes++; } return [g.enemies.group.countActive(true), g.activePopups]; })()",
     "expect": {
      "equals": [
       0,
@@ -86,7 +86,7 @@
  {
   "name": "m9: settings.screenShake=false (seeded save) suppresses every camera shake \u2014 player hit included",
   "viewport": "small",
-  "query": "scene=Game&wave=1&god=1",
+  "query": "scene=Game&wave=1&god=1&tutorial=0",
   "storage": {
    "huebreaker.save.v2": "{\"version\":2,\"shards\":0,\"highScore\":0,\"equippedShip\":\"whisper\",\"unlockedShips\":[\"whisper\"],\"perm\":{\"hull\":0,\"precision\":0,\"magnetism\":0,\"scavenger\":0},\"ownedCosmetics\":[\"color.neon\",\"trail.dot\",\"boom.burst\"],\"equippedCosmetics\":{\"color\":\"color.neon\",\"trail\":\"trail.dot\",\"boom\":\"boom.burst\"},\"settings\":{\"volume\":0.8,\"screenShake\":false}}"
   },
@@ -130,7 +130,7 @@
  {
   "name": "m9: control \u2014 with the default save the same player hit DOES shake (the seam counts real shakes)",
   "viewport": "small",
-  "query": "scene=Game&wave=1&god=1",
+  "query": "scene=Game&wave=1&god=1&tutorial=0",
   "steps": [
    {
     "wait": 800
@@ -152,7 +152,7 @@
  {
   "name": "m9: shard pickups pop a \"+N\" label on collect (wave-end sweep, seeded drops)",
   "viewport": "small",
-  "query": "scene=Game&wave=1&seed=1&god=1",
+  "query": "scene=Game&wave=1&seed=1&god=1&tutorial=0",
   "steps": [
    {
     "wait": 800
@@ -186,7 +186,7 @@
   ]
  },
  {
-  "name": "m9: busy wave 8 screenshot \u2014 desktop (demo autopilot mid-fight: popups + death effects)",
+  "name": "m9: busy wave 8 screenshot \u2014 desktop (autopilot fight proven, then a guaranteed popup pair via the real kill pipeline)",
   "viewport": "desktop",
   "query": "scene=Game&wave=8&god=1&demo=1",
   "steps": [
@@ -194,9 +194,20 @@
     "wait": 800
    },
    {
-    "name": "the autopilot is killing; popups are on screen",
-    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.activePopups >= 2 && g.score > 0; })()",
-    "timeout": 60000
+    "name": "the wave is up and the autopilot is genuinely killing (score rising, enemies dying)",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.score > 0 && g.enemies.group.countActive(true) >= 16 && g.enemies.group.countActive(true) < 32; })()",
+    "timeout": 30000
+   },
+   {
+    "name": "kill two individual enemies through the real pipeline: popups overlap, fight still on screen",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const killed = g.debugKillN(2); return [killed, g.activePopups >= 2, g.enemies.group.countActive(true) > 0]; })()",
+    "expect": {
+     "equals": [
+      2,
+      true,
+      true
+     ]
+    }
    },
    {
     "wait": 60
@@ -207,7 +218,7 @@
   ]
  },
  {
-  "name": "m9: busy wave 8 screenshot \u2014 phone (demo autopilot mid-fight: popups + death effects)",
+  "name": "m9: busy wave 8 screenshot \u2014 phone (autopilot fight proven, then a guaranteed popup pair via the real kill pipeline)",
   "viewport": "phone",
   "query": "scene=Game&wave=8&god=1&demo=1",
   "steps": [
@@ -215,9 +226,20 @@
     "wait": 800
    },
    {
-    "name": "the autopilot is killing; popups are on screen",
-    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.activePopups >= 2 && g.score > 0; })()",
-    "timeout": 60000
+    "name": "the wave is up and the autopilot is genuinely killing (score rising, enemies dying)",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.score > 0 && g.enemies.group.countActive(true) >= 16 && g.enemies.group.countActive(true) < 32; })()",
+    "timeout": 30000
+   },
+   {
+    "name": "kill two individual enemies through the real pipeline: popups overlap, fight still on screen",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const killed = g.debugKillN(2); return [killed, g.activePopups >= 2, g.enemies.group.countActive(true) > 0]; })()",
+    "expect": {
+     "equals": [
+      2,
+      true,
+      true
+     ]
+    }
    },
    {
     "wait": 60
@@ -230,7 +252,7 @@
  {
   "name": "m9: card screen screenshot after the reveal settles",
   "viewport": "desktop",
-  "query": "scene=Game&seed=1&god=1&upgrade=wealth",
+  "query": "scene=Game&seed=1&god=1&upgrade=wealth&tutorial=0",
   "steps": [
    {
     "wait": 800

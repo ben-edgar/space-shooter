@@ -74,6 +74,21 @@ test('buyPerm refuses unknown, maxed and unaffordable tracks', () => {
   assert.equal(buyPerm(rich(), 'hull').shards, 350);
 });
 
+test('buyPerm: Coolant (v3 M4) buys 125 then 300, maxes at tier 2', () => {
+  const one = buyPerm(rich(), 'coolant');
+  assert.equal(one.perm.coolant, 1);
+  assert.equal(one.shards, 375); // 500 - 125
+  const two = buyPerm(one, 'coolant');
+  assert.equal(two.perm.coolant, 2);
+  assert.equal(two.shards, 75); // 375 - 300
+  assert.equal(buyPerm(two, 'coolant'), null); // maxed (maxTier 2)
+  assert.equal(buyPerm(rich({ shards: 124 }), 'coolant'), null); // unaffordable
+  assert.equal(buyPerm(rich({ shards: 125 }), 'coolant').shards, 0);
+  // Other tracks untouched; the input save is never mutated.
+  assert.equal(one.perm.hull, 0);
+  assert.equal(rich().perm.coolant, 0);
+});
+
 // --- cosmetics --------------------------------------------------------------
 
 test('buyCosmetic deducts, owns and auto-equips in its category', () => {
@@ -129,7 +144,7 @@ test('precision: fire cooldown divided by (1 + 0.08*tier)', () => {
   assert.equal(fireCooldownMs({}, 220, -2), 220);
 });
 
-test('deriveEffects folds perm precision with the ship and rapidFire stacks', () => {
+test('deriveEffects folds perm precision with the ship and rapidFire levels', () => {
   // No perm arg: identical to the old two-arg behaviour.
   const base = deriveEffects({}, null);
   assert.equal(base.fireCooldownMs, 220);
@@ -138,10 +153,10 @@ test('deriveEffects folds perm precision with the ship and rapidFire stacks', ()
   // Ship + precision: 160 / 1.08.
   const eff = deriveEffects({}, wasp, { precision: 1 });
   assert.ok(Math.abs(eff.fireCooldownMs - 160 / 1.08) < 1e-9);
-  // Precision + Rapid Fire stack: both divisors apply.
+  // Precision + Rapid Fire level II (+40%, M3 level table): both apply.
   const both = deriveEffects({ rapidFire: 2 }, wasp, { precision: 1 });
   assert.ok(Math.abs(
-    both.fireCooldownMs - 160 / (1 + 0.18 * 2) / (1 + 0.08)) < 1e-9);
+    both.fireCooldownMs - 160 / (1 + 0.40) / (1 + 0.08)) < 1e-9);
   // Hostile perm objects are safe.
   assert.equal(deriveEffects({}, null, { precision: NaN }).fireCooldownMs, 220);
   assert.equal(deriveEffects({}, null, null).fireCooldownMs, 220);

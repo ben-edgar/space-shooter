@@ -1,0 +1,156 @@
+[
+  {
+    "name": "daily: ?daily=1 boots the Game directly with today's fixed ship, banks dailyBests and never touches the global high score",
+    "viewport": "small",
+    "query": "daily=1&tutorial=0",
+    "steps": [
+      { "wait": 800 },
+      { "name": "Game is the first scene — ShipSelect and Title were bypassed",
+        "expectScene": "Game" },
+      { "name": "the run is flagged daily and flies today's hull (dayOfYear % 4 of the roster)",
+        "eval": "(() => { const g = window.game.scene.getScene('Game'); const d = new Date(); const y = d.getFullYear(); const doy = Math.round((Date.UTC(y, d.getMonth(), d.getDate()) - Date.UTC(y, 0, 1)) / 86400000) + 1; const ships = ['whisper', 'wasp', 'bulwark', 'prism']; return { daily: g.daily, shipOk: g.shipId === ships[doy % 4] }; })()",
+        "expect": { "equals": { "daily": true, "shipOk": true } } },
+      { "name": "end the run with a score of 999",
+        "eval": "(() => { const g = window.game.scene.getScene('Game'); g.score = 999; return g.debugEndRun(); })()",
+        "expect": { "equals": true } },
+      { "waitForScene": "GameOver", "timeout": 6000 },
+      { "name": "GameOver shows the DAILY BEST line, not the global one",
+        "eval": "window.game.scene.getScene('GameOver').highText.text",
+        "expect": { "contains": "DAILY BEST 999" } },
+      { "name": "dailyBests carries today's key; the GLOBAL high score stays 0",
+        "eval": "(() => { const s = JSON.parse(localStorage.getItem('huebreaker.save.v2')); const d = new Date(); const key = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); return [s.highScore, s.dailyBests[key], Object.keys(s.dailyBests).length, s.stats.runs]; })()",
+        "expect": { "equals": [0, 999, 1, 1] } },
+      { "shot": "shots/e2e-m10-daily-gameover.png" }
+    ]
+  },
+  {
+    "name": "daily: a second, worse daily run keeps today's record and still counts as a play",
+    "viewport": "small",
+    "query": "daily=1&tutorial=0",
+    "steps": [
+      { "wait": 800 },
+      { "eval": "(() => { const g = window.game.scene.getScene('Game'); g.score = 300; return g.debugEndRun(); })()",
+        "expect": { "equals": true } },
+      { "waitForScene": "GameOver", "timeout": 6000 },
+      { "name": "the record for the day stands at the previous best",
+        "eval": "window.game.scene.getScene('GameOver').highText.text",
+        "expect": { "contains": "DAILY BEST" } },
+      { "name": "a better second run DOES raise the record",
+        "eval": "(() => { const g = window.game.scene.getScene('GameOver'); g.scene.start('Game', { daily: true }); return true; })()",
+        "expect": { "equals": true } },
+      { "waitForScene": "Game", "timeout": 4000 },
+      { "wait": 600 },
+      { "eval": "(() => { const g = window.game.scene.getScene('Game'); g.score = 1500; return g.debugEndRun(); })()",
+        "expect": { "equals": true } },
+      { "waitForScene": "GameOver", "timeout": 6000 },
+      {
+        "eval": "(() => { const go = window.game.scene.getScene('GameOver'); const s = JSON.parse(localStorage.getItem('huebreaker.save.v2')); const d = new Date(); const key = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); return [go.highText.text.includes('DAILY BEST 1500'), s.dailyBests[key], s.highScore, s.stats.runs]; })()",
+        "expect": { "equals": [true, 1500, 0, 2] }
+      },
+      { "name": "the NEW DAILY BEST flourish shows when today's record improves",
+        "eval": "window.game.scene.getScene('GameOver').flourish?.text",
+        "expect": { "equals": "NEW DAILY BEST!" } }
+    ]
+  },
+  {
+    "name": "daily: two loads of ?daily=1 with NO ?seed= produce the IDENTICAL run — the date seeds it (same hues, same first dive draws)",
+    "viewport": "small",
+    "query": "daily=1&wave=3&tutorial=0",
+    "steps": [
+      { "wait": 500 },
+      { "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) > 0", "timeout": 6000 },
+      { "eval": "window.localStorage.setItem('__dailyHues', window.game.scene.getScene('Game').enemies.aliveTargets().map((t) => t.hue).join(',')); window.localStorage.getItem('__dailyHues').length > 0", "expect": { "equals": true } },
+      { "waitFor": "window.game.scene.getScene('Game').diveLog.length >= 2", "timeout": 30000 },
+      { "eval": "window.localStorage.setItem('__dailyDives', JSON.stringify(window.game.scene.getScene('Game').diveLog.slice(0, 2))); true", "expect": { "equals": true } },
+      { "reload": true },
+      { "wait": 500 },
+      { "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) > 0", "timeout": 6000 },
+      {
+        "name": "second boot: identical formation hues",
+        "eval": "window.game.scene.getScene('Game').enemies.aliveTargets().map((t) => t.hue).join(',') === window.localStorage.getItem('__dailyHues')",
+        "expect": { "equals": true }
+      },
+      { "waitFor": "window.game.scene.getScene('Game').diveLog.length >= 2", "timeout": 30000 },
+      {
+        "name": "second boot: identical first dive gaps/durations/patterns (pure rng draws)",
+        "eval": "JSON.stringify(window.game.scene.getScene('Game').diveLog.slice(0, 2)) === window.localStorage.getItem('__dailyDives')",
+        "expect": { "equals": true }
+      },
+      { "clearStorage": true }
+    ]
+  },
+  {
+    "name": "daily: ?seed=7 OVERRIDES the date seed — a seeded daily differs from the unseeded one, and seeds still replay identically",
+    "viewport": "small",
+    "query": "daily=1&seed=7&wave=3&tutorial=0",
+    "steps": [
+      { "wait": 500 },
+      { "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) > 0", "timeout": 6000 },
+      { "eval": "window.localStorage.setItem('__seededHues', window.game.scene.getScene('Game').enemies.aliveTargets().map((t) => t.hue).join(',')); true", "expect": { "equals": true } },
+      {
+        "name": "goto: the UNSEEDED daily of the same day draws a different run (seed=7 won, not the date)",
+        "goto": "daily=1&wave=3"
+      },
+      { "wait": 500 },
+      { "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) > 0", "timeout": 6000 },
+      {
+        "eval": "window.game.scene.getScene('Game').enemies.aliveTargets().map((t) => t.hue).join(',') !== window.localStorage.getItem('__seededHues')",
+        "expect": { "equals": true }
+      },
+      {
+        "name": "goto: ?seed=7 again replays ITS run identically (the debug seed still works on dailies)",
+        "goto": "daily=1&seed=7&wave=3"
+      },
+      { "wait": 500 },
+      { "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) > 0", "timeout": 6000 },
+      {
+        "eval": "window.game.scene.getScene('Game').enemies.aliveTargets().map((t) => t.hue).join(',') === window.localStorage.getItem('__seededHues')",
+        "expect": { "equals": true }
+      },
+      { "clearStorage": true }
+    ]
+  },
+  {
+    "name": "daily: the Title's D key launches today's daily (fixed ship, ShipSelect bypassed)",
+    "viewport": "small",
+    "query": "scene=Title&tutorial=0",
+    "steps": [
+      { "wait": 700 },
+      { "expectScene": "Title" },
+      { "press": "D" },
+      { "waitForNotScene": "Title", "timeout": 3000 },
+      {
+        "eval": "(() => { const g = window.game.scene.getScene('Game'); const d = new Date(); const y = d.getFullYear(); const doy = Math.round((Date.UTC(y, d.getMonth(), d.getDate()) - Date.UTC(y, 0, 1)) / 86400000) + 1; const ships = ['whisper', 'wasp', 'bulwark', 'prism']; return { daily: g.daily, shipOk: g.shipId === ships[doy % 4] }; })()",
+        "expect": { "equals": { "daily": true, "shipOk": true } }
+      },
+      { "name": "the DAILY button is on the Title (tappable seam exists)",
+        "goto": "scene=Title" },
+      { "wait": 700 },
+      {
+        "eval": "(() => { const t = window.game.scene.getScene('Title'); return t.dailyButton.text; })()",
+        "expect": { "equals": "DAILY RUN" }
+      },
+      {
+        "name": "the DAILY RUN / STATS tap zones meet the ≥44px touch-target promise",
+        "eval": "(() => { const t = window.game.scene.getScene('Title'); return [t.dailyHit.height >= 44, t.statsHit.height >= 44]; })()",
+        "expect": { "equals": [true, true] }
+      }
+    ]
+  },
+  {
+    "name": "daily: tapping DAILY RUN on the Title launches the daily (phone)",
+    "viewport": "phone",
+    "query": "scene=Title&tutorial=0",
+    "steps": [
+      { "wait": 700 },
+      { "expectScene": "Title" },
+      { "shot": "shots/e2e-m10-title-phone.png" },
+      { "tapObject": "window.game.scene.getScene('Title').dailyHit" },
+      { "waitForNotScene": "Title", "timeout": 3000 },
+      {
+        "eval": "(() => { const g = window.game.scene.getScene('Game'); return g.daily; })()",
+        "expect": { "equals": true }
+      }
+    ]
+  }
+]

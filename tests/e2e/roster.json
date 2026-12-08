@@ -2,7 +2,7 @@
  {
   "name": "roster: wave 1 is the untouched v1 opener \u2014 8 enemies, all divers, all magenta",
   "viewport": "small",
-  "query": "scene=Game",
+  "query": "scene=Game&tutorial=0",
   "steps": [
    {
     "wait": 800
@@ -35,9 +35,9 @@
   ]
  },
  {
-  "name": "roster: ?wave=5&seed=4 fields all five types; kamikaze dives fast and dead straight; keyboard works",
+  "name": "roster: ?wave=6&seed=4 fields all five types; kamikaze dives fast and dead straight; keyboard works",
   "viewport": "small",
-  "query": "scene=Game&wave=5&seed=4&god=1",
+  "query": "scene=Game&wave=6&seed=4&god=1&tutorial=0",
   "steps": [
    {
     "wait": 800
@@ -46,7 +46,7 @@
     "expectScene": "Game"
    },
    {
-    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 24",
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 28",
     "timeout": 8000
    },
    {
@@ -113,7 +113,7 @@
  {
   "name": "roster: snipers (only enemies left) fire bullets aimed at the stationary player",
   "viewport": "small",
-  "query": "scene=Game&wave=2&seed=1&god=1",
+  "query": "scene=Game&wave=2&seed=1&god=1&tutorial=0",
   "steps": [
    {
     "wait": 800
@@ -181,9 +181,9 @@
   ]
  },
  {
-  "name": "roster: tank has 4 hp, survives non-fatal hits (flash path), dies on the 4th and scores 40",
+  "name": "roster: tank has 4 hp, survives non-fatal hits (flash path), dies on the 4th and scores 40x chain mul",
   "viewport": "small",
-  "query": "scene=Game&wave=6&seed=5&god=1",
+  "query": "scene=Game&wave=6&seed=5&god=1&tutorial=0",
   "steps": [
    {
     "wait": 800
@@ -230,8 +230,8 @@
     }
    },
    {
-    "name": "the 4th hit kills each tank: gone from the field, +40 each",
-    "eval": "(() => { const g = window.game.scene.getScene('Game'); const tanks = g.enemies.group.getChildren().filter((e) => e.active && e.type === 'tank'); return [tanks.length, g.score === window.__score0 + 160]; })()",
+    "name": "the 4th hit kills each tank: gone from the field, +40x chain mul each (4 kills at chain 1-4: 44+48+52+56 = 200)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const tanks = g.enemies.group.getChildren().filter((e) => e.active && e.type === 'tank'); return [tanks.length, g.score === window.__score0 + 200]; })()",
     "expect": {
      "equals": [
       0,
@@ -242,33 +242,33 @@
   ]
  },
  {
-  "name": "roster: killing a splitter spawns 2 splitlings per splitter (5 pts each, wave keeps going)",
+  "name": "roster: killing a splitter spawns 2 splitlings per splitter (splitlings 5 pts, wave keeps going)",
   "viewport": "small",
-  "query": "scene=Game&wave=5&seed=42&god=1",
+  "query": "scene=Game&wave=6&seed=42&god=1&tutorial=0",
   "steps": [
    {
     "wait": 800
    },
    {
-    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 24",
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 28",
     "timeout": 8000
    },
    {
     "eval": "window.__score0 = window.game.scene.getScene('Game').score; window.game.scene.getScene('Game').debugHitType('splitter', 1)",
     "expect": {
-     "equals": 5
+     "equals": 4
     }
    },
    {
     "name": "splitlings appear (deferred one frame by design)",
-    "waitFor": "window.game.scene.getScene('Game').enemies.group.getChildren().filter((e) => e.active && e.type === 'splitling').length >= 10",
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.getChildren().filter((e) => e.active && e.type === 'splitling').length >= 8",
     "timeout": 3000
    },
    {
-    "eval": "(() => { const g = window.game.scene.getScene('Game'); const kids = g.enemies.group.getChildren().filter((e) => e.active && e.type === 'splitling'); return [kids.length, kids.every((e) => e.hp === 1 && e.state === 'diving'), g.score === window.__score0 + 75]; })()",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const kids = g.enemies.group.getChildren().filter((e) => e.active && e.type === 'splitling'); return [kids.length, kids.every((e) => e.hp === 1 && e.state === 'diving'), g.score === window.__score0 + 76]; })()",
     "expect": {
      "equals": [
-      10,
+      8,
       true,
       true
      ]

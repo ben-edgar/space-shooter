@@ -163,8 +163,15 @@
     }
    },
    {
-    "name": "wave 2 forms, then clear it too",
-    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 12",
+    "name": "seam: count spawns \u2014 a kill during the wave-2 fly-in drops the ALIVE count below 12, so count the SPAWNS instead",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); window.__spawned = 0; const grp = g.enemies.group; if (!grp.__spawnWrapped) { const orig = grp.create; grp.create = function (...a) { window.__spawned += 1; return orig.apply(this, a); }; grp.__spawnWrapped = true; } return grp.__spawnWrapped; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "wave 2 forms, then clear it (spawns counted through the wrapped create; the live count also settles it if the wrap lands after the fly-in burst \u2014 same 12 enemies either way)",
+    "waitFor": "window.__spawned >= 12 || window.game.scene.getScene('Game').enemies.group.countActive(true) >= 12",
     "timeout": 25000
    },
    {
@@ -205,8 +212,8 @@
     }
    },
    {
-    "name": "wave 3 launches",
-    "waitFor": "window.game.scene.getScene('Game').waveCardStart !== null",
+    "name": "wave 3 launches (the card is up, or a stalled frame already elapsed it and the formation is flying in \u2014 either proves the loop advanced)",
+    "waitFor": "window.game.scene.getScene('Game').waveCardStart !== null || (window.game.scene.getScene('Game').waveNumber === 3 && window.game.scene.getScene('Game').enemies.group.countActive(true) > 0)",
     "timeout": 6000
    },
    {
@@ -505,8 +512,15 @@
     }
    },
    {
-    "name": "wave 2 forms, then clear it",
-    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 12",
+    "name": "seam: count spawns \u2014 a kill during the wave-2 fly-in drops the ALIVE count below 12, so count the SPAWNS instead",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); window.__spawned = 0; const grp = g.enemies.group; if (!grp.__spawnWrapped) { const orig = grp.create; grp.create = function (...a) { window.__spawned += 1; return orig.apply(this, a); }; grp.__spawnWrapped = true; } return grp.__spawnWrapped; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "wave 2 forms, then clear it (spawns counted through the wrapped create; the live count also settles it if the wrap lands after the fly-in burst \u2014 same 12 enemies either way)",
+    "waitFor": "window.__spawned >= 12 || window.game.scene.getScene('Game').enemies.group.countActive(true) >= 12",
     "timeout": 25000
    },
    {

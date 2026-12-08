@@ -3,7 +3,7 @@
 // enemyTypes.js; run upgrades (Scavenger, Wealth) and permanent upgrades
 // (Scavenger track) modify them here so the math lives in one place.
 
-import { statsFor } from './enemyTypes.js';
+import { statsFor, effectiveStats } from './enemyTypes.js';
 
 /**
  * Shards dropped when an enemy of `type` dies.
@@ -12,10 +12,13 @@ import { statsFor } from './enemyTypes.js';
  * @param {object} [mods]
  * @param {number} [mods.dropBonus=0] extra drop chance (Scavenger, additive, e.g. 0.1)
  * @param {number} [mods.valueBonus=0] extra shards per drop (Wealth, additive)
+ * @param {boolean} [mods.elite=false] the enemy was an ELITE (v3 M5):
+ *        dropChance ×1.5 (cap 1) and shardValue +2 on top of the mods
  * @returns {number} shards dropped (0 when nothing drops)
  */
 export function rollDrop(type, rng = Math.random, mods = {}) {
-  const stats = statsFor(type);
+  const elite = mods.elite === true;
+  const stats = elite ? effectiveStats(type, true) : statsFor(type);
   const chance = Math.min(1, stats.dropChance + (mods.dropBonus ?? 0));
   if (rng() >= chance) return 0;
   return Math.max(1, stats.shardValue + (mods.valueBonus ?? 0));

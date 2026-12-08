@@ -1,0 +1,132 @@
+[
+  {
+    "name": "missions: progress accrues across three runs (runs3), persists through reload, completes exactly once with seeded replacement",
+    "viewport": "small",
+    "query": "scene=Hangar",
+    "storage": {
+      "huebreaker.save.v2": "{\"version\":2,\"shards\":100,\"highScore\":0,\"equippedShip\":\"whisper\",\"unlockedShips\":[\"whisper\"],\"perm\":{\"hull\":0,\"precision\":0,\"magnetism\":0,\"scavenger\":0,\"coolant\":0},\"ownedCosmetics\":[\"color.neon\",\"trail.dot\",\"boom.burst\"],\"equippedCosmetics\":{\"color\":\"color.neon\",\"trail\":\"trail.dot\",\"boom\":\"boom.burst\"},\"settings\":{\"volume\":0.8,\"musicVolume\":0.6,\"screenShake\":true},\"missions\":{\"active\":[\"runs3\"],\"progress\":{\"runs3\":0},\"completed\":[]}}"
+    },
+    "steps": [
+      { "wait": 700 },
+      { "expectScene": "Hangar" },
+      { "name": "the MISSIONS tab (4) shows the 3 active missions (runs3 + the two seeded top-ups)",
+        "press": "4" },
+      {
+        "eval": "(() => { const h = window.game.scene.getScene('Hangar'); return [h.tab, h.rows.map(r => r.mission.id), h.rows.map(r => r.status.text), h.rows.map(r => r.pct.text)]; })()",
+        "expect": { "equals": [3, ["runs3", "cleanWave", "wave5"], ["◆ 20", "◆ 15", "◆ 15"], ["0%", "0%", "0%"]] }
+      },
+      { "name": "run 1: debugEndRun banks stats.runs 1 and runs3 progress 1/3",
+        "goto": "scene=Game" },
+      { "wait": 900 },
+      { "expectScene": "Game" },
+      {
+        "eval": "window.game.scene.getScene('Game').debugEndRun()",
+        "expect": { "equals": true }
+      },
+      { "waitForScene": "GameOver", "timeout": 6000 },
+      {
+        "eval": "(() => { const s = JSON.parse(localStorage.getItem('huebreaker.save.v2')); return [s.stats.runs, s.missions.progress.runs3 > 0.32 && s.missions.progress.runs3 < 0.34, window.game.scene.getScene('GameOver').completedMissions.length]; })()",
+        "expect": { "equals": [1, true, 0] }
+      },
+      { "name": "the Hangar reflects the accrued progress after a reload",
+        "goto": "scene=Hangar" },
+      { "wait": 700 },
+      { "press": "4" },
+      {
+        "eval": "(() => { const h = window.game.scene.getScene('Hangar'); const r = h.rows.find(r => r.mission.id === 'runs3'); return [h.save.stats.runs, r.pct.text]; })()",
+        "expect": { "equals": [1, "33%"] }
+      },
+      { "name": "run 2: progress 2/3",
+        "goto": "scene=Game" },
+      { "wait": 900 },
+      {
+        "eval": "window.game.scene.getScene('Game').debugEndRun()",
+        "expect": { "equals": true }
+      },
+      { "waitForScene": "GameOver", "timeout": 6000 },
+      {
+        "eval": "(() => { const s = JSON.parse(localStorage.getItem('huebreaker.save.v2')); return [s.stats.runs, s.missions.progress.runs3 > 0.66 && s.missions.progress.runs3 < 0.68]; })()",
+        "expect": { "equals": [2, true] }
+      },
+      { "name": "run 3: the mission completes — shards 100 + 20 exactly once, seeded replacement (sector2), GameOver line",
+        "goto": "scene=Game" },
+      { "wait": 900 },
+      {
+        "eval": "window.game.scene.getScene('Game').debugEndRun()",
+        "expect": { "equals": true }
+      },
+      { "waitForScene": "GameOver", "timeout": 6000 },
+      {
+        "name": "GameOver shows the MISSION COMPLETE line (the 20 shards are already in the total)",
+        "eval": "(() => { const go = window.game.scene.getScene('GameOver'); return [go.completedMissions.map(c => c.id), go.missionHeaderText?.text, go.missionTexts[1]?.text, go.shardText.text, go.shardTotalText.text]; })()",
+        "expect": { "equals": [["runs3"], "MISSION COMPLETE", "PLAY 3 RUNS  +20 ◆", "SHARDS EARNED +0", "TOTAL: 120"] }
+      },
+      {
+        "name": "the save: completed once, replaced by the seeded draw, 3 active again",
+        "eval": "(() => { const s = JSON.parse(localStorage.getItem('huebreaker.save.v2')); return [s.shards, s.missions.completed, s.missions.active, s.missions.active.includes('runs3'), s.missions.progress.sector2]; })()",
+        "expect": { "equals": [120, ["runs3"], ["cleanWave", "wave5", "sector2"], false, 0] }
+      },
+      { "name": "a reload keeps the completed state (no second award)",
+        "reload": true },
+      { "wait": 700 },
+      {
+        "eval": "(() => { const s = JSON.parse(localStorage.getItem('huebreaker.save.v2')); return [s.shards, s.missions.completed.join(','), s.missions.active.join(',')]; })()",
+        "expect": { "equals": [120, "runs3", "cleanWave,wave5,sector2"] }
+      }
+    ]
+  },
+  {
+    "name": "missions: GameOver H routes to the Hangar MISSIONS tab with the claim flash (phone + screenshot)",
+    "viewport": "phone",
+    "query": "scene=Hangar",
+    "storage": {
+      "huebreaker.save.v2": "{\"version\":2,\"shards\":0,\"highScore\":0,\"equippedShip\":\"whisper\",\"unlockedShips\":[\"whisper\"],\"perm\":{\"hull\":0,\"precision\":0,\"magnetism\":0,\"scavenger\":0,\"coolant\":0},\"ownedCosmetics\":[\"color.neon\",\"trail.dot\",\"boom.burst\"],\"equippedCosmetics\":{\"color\":\"color.neon\",\"trail\":\"trail.dot\",\"boom\":\"boom.burst\"},\"settings\":{\"volume\":0.8,\"musicVolume\":0.6,\"screenShake\":true},\"missions\":{\"active\":[\"runs3\"],\"progress\":{\"runs3\":0},\"completed\":[]}}"
+    },
+    "steps": [
+      { "wait": 700 },
+      { "name": "three quick runs complete runs3 on the third",
+        "goto": "scene=Game" },
+      { "wait": 900 },
+      { "eval": "window.game.scene.getScene('Game').debugEndRun()", "expect": { "equals": true } },
+      { "waitForScene": "GameOver", "timeout": 6000 },
+      { "goto": "scene=Game" },
+      { "wait": 900 },
+      { "eval": "window.game.scene.getScene('Game').debugEndRun()", "expect": { "equals": true } },
+      { "waitForScene": "GameOver", "timeout": 6000 },
+      { "goto": "scene=Game" },
+      { "wait": 900 },
+      { "eval": "window.game.scene.getScene('Game').debugEndRun()", "expect": { "equals": true } },
+      { "waitForScene": "GameOver", "timeout": 6000 },
+      { "name": "the completion line is on screen",
+        "eval": "window.game.scene.getScene('GameOver').completedMissions.map(c => c.id)",
+        "expect": { "equals": ["runs3"] } },
+      { "shot": "shots/e2e-m10-mission-complete-phone.png" },
+      { "name": "H lands on the MISSIONS tab with the flash",
+        "press": "H" },
+      { "waitForScene": "Hangar", "timeout": 3000 },
+      { "wait": 400 },
+      {
+        "eval": "(() => { const h = window.game.scene.getScene('Hangar'); return [h.tab, h.flashText.text, h.flashText.visible, h.save.shards]; })()",
+        "expect": { "equals": [3, "MISSION COMPLETE — +20 ◆ BANKED", true, 20] }
+      }
+    ]
+  },
+  {
+    "name": "missions: the Hangar MISSIONS tab renders at desktop size with progress (screenshot)",
+    "viewport": "desktop",
+    "query": "scene=Hangar",
+    "storage": {
+      "huebreaker.save.v2": "{\"version\":2,\"shards\":57,\"highScore\":1200,\"equippedShip\":\"whisper\",\"unlockedShips\":[\"whisper\"],\"perm\":{\"hull\":0,\"precision\":0,\"magnetism\":0,\"scavenger\":0,\"coolant\":0},\"ownedCosmetics\":[\"color.neon\",\"trail.dot\",\"boom.burst\"],\"equippedCosmetics\":{\"color\":\"color.neon\",\"trail\":\"trail.dot\",\"boom\":\"boom.burst\"},\"settings\":{\"volume\":0.8,\"musicVolume\":0.6,\"screenShake\":true},\"missions\":{\"active\":[\"runs3\",\"cleanWave\"],\"progress\":{\"runs3\":0.4,\"cleanWave\":0},\"completed\":[\"tanks10\"]}}"
+    },
+    "steps": [
+      { "wait": 700 },
+      { "press": "4" },
+      { "wait": 300 },
+      {
+        "eval": "(() => { const h = window.game.scene.getScene('Hangar'); return [h.rows.length, h.rows[0].pct.text]; })()",
+        "expect": { "equals": [3, "40%"] }
+      },
+      { "shot": "shots/e2e-m10-hangar-missions-desktop.png" }
+    ]
+  }
+]

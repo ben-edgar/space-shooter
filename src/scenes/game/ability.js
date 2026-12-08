@@ -1,0 +1,244 @@
+// Ship abilities wiring (v3 M4): the E key and the touch ability button
+// call tryUseAbility, which checks eligibility (pure, src/logic/abilities.js)
+// and runs the ship's effect here. The demo autopilot's "ability when a
+// diver is close" rule lives in maybeAutoUseAbility (same pure gate).
+// Everything visual — the HUD cooldown ring, the touch-button ring, the
+// dash trail, the Aegis Wall ring, the Hue Pulse nova — is drawn from this
+// module; Game.update calls updateAbilityHud every frame.
+import { playSfx } from '../../audio/Sfx.js';
+import { playfieldOf } from '../../ui/viewport.js';
+import { clamp } from '../../logic/layout.js';
+import { PLAYFIELD_MARGIN } from '../../logic/playfield.js';
+import { ABILITY_BUTTON_RADIUS } from '../../logic/touch.js';
+import {
+  abilityFor, abilityReady, nextReadyAt, cooldownProgress,
+  hueBurstAngles, hueBurstHues, closestDiverDistance, autoUseAbility,
+} from '../../logic/abilities.js';
+import { damageEnemy } from './combat.js';
+import { explodeCapped } from '../../logic/particleCap.js';
+
+// Dash tuning: the 240px burst plays out over this many ms (fast, but the
+// trail is visible); the i-frames come from the ability def (250ms).
+const DASH_RING_COUNT = 5;
+// Hue Pulse nova ring: expands well past the screen diagonal's half so it
+// reads as covering the WHOLE screen (damage is hue-filtered, not radial).
+const HUE_PULSE_RING_MS = 420;
+const HUE_PULSE_RING_SCALE = 34; // 28px texture * 34 ≈ 950px across
+
+/** The ship's Coolant tier (0 when the save predates the track). */
+function coolantLevel(scene) {
+  return scene.permStats?.coolant ?? 0;
+}
+
+/**
+ * May the ability fire RIGHT NOW? Pure-ish scene gate shared by the E key,
+ * the touch button: never in attract/demo (the autopilot has its own path),
+ * never while wrecked, paused, on the upgrade-card screen, showing a WAVE
+ * card, or during the game-over freeze — and never off cooldown.
+ * @param {import('../Game.js').default} scene
+ * @param {number} [time] scene time in ms (defaults to scene.time.now)
+ * @returns {boolean}
+ */
+export function canUseAbility(scene, time = scene.time.now) {
+  if (!scene || !scene.player) return false;
+  if (scene.attract || scene.demo) return false;
+  if (scene.player.dead) return false;
+  if (scene.gamePaused || scene.upgradeScreen) return false;
+  if (scene.stoppingAt !== null) return false;
+  if (scene.waveCardStart !== null) return false;
+  const def = abilityFor(scene.shipId);
+  if (!def) return false;
+  return abilityReady(scene, time);
+}
+
+/**
+ * Use the ship's ability if it is ready (the E key / touch button path).
+ * False when anything blocks it — including the cooldown, so a second E
+ * within the window does nothing at all.
+ * @param {import('../Game.js').default} scene
+ * @param {number} [time] scene time in ms
+ * @returns {boolean} whether the ability fired
+ */
+export function tryUseAbility(scene, time = scene.time.now) {
+  if (!canUseAbility(scene, time)) return false;
+  useAbility(scene, time);
+  scene.abilityReadyAt = nextReadyAt(scene, time, coolantLevel(scene));
+  scene.abilityUses = (scene.abilityUses ?? 0) + 1;
+  playSfx('upgradePick');
+  return true;
+}
+
+/**
+ * ?demo=1: the autopilot uses its ability whenever a diver closes in (the
+ * pure autoUseAbility rule). Runs after the autopilot's own decisions.
+ * @param {import('../Game.js').default} scene
+ * @param {number} time scene time in ms
+ * @param {Array<{x: number, y: number}>} divers diver positions
+ */
+export function maybeAutoUseAbility(scene, time, divers) {
+  const def = abilityFor(scene.shipId);
+  if (!def || !abilityReady(scene, time) || scene.player.dead) return false;
+  const dist = closestDiverDistance(
+    scene.player.sprite.x, scene.player.sprite.y, divers);
+  if (!autoUseAbility(def, scene, time, coolantLevel(scene), dist)) {
+    return false;
+  }
+  useAbility(scene, time);
+  scene.abilityReadyAt = nextReadyAt(scene, time, coolantLevel(scene));
+  scene.abilityUses = (scene.abilityUses ?? 0) + 1;
+  return true;
+}
+
+/** Run the ship's ability effect (eligibility already checked). */
+function useAbility(scene, time) {
+  const def = abilityFor(scene.shipId);
+  switch (def.id) {
+    case 'dash': doDash(scene, time, def); break;
+    case 'hueBurst': doHueBurst(scene, def); break;
+    case 'aegisWall': doAegisWall(scene, time, def); break;
+    case 'huePulse': doHuePulse(scene, def); break;
+    default: break; // unreachable: abilityFor only returns table entries
+  }
+}
+
+/**
+ * Whisper — Dash: a 240px burst toward the ship's facing (its last movement
+ * direction, defaulting to right), clamped into the playfield, with a short
+ * ring trail and 250ms of i-frames. The i-frames ride the EXISTING
+ * invulnUntil mechanism WITHOUT the respawn blink tween — the hit handlers
+ * already pass shots/divers through while invulnUntil is in the future, and
+ * nothing here touches the respawn flow.
+ */
+function doDash(scene, time, def) {
+  const dir = scene.player.facing === -1 ? -1 : 1;
+  const field = playfieldOf(scene);
+  const sprite = scene.player.sprite;
+  const from = sprite.x;
+  const to = clamp(from + dir * def.distancePx,
+    field.x + PLAYFIELD_MARGIN, field.right - PLAYFIELD_MARGIN);
+  // Particle trail: a puff at the start, the end and the midpoint.
+  if (scene.playerFx) {
+    for (let i = 0; i < DASH_RING_COUNT; i++) {
+      const t = i / (DASH_RING_COUNT - 1);
+      explodeCapped(scene, scene.playerFx, 3, from + (to - from) * t, sprite.y);
+    }
+  }
+  scene.tweens.add({
+    targets: sprite,
+    x: to,
+    duration: def.dashMs,
+    ease: 'Cubic.easeOut',
+  });
+  scene.invulnUntil = Math.max(scene.invulnUntil, time + def.iFramesMs);
+}
+
+/**
+ * Wasp — Hue Burst: 12 bullets in a symmetric fan, alternating magenta/
+ * cyan starting with the ship's current hue. Each bullet goes through the
+ * REAL bullet pipeline (spawnOne stamps the run's speed/damage/pierce/
+ * homing), so a matching-hue bullet damages as usual and the off-hue ones
+ * simply pass through enemies — no hue-rule bypass, both hues exist.
+ */
+function doHueBurst(scene, def) {
+  const angles = hueBurstAngles(def.shots);
+  const hues = hueBurstHues(def.shots, scene.player.hue);
+  const x = scene.player.sprite.x;
+  const y = scene.player.sprite.y - scene.player.muzzleOffset;
+  const eff = scene.bullets.effects;
+  let first = null;
+  for (let i = 0; i < angles.length; i++) {
+    const bullet = scene.bullets.spawnOne(x, y, hues[i], eff, angles[i]);
+    if (bullet && !first) first = bullet;
+  }
+  if (first) playSfx('shoot');
+}
+
+/**
+ * Bulwark — Aegis Wall: 4s of invulnerability via the existing invulnUntil
+ * mechanism, with the Aegis ring (Bulwark's shield visual) shown for the
+ * whole window — Game.update keeps the ring visible while aegisWallUntil
+ * is in the future, even with zero charges.
+ */
+function doAegisWall(scene, time, def) {
+  scene.aegisWallUntil = time + def.invulnMs;
+  scene.invulnUntil = Math.max(scene.invulnUntil, scene.aegisWallUntil);
+  // The ring is shown/hidden by Game.update's per-frame aegis rule (which
+  // knows about aegisWallUntil) — no direct visual call here, or a
+  // zero-charge Bulwark would flicker the ring off for one frame.
+}
+
+/**
+ * Prism — Hue Pulse: a nova that deals `damage` (2) to EVERY alive enemy
+ * whose hue matches the ship's current hue, anywhere on screen, with a big
+ * hue-tinted expanding ring. Damage goes through the real kill pipeline
+ * (damageEnemy: score, drops, Executor, kill juice all behave like shots).
+ */
+function doHuePulse(scene, def) {
+  const hue = scene.player.hue;
+  const x = scene.player.sprite.x;
+  const y = scene.player.sprite.y;
+  const ring = scene.add.image(x, y, 'ring')
+    .setTint(hue).setDepth(6).setScale(0.5).setAlpha(0.95);
+  scene.tweens.add({
+    targets: ring,
+    scale: HUE_PULSE_RING_SCALE,
+    alpha: 0,
+    duration: HUE_PULSE_RING_MS,
+    ease: 'Cubic.easeOut',
+    onComplete: () => ring.destroy(),
+  });
+  for (const e of [...scene.enemies.group.getChildren()]) {
+    if (!e.active || e.hue !== hue) continue;
+    damageEnemy(scene, e, def.damage);
+  }
+}
+
+/**
+ * The debug seam behind the e2e cooldown checks: fast-forward the ability
+ * cooldown by stamping it ready at the current scene time (honest — it just
+ * moves the timestamp; everything downstream reads the same field).
+ * @param {import('../Game.js').default} scene
+ */
+export function debugAbilityRecharge(scene) {
+  scene.abilityReadyAt = scene.time.now;
+}
+
+/**
+ * Repaint the ability HUD indicator + the touch button's cooldown ring.
+ * Called from Game.update every frame (the overlays that cover the HUD stop
+ * it for free). Draws: a 14px-radius ring under SCORE on the left (background
+ * circle + progress arc, gold when ready) with the ability name beside it,
+ * and — on touch devices — the same arc around the bottom-left ability
+ * button.
+ * @param {import('../Game.js').default} scene
+ * @param {number} time scene time in ms
+ */
+export function updateAbilityHud(scene, time) {
+  const def = abilityFor(scene.shipId);
+  if (!def) return;
+  const progress = cooldownProgress(scene, time, coolantLevel(scene));
+  const ready = progress >= 1;
+  const drawArc = (g, cx, cy, r) => {
+    g.clear();
+    g.lineStyle(3, 0x3a3a52, 0.9);
+    g.strokeCircle(cx, cy, r);
+    if (progress > 0.001) {
+      g.lineStyle(3, ready ? 0xffd23f : 0x22e6ff, ready ? 1 : 0.85);
+      g.beginPath();
+      g.arc(cx, cy, r, -Math.PI / 2,
+        -Math.PI / 2 + progress * Math.PI * 2, false);
+      g.strokePath();
+    }
+  };
+  if (scene.abilityRingGfx && scene.abilityHudPos) {
+    const { x, y } = scene.abilityHudPos;
+    drawArc(scene.abilityRingGfx, x, y, 13);
+    if (scene.abilityText) {
+      scene.abilityText.setColor(ready ? '#ffd23f' : '#9aa0b4');
+    }
+  }
+  if (scene.abilityButtonRing && scene.abilityButton?.visible) {
+    drawArc(scene.abilityButtonRing, scene.abilityButton.x,
+      scene.abilityButton.y, ABILITY_BUTTON_RADIUS + 4);
+  }
+}

@@ -1,0 +1,221 @@
+[
+ {
+  "name": "m11: COLORBLIND MARKS on — enemy sigil textures built, HUD hue-swatch letter shown",
+  "viewport": "small",
+  "query": "scene=Game&seed=2&god=1",
+  "storage": {
+   "huebreaker.save.v2": "{\"version\":3,\"shards\":0,\"highScore\":0,\"equippedShip\":\"whisper\",\"unlockedShips\":[\"whisper\"],\"perm\":{\"hull\":0,\"precision\":0,\"magnetism\":0,\"scavenger\":0,\"coolant\":0},\"ownedCosmetics\":[\"color.neon\",\"trail.dot\",\"boom.burst\"],\"equippedCosmetics\":{\"color\":\"color.neon\",\"trail\":\"trail.dot\",\"boom\":\"boom.burst\"},\"settings\":{\"volume\":0.8,\"musicVolume\":0.6,\"shakeStrength\":80,\"colorblind\":true,\"reducedFlash\":false},\"tutorialDone\":true}"
+  },
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "expectScene": "Game"
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').colorblind",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "every enemy type has marked (sigil) textures for both hues in the cache",
+    "eval": "(() => { const types = ['diver', 'splitling', 'sniper', 'kamikaze', 'tank', 'splitter', 'flinker', 'guardian', 'miner']; const miss = []; for (const t of types) { for (const s of ['m', 'c']) { if (!window.game.textures.exists(`mk_${t}_${s}`)) miss.push(`${t}_${s}`); } } return miss; })()",
+    "expect": {
+     "equals": []
+    }
+   },
+   {
+    "name": "the HUD hue swatch carries its letter",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return g.hueMarkText !== null && ['\u25B2', '\u25CF'].includes(g.hueMarkText.text); })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "the player hull wears its sigil",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return g.player.sigil !== null && g.player.sigil.visible === true; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "shot": "shots/m11-colorblind-desktop.png"
+   }
+  ]
+ },
+ {
+  "name": "m11: COLORBLIND MARKS off — no marked textures, no HUD letter (exactly today's look)",
+  "viewport": "small",
+  "query": "scene=Game&seed=2&god=1",
+  "storage": {
+   "huebreaker.save.v2": "{\"version\":3,\"shards\":0,\"highScore\":0,\"equippedShip\":\"whisper\",\"unlockedShips\":[\"whisper\"],\"perm\":{\"hull\":0,\"precision\":0,\"magnetism\":0,\"scavenger\":0,\"coolant\":0},\"ownedCosmetics\":[\"color.neon\",\"trail.dot\",\"boom.burst\"],\"equippedCosmetics\":{\"color\":\"color.neon\",\"trail\":\"trail.dot\",\"boom\":\"boom.burst\"},\"settings\":{\"volume\":0.8,\"musicVolume\":0.6,\"shakeStrength\":80,\"colorblind\":false,\"reducedFlash\":false},\"tutorialDone\":true}"
+  },
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "expectScene": "Game"
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').colorblind",
+    "expect": {
+     "equals": false
+    }
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').hueMarkText === null",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "eval": "window.game.textures.exists('mk_diver_m')",
+    "expect": {
+     "equals": false
+    }
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').player.sigil === null || window.game.scene.getScene('Game').player.sigil.visible === false",
+    "expect": {
+     "equals": true
+    }
+   }
+  ]
+ },
+ {
+  "name": "m11: SHAKE STRENGTH 0% — no camera shake fires at all",
+  "viewport": "small",
+  "query": "scene=Game&seed=1&god=1",
+  "storage": {
+   "huebreaker.save.v2": "{\"version\":3,\"shards\":0,\"highScore\":0,\"equippedShip\":\"whisper\",\"unlockedShips\":[\"whisper\"],\"perm\":{\"hull\":0,\"precision\":0,\"magnetism\":0,\"scavenger\":0,\"coolant\":0},\"ownedCosmetics\":[\"color.neon\",\"trail.dot\",\"boom.burst\"],\"equippedCosmetics\":{\"color\":\"color.neon\",\"trail\":\"trail.dot\",\"boom\":\"boom.burst\"},\"settings\":{\"volume\":0.8,\"musicVolume\":0.6,\"shakeStrength\":0,\"colorblind\":false,\"reducedFlash\":false},\"tutorialDone\":true}"
+  },
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "expectScene": "Game"
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.shakeStrength, g.screenShakeEnabled]; })()",
+    "expect": {
+     "equals": [
+      0,
+      false
+     ]
+    }
+   },
+   {
+    "name": "calling shake() at 0% counts nothing",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const before = g.shakeCount; g.shake(10, 150); return g.shakeCount === before; })()",
+    "expect": {
+     "equals": true
+    }
+   }
+  ]
+ },
+ {
+  "name": "m11: SHAKE STRENGTH 100% — shakes fire at full intensity",
+  "viewport": "small",
+  "query": "scene=Game&seed=1&god=1",
+  "storage": {
+   "huebreaker.save.v2": "{\"version\":3,\"shards\":0,\"highScore\":0,\"equippedShip\":\"whisper\",\"unlockedShips\":[\"whisper\"],\"perm\":{\"hull\":0,\"precision\":0,\"magnetism\":0,\"scavenger\":0,\"coolant\":0},\"ownedCosmetics\":[\"color.neon\",\"trail.dot\",\"boom.burst\"],\"equippedCosmetics\":{\"color\":\"color.neon\",\"trail\":\"trail.dot\",\"boom\":\"boom.burst\"},\"settings\":{\"volume\":0.8,\"musicVolume\":0.6,\"shakeStrength\":100,\"colorblind\":false,\"reducedFlash\":false},\"tutorialDone\":true}"
+  },
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "expectScene": "Game"
+   },
+   {
+    "name": "calling shake() at 100% fires and counts",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const before = g.shakeCount; g.shake(10, 150); return g.shakeCount === before + 1; })()",
+    "expect": {
+     "equals": true
+    }
+   }
+  ]
+ },
+ {
+  "name": "m11: REDUCED FLASHING — full-screen flashes suppressed, shake clamped to \u226430%",
+  "viewport": "small",
+  "query": "scene=Game&seed=1&god=1",
+  "storage": {
+   "huebreaker.save.v2": "{\"version\":3,\"shards\":0,\"highScore\":0,\"equippedShip\":\"whisper\",\"unlockedShips\":[\"whisper\"],\"perm\":{\"hull\":0,\"precision\":0,\"magnetism\":0,\"scavenger\":0,\"coolant\":0},\"ownedCosmetics\":[\"color.neon\",\"trail.dot\",\"boom.burst\"],\"equippedCosmetics\":{\"color\":\"color.neon\",\"trail\":\"trail.dot\",\"boom\":\"boom.burst\"},\"settings\":{\"volume\":0.8,\"musicVolume\":0.6,\"shakeStrength\":90,\"colorblind\":false,\"reducedFlash\":true},\"tutorialDone\":true}"
+  },
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "expectScene": "Game"
+   },
+   {
+    "name": "the 90% setting is clamped to the 30% reduced-flash ceiling",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.reducedFlash, g.shakeStrength]; })()",
+    "expect": {
+     "equals": [
+      true,
+      30
+     ]
+    }
+   },
+   {
+    "name": "a camera flash is a no-op and never counted",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const before = g.flashCount; g.flash(150, 255, 255, 255); return [before, g.flashCount]; })()",
+    "expect": {
+     "equals": [
+      0,
+      0
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "m11: GameOver NEW BEST — a beating the stored high score counts the score up and flags newBest",
+  "viewport": "small",
+  "query": "scene=GameOver",
+  "storage": {
+   "huebreaker.save.v2": "{\"version\":3,\"shards\":0,\"highScore\":500,\"equippedShip\":\"whisper\",\"unlockedShips\":[\"whisper\"],\"perm\":{\"hull\":0,\"precision\":0,\"magnetism\":0,\"scavenger\":0,\"coolant\":0},\"ownedCosmetics\":[\"color.neon\",\"trail.dot\",\"boom.burst\"],\"equippedCosmetics\":{\"color\":\"color.neon\",\"trail\":\"trail.dot\",\"boom\":\"boom.burst\"},\"settings\":{\"volume\":0.8,\"musicVolume\":0.6,\"shakeStrength\":80,\"colorblind\":false,\"reducedFlash\":false},\"tutorialDone\":true}"
+  },
+  "steps": [
+   {
+    "wait": 600
+   },
+   {
+    "name": "relaunch GameOver with a run that beats the stored 500",
+    "eval": "(() => { window.game.scene.stop('GameOver'); window.game.scene.start('GameOver', { score: 1234, shardsEarned: 10 }); return true; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "wait": 400
+   },
+   {
+    "eval": "window.game.scene.getScene('GameOver').newBest",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "waitFor": "window.game.scene.getScene('GameOver').scoreCountDone === true",
+    "timeout": 4000
+   },
+   {
+    "shot": "shots/m11-gameover-newbest.png"
+   },
+   {
+    "eval": "window.game.scene.getScene('GameOver').scoreText.text",
+    "expect": {
+     "contains": "1234"
+    }
+   }
+  ]
+ }
+]

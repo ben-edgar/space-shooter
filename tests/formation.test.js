@@ -8,7 +8,11 @@ import {
   formationSlots,
   flyInDelay,
   flyInStart,
+  FORMATION_SHAPES,
+  pickFormationShape,
+  shapeSlots,
 } from '../src/logic/formation.js';
+import { makeRng } from '../src/logic/rng.js';
 
 test('swayOffset stays within amplitude and is zero at t=0 (phase 0)', () => {
   assert.equal(swayOffset(0, 40, 0.5), 0);
@@ -99,4 +103,125 @@ test('flyInStart is above the slot and within scatter', () => {
   }
   // Deterministic: same index gives the same start.
   assert.deepEqual(flyInStart(7, slot), flyInStart(7, slot));
+});
+
+// --- v3-M8: formation SHAPES (endless variety) ---------------------------
+
+test('pickFormationShape: waves 1-5 are always grid and draw NOTHING', () => {
+  let draws = 0;
+  const counting = () => { draws++; return 0; };
+  for (let w = 1; w <= 5; w++) {
+    assert.equal(pickFormationShape(w, counting), 'grid');
+  }
+  assert.equal(draws, 0, 'the shape channel must stay untouched before wave 6');
+});
+
+test('pickFormationShape: wave 6+ draws exactly once and returns a real shape', () => {
+  for (let w = 6; w <= 30; w++) {
+    let draws = 0;
+    const rng = () => { draws++; return 0.999; }; // last shape (stagger)
+    assert.equal(pickFormationShape(w, rng), 'stagger');
+    assert.equal(draws, 1);
+  }
+  const seen = new Set();
+  const rng = makeRng(11);
+  for (let i = 0; i < 400; i++) seen.add(pickFormationShape(12, rng));
+  for (const shape of FORMATION_SHAPES) {
+    assert.ok(seen.has(shape), `${shape} never picked`);
+  }
+});
+
+test('shapeSlots("grid") reproduces the centered formationSlots exactly', () => {
+  const rows = 4, cols = 8, sx = 68, sy = 46;
+  const grid = formationSlots(rows, cols, sx, sy);
+  const shaped = shapeSlots('grid', rows, cols, sx, sy);
+  assert.equal(shaped.length, grid.length);
+  const off = ((cols - 1) * sx) / 2;
+  for (let i = 0; i < grid.length; i++) {
+    assert.equal(shaped[i].x, grid[i].x - off);
+    assert.equal(shaped[i].y, grid[i].y);
+    assert.equal(shaped[i].col, grid[i].col);
+    assert.equal(shaped[i].row, grid[i].row);
+  }
+  // Unknown shape ids fall back to grid (defensive).
+  assert.deepEqual(shapeSlots('nope', rows, cols, sx, sy), shaped);
+});
+
+test('shapeSlots("wedge"): a V pointing down, count and rows preserved', () => {
+  const rows = 4, cols = 8, sx = 68, sy = 46;
+  const slots = shapeSlots('wedge', rows, cols, sx, sy);
+  assert.equal(slots.length, rows * cols);
+  // Every slot's row/col index survives (roster, guardian links, relayout).
+  const grid = shapeSlots('grid', rows, cols, sx, sy);
+  for (let i = 0; i < slots.length; i++) {
+    assert.equal(slots[i].row, grid[i].row);
+    assert.equal(slots[i].col, grid[i].col);
+    assert.equal(slots[i].y, grid[i].y);
+  }
+  // Row spans shrink toward the tip: each row is narrower than the one above.
+  const spanOf = (row) => {
+    const xs = slots.filter((s) => s.row === row).map((s) => s.x);
+    return Math.max(...xs) - Math.min(...xs);
+  };
+  for (let row = 1; row < rows; row++) {
+    assert.ok(spanOf(row) < spanOf(row - 1),
+      `wedge row ${row} not narrower than row ${row - 1}`);
+  }
+  assert.ok(spanOf(rows - 1) < spanOf(0) * 0.5, 'tip should be clearly narrow');
+  // Symmetric around x = 0.
+  for (const s of slots) {
+    const mirror = slots.find((o) => o.row === s.row
+      && Math.abs(o.x + s.x) < 1e-9);
+    assert.ok(mirror, `wedge slot (${s.x}) has no mirror`);
+  }
+});
+
+test('shapeSlots("pillars"): two vertical columns, count preserved', () => {
+  const rows = 4, cols = 8, sx = 68, sy = 46;
+  const slots = shapeSlots('pillars', rows, cols, sx, sy);
+  assert.equal(slots.length, rows * cols);
+  // Exactly TWO distinct x positions, mirrored around 0.
+  const xs = [...new Set(slots.map((s) => s.x))];
+  assert.equal(xs.length, 2);
+  assert.equal(xs[0], -xs[1]);
+  // Each pillar holds half the enemies (ceil/floor), stacked monotonically.
+  const left = slots.filter((s) => s.x === xs[0]).map((s) => s.y);
+  const right = slots.filter((s) => s.x === xs[1]).map((s) => s.y);
+  assert.equal(left.length, Math.ceil(32 / 2));
+  assert.equal(right.length, Math.floor(32 / 2));
+  for (const ys of [left, right]) {
+    for (let i = 1; i < ys.length; i++) {
+      assert.ok(ys[i] > ys[i - 1], 'pillar not stacked monotonically');
+    }
+  }
+  // The pillars fit the screen: the raw stack is compressed when it would
+  // run past the band (16 * 46 = 736 px would be too tall).
+  assert.ok(Math.max(...left, ...right) <= 620);
+  // Row-major grid indices survive (guardian links + relayout read them).
+  for (let i = 0; i < slots.length; i++) {
+    assert.equal(slots[i].col, i % cols);
+    assert.equal(slots[i].row, Math.floor(i / cols));
+  }
+});
+
+test('shapeSlots("stagger"): checkerboard rows offset by half a column', () => {
+  const rows = 4, cols = 8, sx = 68, sy = 46;
+  const slots = shapeSlots('stagger', rows, cols, sx, sy);
+  assert.equal(slots.length, rows * cols);
+  const xsOf = (row) => slots.filter((s) => s.row === row)
+    .map((s) => s.x).sort((a, b) => a - b);
+  const even = xsOf(0);
+  const odd = xsOf(1);
+  // Even rows sit on the base lattice; odd rows are shifted half a column.
+  assert.ok(Math.abs((odd[0] - even[0]) - sx / 2) < 1e-9);
+  for (let i = 1; i < even.length; i++) {
+    assert.ok(Math.abs((even[i] - even[0]) - i * sx) < 1e-9);
+  }
+  // Even rows share one lattice, odd rows the offset one (checkerboard).
+  assert.deepEqual(xsOf(0), xsOf(2));
+  assert.deepEqual(xsOf(1), xsOf(3));
+  // The bounding box stays centered on x = 0.
+  const all = slots.map((s) => s.x);
+  const mid = (Math.max(...all) + Math.min(...all)) / 2;
+  assert.ok(Math.abs(mid) <= sx / 4 + 1e-9);
 });

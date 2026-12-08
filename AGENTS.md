@@ -36,11 +36,21 @@ scene), `src/entities/`, `src/audio/`, `src/ui/`. Keep game rules and data
 (waves, enemy stats, upgrades, prices, save format, scoring) in plain modules
 under `src/logic/` that don't use Phaser, so they can be tested in Node.
 
+Keep files under about 500 lines. When a file you're working on grows past
+that, split it by responsibility in the same milestone.
+
 Keep `window.game` (the Phaser game) exposed; the test tools rely on it.
 
 ## Commands
 
 - Unit tests: `node --test tests/` (Node's built-in runner, no packages).
+- Always redirect long test output to a log file and grep/read it instead of
+  scrolling or re-running, e.g. `node scripts/play.mjs tests/e2e/*.json
+  >shots/e2e.log 2>&1; tail -1 shots/e2e.log` then
+  `grep -B2 -A8 FAIL shots/e2e.log` to inspect failures.
+- Scratch files (logs, diagnostic specs, probe scripts) go in `shots/`, which
+  git ignores; overwrite them instead of deleting. Never put a diagnostic spec
+  in `tests/e2e/`: everything there runs in the full suite.
 - Syntax check a file: `node --check src/path/file.js`. There is no linter in
   this repo; don't run `npx` anything.
 - Input and UI tests: `node scripts/play.mjs tests/e2e/<spec>.json` (or several
@@ -86,12 +96,16 @@ looking at, not committing.
    behavior was meant to change (e.g. a new screen size or save format), and keep
    what it checks. Never delete or weaken a check just to make it pass.
 4. You took screenshots of the screens the milestone touched, at desktop and
-   phone sizes, opened them, and they show what the milestone promised.
+   phone sizes, opened them, and they show what the milestone promised. For
+   anything that changes gameplay or the HUD, also screenshot a busy late wave
+   on a phone (e.g. `scripts/shot.sh "scene=Game&wave=12&god=1&seed=3"
+   shots/busy.png 9000 390x844`) and check that nothing overlaps the HUD.
 5. `PROGRESS.md` has an entry (written by the orchestrator): milestone, what was
    done, how it was checked, known issues.
 6. A commit naming the milestone, then `git push`. In this repo, committing and
    pushing the current feature branch after each finished milestone is expected
-   without asking.
+   without asking. Stage files by name (`git add src/x.js tests/x.test.js`),
+   not whole folders, so a commit only holds its own milestone.
 
 ## Editing safely
 
@@ -127,6 +141,9 @@ looking at, not committing.
 - Do only the task you were given. Don't start subagents of your own, and don't
   edit `PROGRESS.md`.
 - Report what you changed, which checks you ran and their actual output.
+- Stay on your task. If a test fails for a reason outside it (a flaky test,
+  timing, the test tools), try twice, then stop and report it back with what
+  you found. The orchestrator decides what to do; don't spend hours on it.
 - When you fix a reviewer's findings, check each claim against the code first.
   Reviewers are sometimes wrong; if a claim is wrong, say so and don't change the
   code for it.

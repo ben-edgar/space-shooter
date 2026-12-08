@@ -1,0 +1,417 @@
+[
+ {
+  "name": "M5: ?wave=8&seed=1 fields flinkers, guardians and miners; guardians carry shield 2 + a linked ally; no elites before wave 10",
+  "viewport": "small",
+  "query": "scene=Game&wave=8&seed=1&god=1&tutorial=0",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "expectScene": "Game"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 32",
+    "timeout": 8000
+   },
+   {
+    "name": "the M5 trio is present",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const types = new Set(g.enemies.group.getChildren().filter((e) => e.active).map((e) => e.type)); return [types.has('flinker'), types.has('guardian'), types.has('miner')]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "every guardian has shield 2 and a living linked ally in its row",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const gs = g.enemies.group.getChildren().filter((e) => e.active && e.type === 'guardian'); return [gs.length > 0, gs.every((e) => e.shield === 2 && e.linkedAlly && e.linkedAlly.active && e.linkedAlly.linkedFrom === e && e.linkedAlly.slotRow === e.slotRow)]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "the shield ring visual exists and is visible",
+    "eval": "window.game.scene.getScene('Game').enemies.group.getChildren().filter((e) => e.active && e.type === 'guardian').every((e) => e.shieldRing && e.shieldRing.visible)",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "no elites before wave 10",
+    "eval": "window.game.scene.getScene('Game').enemies.group.getChildren().every((e) => !e.active || e.elite !== true)",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "shot": "shots/e2e-m5-wave8.png"
+   }
+  ]
+ },
+ {
+  "name": "M5: flinker flips hue every 2.5s with a glow telegraph before the flip",
+  "viewport": "small",
+  "query": "scene=Game&wave=8&seed=1&god=1&tutorial=0",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 32",
+    "timeout": 8000
+   },
+   {
+    "name": "grab a flinker and remember its starting hue/texture",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); window.__f = g.enemies.group.getChildren().find((e) => e.active && e.type === 'flinker'); if (!window.__f) return false; window.__fHue0 = window.__f.hue; window.__fTex0 = window.__f.texture.key; return true; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "the 400ms telegraph glow shows (scale swells) within one cycle",
+    "waitFor": "window.__f.active && window.__f.flinkTelegraph === true && window.__f.scaleX > 1.1",
+    "timeout": 5000
+   },
+   {
+    "name": "the hue flips within 3s and the sprite swaps texture with it",
+    "waitFor": "window.__f.active && window.__f.hue !== window.__fHue0 && window.__f.texture.key !== window.__fTex0",
+    "timeout": 4000
+   },
+   {
+    "name": "the flinker hue is always a legal hue and its clock keeps running",
+    "eval": "(() => { const f = window.__f; return [f.hue === 0xff2bd6 || f.hue === 0x22e6ff, f.flinkIndex >= 1, f.scaleX === 1 || f.flinkTelegraph === true]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "M5: guardian link blocks ALL damage to its ally until the guardian dies",
+  "viewport": "small",
+  "query": "scene=Game&wave=8&seed=1&god=1&tutorial=0",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 32",
+    "timeout": 8000
+   },
+   {
+    "name": "pick a guardian and its linked ally; the first hit chips the SHIELD, not the core",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); window.__g = g.enemies.group.getChildren().find((e) => e.active && e.type === 'guardian'); window.__ally = window.__g.linkedAlly; window.__allyHp0 = window.__ally.hp; const applied = g.debugHitType('guardian', 1, (e) => e === window.__g); return [applied, window.__g.hp === 3, window.__g.shield === 1]; })()",
+    "expect": {
+     "equals": [
+      1,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "hits on the linked ally are BLOCKED while the guardian lives (hp unchanged, nothing counted)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const applied = g.debugHitType(window.__ally.type, 3, (e) => e === window.__ally); return [applied, window.__ally.active, window.__ally.hp === window.__allyHp0]; })()",
+    "expect": {
+     "equals": [
+      0,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "finish the guardian (2 shield + 3 core hits all land)",
+    "eval": "window.game.scene.getScene('Game').debugHitType('guardian', 4, (e) => e === window.__g)",
+    "expect": {
+     "equals": 4
+    }
+   },
+   {
+    "name": "the link is broken: the guardian is gone and the ally takes damage again",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const applied = g.debugHitType(window.__ally.type, 1, (e) => e === window.__ally); return [!window.__g.active, window.__ally.linkedFrom === null, applied >= 1]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "M5: a body slam still hits the player but a LINKED ally survives the contact; once its guardian dies the same contact kills it",
+  "viewport": "small",
+  "query": "scene=Game&wave=8&seed=1&tutorial=0",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 32",
+    "timeout": 8000
+   },
+   {
+    "name": "freeze the ship against stray hits, top up lives so no stray can end the run, and pick a settled guardian + its settled linked ally",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); g.invulnUntil = g.time.now + 600000; g.lives = { lives: 99 }; window.__lives0 = 99; const gs = g.enemies.group.getChildren().find((e) => e.active && e.type === 'guardian' && e.linkedAlly && e.linkedAlly.active && e.linkedAlly.state === 'formation'); if (!gs) return false; window.__g = gs; window.__ally = gs.linkedAlly; window.__allyHp0 = window.__ally.hp; return true; })()",
+    "timeout": 8000
+   },
+   {
+    "name": "drive the ally onto the ship: a real 'diving' state with a dive path pinned to the player, so the physics overlap fires honestly",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const ally = window.__ally; g.tweens.killTweensOf(ally); ally.flyInTween = null; ally.state = 'diving'; ally.dive = { effMs: 0, duration: 1e9, shotsFired: 999, path: { pointAt: () => ({ x: g.player.sprite.x, y: g.player.sprite.y }) } }; for (const b of [...g.enemyBullets.group.getChildren()]) { if (b.active) b.destroy(); } g.mines.sweep(); g.invulnUntil = 0; ally.setPosition(g.player.sprite.x, g.player.sprite.y); return [ally.active, ally.hp === window.__allyHp0]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "the contact lands: the player loses a life",
+    "waitFor": "window.game.scene.getScene('Game').lives.lives < window.__lives0",
+    "timeout": 5000
+   },
+   {
+    "name": "...but the shielded ally SURVIVES with hp unchanged (the link is absolute; a body slam is not a kill through the link)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [window.__ally.active, window.__ally.hp === window.__allyHp0, g.lives.lives === window.__lives0 - 1]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "wait for the ship to come back so a second contact can fire",
+    "waitFor": "!window.game.scene.getScene('Game').player.dead",
+    "timeout": 5000
+   },
+   {
+    "name": "kill the guardian (shield 2 + core 3), breaking the link, then clear i-frames for the second contact",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const applied = g.debugHitType('guardian', 5, (e) => e === window.__g); for (const b of [...g.enemyBullets.group.getChildren()]) { if (b.active) b.destroy(); } g.mines.sweep(); g.invulnUntil = 0; return [!window.__g.active, window.__ally.linkedFrom === null, applied === 5]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "the same contact now kills the once-shielded ally (and hits the player again)",
+    "waitFor": "!window.__ally.active",
+    "timeout": 5000
+   },
+   {
+    "name": "the kill was real: lives dropped again",
+    "eval": "window.game.scene.getScene('Game').lives.lives === window.__lives0 - 2",
+    "expect": {
+     "equals": true
+    }
+   }
+  ]
+ },
+ {
+  "name": "M5: a miner hovers high and drops mines that drift down at ~70 px/s",
+  "viewport": "small",
+  "query": "scene=Game&wave=8&seed=1&god=1&tutorial=0",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 32",
+    "timeout": 8000
+   },
+   {
+    "name": "miners leave the grid and hover around 35% of the playfield",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const ms = g.enemies.group.getChildren().filter((e) => e.active && e.type === 'miner'); return ms.length > 0 && ms.some((e) => e.state === 'hovering' && Math.abs(e.y - g.playfield.y - g.playfield.height * 0.35) < 30); })()",
+    "timeout": 20000
+   },
+   {
+    "name": "a mine appears under a miner",
+    "waitFor": "window.game.scene.getScene('Game').mines.group.countActive(true) >= 1",
+    "timeout": 10000
+   },
+   {
+    "name": "snapshot one mine",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); window.__m = g.mines.group.getChildren().find((m) => m.active); if (!window.__m) return false; window.__m0 = { x: window.__m.x, y: window.__m.y, t: g.time.now, hue: window.__m.hue }; return true; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "wait": 700
+   },
+   {
+    "name": "the mine drifted DOWN ~70 px/s (±15 px/s tolerance) and swayed only a little sideways",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); if (!window.__m.active) return 'gone'; const dt = (g.time.now - window.__m0.t) / 1000; const dy = window.__m.y - window.__m0.y; const dx = Math.abs(window.__m.x - window.__m0.x); return [dy / dt > 55 && dy / dt < 85, dx < 20]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "the mine inherited a legal hue and is marked as a mine",
+    "eval": "[window.__m0.hue === 0xff2bd6 || window.__m0.hue === 0x22e6ff, window.__m.isMine === true, window.__m.hp === 1]",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "M5: wrong-hue shots pass through a mine; a MATCHING-hue shot destroys it",
+  "viewport": "small",
+  "query": "scene=Game&wave=8&seed=1&god=1&tutorial=0",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').mines.group.countActive(true) >= 1",
+    "timeout": 15000
+   },
+   {
+    "name": "grab a mine and fire a WRONG-hue shot right at it",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); window.__m = g.mines.group.getChildren().find((m) => m.active); if (!window.__m) return false; const wrong = window.__m.hue === 0xff2bd6 ? 0x22e6ff : 0xff2bd6; g.bullets.fire(window.__m.x, window.__m.y, wrong); return true; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "wait": 400
+   },
+   {
+    "name": "the wrong-hue shot passed through: the mine survives",
+    "eval": "window.__m.active === true",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "now fire a MATCHING-hue shot at it",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); g.bullets.fire(window.__m.x, window.__m.y, window.__m.hue); return true; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "the mine is destroyed by the matching shot",
+    "waitFor": "window.__m.active === false",
+    "timeout": 3000
+   },
+   {
+    "shot": "shots/e2e-m5-mines.png"
+   }
+  ]
+ },
+ {
+  "name": "M5: elites exist at wave 12 — flagged, ringed, with doubled hp",
+  "viewport": "small",
+  "query": "scene=Game&wave=12&seed=1&god=1&tutorial=0",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 32",
+    "timeout": 8000
+   },
+   {
+    "name": "at least one elite spawned (12% of 32 spawns)",
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.getChildren().some((e) => e.active && e.elite === true)",
+    "timeout": 10000
+   },
+   {
+    "name": "the elite wears a visible glowing ring outline",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const el = g.enemies.group.getChildren().find((e) => e.active && e.elite === true); window.__el = el; return !!el.eliteRing && el.eliteRing.visible; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "the elite's hp is exactly double its type's base hp",
+    "eval": "(() => { const base = { diver: 1, sniper: 2, kamikaze: 1, tank: 4, splitter: 1, flinker: 2, guardian: 3, miner: 2 }; window.__elHp = window.__el.hp; return base[window.__el.type] * 2 === window.__elHp; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "not every spawn is elite (the rest stay normal)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const alive = g.enemies.group.getChildren().filter((e) => e.active); return [alive.filter((e) => e.elite).length >= 1, alive.filter((e) => !e.elite).length >= 1]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "shot": "shots/e2e-m5-elites.png"
+   }
+  ]
+ },
+ {
+  "name": "M5: the demo autopilot copes — wave 12 with elites, guardians, flinkers and mines keeps killing",
+  "viewport": "small",
+  "query": "scene=Game&demo=1&wave=12&seed=1&god=1",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "expectScene": "Game"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 32",
+    "timeout": 10000
+   },
+   {
+    "name": "snapshot the mine spawn counter before the demo fight window",
+    "eval": "(() => { window.__mines0 = window.game.scene.getScene('Game').mines.totalSpawned; return typeof window.__mines0 === 'number'; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "the autopilot is making kills (not stalled on shields or flippers)",
+    "waitFor": "window.game.scene.getScene('Game').score >= 150",
+    "timeout": 60000
+   },
+   {
+    "name": "mines were really dropped during the demo fight (the spawn counter grew)",
+    "waitFor": "window.game.scene.getScene('Game').mines.totalSpawned > window.__mines0",
+    "timeout": 30000
+   },
+   {
+    "name": "the counter confirms >= 1 spawn total and never wedged the demo (the game is still running)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.mines.totalSpawned >= 1, g.scene.isActive()]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   }
+  ]
+ }
+]

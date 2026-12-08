@@ -1,0 +1,308 @@
+[
+ {
+  "name": "music: menus play the menu track, switching never stacks two tracks",
+  "viewport": "small",
+  "query": "scene=Title&tutorial=0",
+  "steps": [
+   {
+    "waitFor": "window.__musicState && window.__musicState().track === 'menu'",
+    "timeout": 5000,
+    "_comment": "Title = menu track (contract)"
+   },
+   {
+    "eval": "window.__musicState().activeTracks.length <= 1",
+    "expect": {
+     "equals": true
+    },
+    "_comment": "never more than one active track (0 when the browser has no audio)"
+   },
+   {
+    "press": "Space"
+   },
+   {
+    "waitForScene": "ShipSelect",
+    "timeout": 3000
+   },
+   {
+    "name": "after the first gesture the scheduler actually runs (not vacuously true)",
+    "waitFor": "window.__musicState().schedulerRunning === true",
+    "timeout": 5000
+   },
+   {
+    "name": "live voice set is bounded (no orphan oscillators)",
+    "waitFor": "new Promise(r=>setTimeout(()=>r(window.__musicState().voices <= 48),3000))",
+    "timeout": 8000
+   },
+   {
+    "eval": "[window.__musicState().track, window.__musicState().activeTracks.length <= 1]",
+    "expect": {
+     "equals": [
+      "menu",
+      true
+     ]
+    }
+   },
+   {
+    "goto": "scene=Settings"
+   },
+   {
+    "waitForScene": "Settings",
+    "timeout": 3000
+   },
+   {
+    "eval": "[window.__musicState().track, window.__musicState().activeTracks.length <= 1]",
+    "expect": {
+     "equals": [
+      "menu",
+      true
+     ]
+    }
+   },
+   {
+    "goto": "scene=GameOver"
+   },
+   {
+    "waitForScene": "GameOver",
+    "timeout": 3000
+   },
+   {
+    "eval": "[window.__musicState().track, window.__musicState().activeTracks.length <= 1]",
+    "expect": {
+     "equals": [
+      "menu",
+      true
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "music: Game plays the game track, boss waves the boss track, back to game after",
+  "viewport": "small",
+  "query": "scene=Game&seed=1&god=1&tutorial=0",
+  "steps": [
+   {
+    "waitFor": "window.game.scene.getScene('Game').waveCardStart === null",
+    "timeout": 10000
+   },
+   {
+    "wait": 300
+   },
+   {
+    "eval": "[window.__musicState().track, window.__musicState().activeTracks.length <= 1]",
+    "expect": {
+     "equals": [
+      "game",
+      true
+     ]
+    }
+   },
+   {
+    "goto": "scene=Game&wave=5"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game') && window.game.scene.getScene('Game').waveNumber === 5",
+    "timeout": 10000
+   },
+   {
+    "wait": 300,
+    "_comment": "the poll lands within a frame or two of the WARNING card"
+   },
+   {
+    "eval": "[window.__musicState().track, window.__musicState().activeTracks.length <= 1]",
+    "expect": {
+     "equals": [
+      "boss",
+      true
+     ]
+    }
+   },
+   {
+    "goto": "scene=Game&wave=6"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game') && window.game.scene.getScene('Game').waveNumber === 6",
+    "timeout": 10000
+   },
+   {
+    "wait": 300
+   },
+   {
+    "eval": "window.__musicState().track",
+    "expect": {
+     "equals": "game"
+    },
+    "_comment": "non-boss waves go back to the game track"
+   }
+  ]
+ },
+ {
+  "name": "music: chain layers \u2014 >=5 layer A, >=10 layer B (via ?chain=)",
+  "viewport": "small",
+  "query": "scene=Game&seed=1&god=1&chain=5&tutorial=0",
+  "steps": [
+   {
+    "waitFor": "window.game.scene.getScene('Game').waveCardStart === null",
+    "timeout": 10000
+   },
+   {
+    "wait": 300
+   },
+   {
+    "eval": "[window.__musicState().layerA, window.__musicState().layerB]",
+    "expect": {
+     "equals": [
+      true,
+      false
+     ]
+    }
+   },
+   {
+    "goto": "scene=Game&seed=1&god=1&chain=10"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game') && window.game.scene.getScene('Game').waveNumber >= 1",
+    "timeout": 10000
+   },
+   {
+    "wait": 400
+   },
+   {
+    "eval": "[window.__musicState().layerA, window.__musicState().layerB]",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "goto": "scene=Game&seed=1&god=1&chain=4"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game') && window.game.scene.getScene('Game').waveNumber >= 1",
+    "timeout": 10000
+   },
+   {
+    "wait": 400
+   },
+   {
+    "eval": "[window.__musicState().layerA, window.__musicState().layerB]",
+    "expect": {
+     "equals": [
+      false,
+      false
+     ]
+    },
+    "_comment": "below both thresholds: no layers"
+   }
+  ]
+ },
+ {
+  "name": "music: the SETTINGS music slider sets, applies and persists across a reload",
+  "viewport": "small",
+  "query": "scene=Settings&tutorial=0",
+  "steps": [
+   {
+    "waitFor": "Boolean(window.game.scene.getScene('Settings') && window.game.scene.getScene('Settings').musicHit)",
+    "timeout": 5000
+   },
+   {
+    "tapObject": "window.game.scene.getScene('Settings').musicHit",
+    "_comment": "a center tap on the track = 50%"
+   },
+   {
+    "wait": 200
+   },
+   {
+    "eval": "JSON.parse(localStorage.getItem('huebreaker.save.v2')).settings.musicVolume",
+    "expect": {
+     "equals": 0.5
+    }
+   },
+   {
+    "eval": "window.game.scene.getScene('Settings').musicPercentText.text",
+    "expect": {
+     "contains": "50"
+    }
+   },
+   {
+    "eval": "window.__musicState().musicVolume",
+    "expect": {
+     "equals": 0.5
+    },
+    "_comment": "the engine's bus level followed the slider live"
+   },
+   {
+    "press": "ArrowLeft",
+    "_comment": "the tap left the cursor on the MUSIC row: step down 10% -> 40%"
+   },
+   {
+    "eval": "JSON.parse(localStorage.getItem('huebreaker.save.v2')).settings.musicVolume",
+    "expect": {
+     "equals": 0.4
+    }
+   },
+   {
+    "reload": true
+   },
+   {
+    "waitFor": "Boolean(window.game.scene.getScene('Settings') && window.game.scene.getScene('Settings').musicHit)",
+    "timeout": 5000
+   },
+   {
+    "eval": "[JSON.parse(localStorage.getItem('huebreaker.save.v2')).settings.musicVolume, window.game.scene.getScene('Settings').save.settings.musicVolume, window.__musicState().musicVolume]",
+    "expect": {
+     "equals": [
+      0.4,
+      0.4,
+      0.4
+     ]
+    },
+    "_comment": "storage, the scene's save AND the engine all agree after reload"
+   }
+  ]
+ },
+ {
+  "name": "music: M mutes BOTH buses (sfx seam + music state), and back",
+  "viewport": "small",
+  "query": "scene=Title&tutorial=0",
+  "steps": [
+   {
+    "waitFor": "window.__musicState && window.__musicState().track === 'menu'",
+    "timeout": 5000
+   },
+   {
+    "press": "M"
+   },
+   {
+    "wait": 100
+   },
+   {
+    "eval": "[window.__muted, window.__musicState().muted]",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    },
+    "_comment": "__muted is the shared sfx+music mute; the music engine reports muted too"
+   },
+   {
+    "press": "M"
+   },
+   {
+    "wait": 100
+   },
+   {
+    "eval": "[window.__muted, window.__musicState().muted]",
+    "expect": {
+     "equals": [
+      false,
+      false
+     ]
+    }
+   }
+  ]
+ }
+]

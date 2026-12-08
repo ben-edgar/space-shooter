@@ -1,0 +1,58 @@
+{
+  "name": "M12 feel: damage numbers, hit-stop, low-life, wave-clear slide, fps overlay",
+  "viewport": "390x844",
+  "query": "scene=Game&wave=12&god=1&tutorial=0&fps=1&seed=7",
+  "steps": [
+    { "waitFor": "window.game && window.game.scene.isActive('Game')", "timeout": 8000 },
+    {
+      "name": "the formation has launched (card done, enemies alive)",
+      "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.waveCardStart === null && g.enemies.group.getChildren().some(e => e.active); })()",
+      "timeout": 6000
+    },
+    {
+      "name": "a NON-FATAL hit on a 4+ hp tank spawns a capped damage number",
+      "eval": "(() => { const g = window.game.scene.getScene('Game'); const before = g.activeDamageNumbers; const n = g.debugHitType('tank', 1, e => e.maxHp >= 4 && e.hp >= 2); return n >= 1 && g.activeDamageNumbers > before && g.activeDamageNumbers <= 8; })()",
+      "expect": { "equals": true }
+    },
+    { "shot": "shots/m12-damage.png" },
+    {
+      "name": "damage numbers never exceed their cap of 8",
+      "eval": "(() => { const g = window.game.scene.getScene('Game'); for (let i = 0; i < 12; i++) g.debugHitType('tank', 1, e => e.maxHp >= 4 && e.hp >= 2); return g.activeDamageNumbers <= 8; })()",
+      "expect": { "equals": true }
+    },
+    {
+      "name": "a TANK kill arms the 60ms hit-stop (counter + physics holder)",
+      "eval": "(() => { const g = window.game.scene.getScene('Game'); const before = g.hitStops; const n = g.debugHitType('tank', 4); return n >= 1 && g.hitStops > before && g.hitStops >= 1; })()",
+      "expect": { "equals": true }
+    },
+    {
+      "name": "the hit-stop releases itself (no stale freeze holder)",
+      "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.hitStopUntil === null && !g.physicsPausedByHitStop; })()",
+      "timeout": 2000
+    },
+    {
+      "name": "low-life (debugLowLife): 1 life -> red LIVES text + vignette up",
+      "eval": "(() => { const g = window.game.scene.getScene('Game'); g.debugLowLife(); return g.lives.lives === 1 && g.livesText.style.color === '#ff5566' && g.lowLifeVignette.visible === true; })()",
+      "expect": { "equals": true }
+    },
+    { "wait": 350 },
+    { "shot": "shots/m12-lowlife.png" },
+    {
+      "name": "killing the formation triggers the wave-clear slide (poll: kill stragglers/splitlings as they appear)",
+      "waitFor": "(() => { const g = window.game.scene.getScene('Game'); g.debugKillN(99); return g.waveClearUntil !== null && Array.isArray(g.waveClearText); })()",
+      "timeout": 5000
+    },
+    { "wait": 150 },
+    { "shot": "shots/m12-waveclear.png" },
+    {
+      "name": "the upgrade card waits for the slide, then comes up",
+      "waitFor": "window.game.scene.getScene('Game').upgradeScreen !== null",
+      "timeout": 3000
+    },
+    {
+      "name": "the ?fps=1 overlay shows a median reading",
+      "eval": "(() => { const t = window.game.scene.getScene('Game').fpsText; return !!(t && t.visible && /med \\d/.test(t.text)); })()",
+      "expect": { "equals": true }
+    }
+  ]
+}

@@ -5,13 +5,19 @@ import { canDamage, flipHue } from './hues.js';
 
 /**
  * Normalize a target list: entries may be plain x numbers (pre-M4 callers)
- * or {x, hue} objects. Plain numbers become {x, hue: null}.
- * @param {Array<number|{x: number, hue?: number|null}>} targets
- * @returns {Array<{x: number, hue: number|null}>}
+ * or {x, hue} objects. Plain numbers become {x, hue: null}. The `shielded`
+ * flag (v3 M5: a living guardian's linked ally) is preserved when present.
+ * @param {Array<number|{x: number, hue?: number|null, shielded?: boolean}>} targets
+ * @returns {Array<{x: number, hue: number|null, shielded: boolean}>}
  */
 function normalizeTargets(targets) {
   return (targets ?? []).map((t) => (
-    typeof t === 'number' ? { x: t, hue: null } : { x: t.x, hue: t.hue ?? null }
+    typeof t === 'number' ? { x: t, hue: null, shielded: false }
+      : {
+        x: t.x,
+        hue: t.hue ?? null,
+        shielded: t.shielded === true,
+      }
   ));
 }
 
@@ -248,7 +254,13 @@ export function autopilotDecide(shipX, targetXs, opts = {}) {
     worldWidth = null, worldLeft = 0, edgeMargin = 12, bandHalfWidth = 44,
     dangerHeight = 260, currentHue = null, now = 0, lastFlipAt = null,
     flipCooldownMs = 600, committedHue = null } = opts;
-  const targets = normalizeTargets(targetXs);
+  const all = normalizeTargets(targetXs);
+  // Guardian links (v3 M5): a shielded target takes NO damage while its
+  // guardian lives — engage around it while any unshielded target exists
+  // (and fall back to the full list when nothing else is left, so the demo
+  // never stalls on an empty target pool).
+  const unshielded = all.filter((t) => !t.shielded);
+  const targets = unshielded.length > 0 ? unshielded : all;
   const target = chooseEngagement(targets, shipX, committedHue);
   const targetX = target ? target.x : null;
   const targetHue = target ? target.hue : null;

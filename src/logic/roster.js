@@ -109,6 +109,18 @@ export function splitlingDiveParams(rng = Math.random) {
   };
 }
 
+// --- Miner (v3 M5) ----------------------------------------------------------------
+/** Where a miner parks: y = this fraction of the playfield height. */
+export const MINER_HOVER_RATIO = 0.35;
+/** Gap between two mine drops while a miner lives (ms). DESIGN: 1.8 s. */
+export const MINER_DROP_MS = 1800;
+/** A miner's hover sway: horizontal amplitude in px (small, it holds station). */
+export const MINER_SWAY_AMPLITUDE = 26;
+/** A miner's hover sway period (ms). */
+export const MINER_SWAY_PERIOD_MS = 3200;
+/** First mine drop after the miner settles into its hover (ms). */
+export const MINER_FIRST_DROP_MS = 900;
+
 /**
  * One type id per enemy of a wave: `count` independent pickTypeFor draws.
  * Deterministic for a given rng stream, so ?seed=N fixes the whole roster.

@@ -6,11 +6,14 @@
 /* global Phaser */
 import Starfield from '../entities/Starfield.js';
 import { initSfx } from '../audio/Sfx.js';
+import { initMusic, setTrack } from '../audio/Music.js';
+import { trackForScene } from '../logic/music.js';
 import { wireMuteToggle } from '../audio/muteKey.js';
 import { wireFullscreen } from '../ui/fullscreen.js';
 import { isTouchDevice } from '../ui/touch.js';
 import { baseOf, onViewportResize } from '../ui/viewport.js';
-import { loadSave, saveGame, recordRunResult } from '../logic/save.js';
+import { loadSave, saveGame, foldRun } from '../logic/save.js';
+import { dailyKey } from '../logic/daily.js';
 import { neonText } from '../ui/neonText.js';
 
 // Space-hold arming: a SPACE held during the final explosion must not skip
@@ -39,7 +42,27 @@ export default class GameOver extends Phaser.Scene {
     const shardsEarned = data && typeof data.shards === 'number'
       && Number.isFinite(data.shards) && data.shards > 0
       ? Math.floor(data.shards) : 0;
+    // Best hue chain this run (v3-M7): same defensive read.
+    const bestChain = data && typeof data.bestChain === 'number'
+      && Number.isFinite(data.bestChain) && data.bestChain > 0
+      ? Math.floor(data.bestChain) : 0;
+    // v3-M10: the run's observables (missions/stats fold) and the daily
+    // flag/key (recordDailyBest instead of the global high score). Absent
+    // fields degrade to "a normal run with no observables" — the save.json
+    // specs start GameOver directly with just score/shards.
+    const runStats = data && typeof data.runStats === 'object'
+      && data.runStats !== null ? data.runStats : undefined;
+    const daily = Boolean(data && data.daily);
+    // v3-M10 defensive: a daily started WITHOUT a key ({daily:true} only) would
+    // otherwise read dailyBestKey as undefined below and display "DAILY BEST 0"
+    // while foldRun banks the score under TODAY's dailyKey() — default the key
+    // here too so the fold and the display always agree.
+    const dailyDateKey = data && typeof data.dailyKey === 'string'
+      ? data.dailyKey : (daily ? dailyKey() : undefined);
     initSfx();
+    // v3-M9: game over settles back onto the menu track.
+    initMusic();
+    setTrack(trackForScene('GameOver'));
     // Touch devices get the touch retry hint and tap-to-retry (M2).
     this.touch = isTouchDevice();
     this.starfield = new Starfield(this); // keep the neon-night consistency
@@ -47,20 +70,53 @@ export default class GameOver extends Phaser.Scene {
     wireFullscreen(this);
 
     // Fold this run into the save and persist it (maybe beating the high
-    // score) before rendering anything. loadSave handles missing storage and
-    // the v1 high-score key; saveGame only stamps the current version.
+    // score, maybe finishing missions) before rendering anything.
+    // loadSave handles missing storage and the v1 high-score key; saveGame
+    // only stamps the current version. foldRun ALSO reports the missions
+    // completed this run and their shard bonus — the bonus is already
+    // inside updated.shards (no double count: the display lines below show
+    // the run haul and the mission rewards separately, and TOTAL reads the
+    // folded save).
     const storage = persistentStorage();
     const loaded = loadSave(storage);
-    const updated = recordRunResult(loaded, { score, shardsEarned });
+    const folded = foldRun(loaded, {
+      score, shardsEarned, bestChain, runStats, daily, dailyKey: dailyDateKey,
+    });
+    const updated = folded.save;
+    const completedMissions = folded.completedMissions;
     saveGame(storage, updated);
     // Exposed for e2e/debug: the save as persisted after this run.
     this.saveData = updated;
+    this.completedMissions = completedMissions;
     const displayScore = Number.isFinite(score) && score > 0 ? Math.floor(score) : 0;
+    // v3-M10 daily bookkeeping: today's key and the record before/after
+    // this run (the per-date DAILY BEST — daily runs never touch the
+    // global high score, so the HIGH SCORE line becomes the DAILY BEST).
+    const dailyBestKey = daily ? dailyDateKey : null;
+    const prevDailyBest = dailyBestKey
+      ? (loaded.dailyBests?.[dailyBestKey] ?? 0) : 0;
+    const newDailyBest = dailyBestKey
+      ? (updated.dailyBests?.[dailyBestKey] ?? 0) : 0;
     const result = {
       score: displayScore,
       highScore: updated.highScore,
-      isNewHighScore: updated.highScore > loaded.highScore && displayScore > 0,
+      // Dailies never claim the NEW HIGH SCORE flourish (their record is
+      // the per-date DAILY BEST line below).
+      isNewHighScore: !daily && updated.highScore > loaded.highScore
+        && displayScore > 0,
     };
+    // e2e seam: this run beat the previous global best.
+    this.newBest = result.isNewHighScore;
+    // v3-M11: Reduced Flashing (the save, folded below) keeps the new-best
+    // moment calm — the score still counts up, but no shimmer particles and
+    // no pulsing flourish.
+    this.reducedFlash = loaded.settings.reducedFlash === true;
+    /** e2e seam: the count-up tween has finished (or never ran). */
+    this.scoreCountDone = true;
+    // Reviewer fix: reset the shimmer latch too, or a SECOND new-best in
+    // the same page session (play again → beat the new record) would show
+    // no shimmer.
+    this.shimmerEmitted = false;
 
     // M7: layered-stroke glow instead of a shadow blur (no box artifact).
     // All positions are re-applied against the base rect on every resize.
@@ -77,7 +133,47 @@ export default class GameOver extends Phaser.Scene {
       color: '#ffffff',
     }).setOrigin(0.5);
 
+    // v3-M11 new-high-score effects: the score number COUNTS UP from 0 to
+    // the run's score (a ~1s tween), and when it lands a small particle
+    // shimmer bursts around it (skipped under Reduced Flashing). A run that
+    // didn't beat the best keeps the old instant reveal — the flourish is
+    // for records only.
+    if (result.isNewHighScore) {
+      this.scoreCountDone = false;
+      this.scoreText.setText('FINAL SCORE 0');
+      const counter = { v: 0 };
+      this.tweens.add({
+        targets: counter,
+        v: result.score,
+        duration: 1000,
+        ease: 'Cubic.easeOut',
+        onUpdate: () => {
+          this.scoreText.setText(`FINAL SCORE ${Math.round(counter.v)}`);
+        },
+        onComplete: () => {
+          this.scoreText.setText(`FINAL SCORE ${result.score}`);
+          this.scoreCountDone = true;
+          if (!this.reducedFlash) this.burstShimmer();
+        },
+      });
+    }
+
     this.highText = this.add.text(0, 0, `HIGH SCORE ${result.highScore}`, {
+      fontFamily: 'monospace',
+      fontSize: '16px',
+      color: '#9aa0b4',
+    }).setOrigin(0.5);
+    // v3-M10 daily: the HIGH SCORE line becomes TODAY'S per-date record.
+    // Phaser reuses this scene instance, so set the flag every time: a
+    // stale true would turn the next normal run's retry into a daily.
+    this.isDaily = daily;
+    if (daily) {
+      this.highText.setText(`DAILY BEST ${newDailyBest}`);
+    }
+
+    // v3-M7: the best hue chain ever (the save's stat AFTER this run's
+    // fold-in — a record run shows its own chain).
+    this.chainText = this.add.text(0, 0, `BEST CHAIN ×${updated.bestChain}`, {
       fontFamily: 'monospace',
       fontSize: '16px',
       color: '#9aa0b4',
@@ -96,24 +192,55 @@ export default class GameOver extends Phaser.Scene {
       color: '#9aa0b4',
     }).setOrigin(0.5);
 
-    if (result.isNewHighScore) {
-      // New record: a gold pulse flourish.
+    if (result.isNewHighScore || (daily && newDailyBest > prevDailyBest
+      && displayScore > 0)) {
+      // New record: a gold pulse flourish (the daily's own record when a
+      // daily beat today's best).
       // Same-hue stroke glow on a single object: the pulse tween scales
       // this text, so it can't use the multi-layer helper.
-      this.flourish = this.add.text(0, 0, 'NEW HIGH SCORE!', {
-        fontFamily: 'monospace',
-        fontSize: '20px',
-        fontStyle: 'bold',
-        color: '#ffd23f',
-      }).setOrigin(0.5);
-      this.tweens.add({
-        targets: this.flourish,
-        scale: 1.12,
-        duration: 350,
-        yoyo: true,
-        repeat: -1,
-        ease: 'Sine.easeInOut',
-      });
+      this.flourish = this.add.text(0, 0,
+        daily ? 'NEW DAILY BEST!' : 'NEW HIGH SCORE!', {
+          fontFamily: 'monospace',
+          fontSize: '20px',
+          fontStyle: 'bold',
+          color: '#ffd23f',
+        }).setOrigin(0.5);
+      // v3-M11 Reduced Flashing: the flourish stays VISIBLE but does not
+      // pulse (no strobe) — the count-up is the record's whole effect.
+      if (!this.reducedFlash) {
+        this.tweens.add({
+          targets: this.flourish,
+          scale: 1.12,
+          duration: 350,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut',
+        });
+      }
+    }
+
+    // v3-M10: MISSION COMPLETE lines for the missions finished this run.
+    // The rewards are ALREADY inside the folded save (updated.shards), so
+    // the shard lines above/below stay exact: EARNED is the run's own haul,
+    // each mission line names its reward, TOTAL is the save's balance.
+    this.missionTexts = [];
+    if (completedMissions.length > 0) {
+      this.missionHeaderText = this.add.text(0, 0,
+        'MISSION COMPLETE', {
+          fontFamily: 'monospace',
+          fontSize: '16px',
+          fontStyle: 'bold',
+          color: '#22e6ff',
+        }).setOrigin(0.5);
+      this.missionTexts.push(this.missionHeaderText);
+      for (const m of completedMissions) {
+        const line = this.add.text(0, 0, `${m.text}  +${m.reward} \u25C6`, {
+          fontFamily: 'monospace',
+          fontSize: '15px',
+          color: '#ffd23f',
+        }).setOrigin(0.5);
+        this.missionTexts.push(line);
+      }
     }
 
     this.prompt = this.add.text(0, 0,
@@ -141,7 +268,11 @@ export default class GameOver extends Phaser.Scene {
       }).setOrigin(0.5).setDepth(2).setInteractive({ useHandCursor: true });
     this.hangarHit = this.add.zone(0, 0, 240, 48).setDepth(2)
       .setInteractive({ useHandCursor: true });
-    const openHangar = () => this.scene.start('Hangar');
+    const openHangar = () => this.scene.start('Hangar', {
+      // v3-M10: hand the run's mission completions to the Hangar so it can
+      // flash the claim on the MISSIONS tab.
+      completedMissions: completedMissions ?? [],
+    });
     this.hangarButton.on('pointerdown', openHangar);
     this.hangarHit.on('pointerdown', openHangar);
 
@@ -161,7 +292,9 @@ export default class GameOver extends Phaser.Scene {
       this.onTapRetry = (pointer) => {
         if (this.time.now < this.armedAt) return;
         if (this.input.hitTestPointer(pointer).length > 0) return; // a button
-        this.scene.start('Game', {});
+        // Daily runs retry as dailies (same fixed ship of the day).
+        this.scene.start('Game', this.isDaily
+          ? { daily: true, dailyKey: dailyBestKey ?? undefined } : {});
       };
       this.input.on('pointerdown', this.onTapRetry);
       this.events.once('shutdown', () => {
@@ -170,18 +303,59 @@ export default class GameOver extends Phaser.Scene {
     }
   }
 
+  /**
+   * v3-M11: the new-best particle shimmer — a short gold burst around the
+   * score line when the count-up lands. One-shot, bounded (30 particles),
+   * skipped entirely under Reduced Flashing (the caller gates it).
+   */
+  burstShimmer() {
+    if (this.shimmerEmitted || !this.scoreText) return;
+    this.shimmerEmitted = true;
+    if (!this.textures.exists('goSpark')) {
+      const g = this.make.graphics({ x: 0, y: 0, add: false });
+      g.fillStyle(0xffffff, 1);
+      g.fillCircle(2, 2, 2);
+      g.generateTexture('goSpark', 4, 4);
+      g.destroy();
+    }
+    const emitter = this.add.particles(this.scoreText.x, this.scoreText.y,
+      'goSpark', {
+        speed: { min: 40, max: 140 },
+        lifespan: 650,
+        scale: { start: 1, end: 0 },
+        quantity: 30,
+        emitting: false,
+        tint: [0xffd23f, 0xffffff, 0x22e6ff],
+      }).setDepth(3);
+    emitter.explode(30);
+    this.time.delayedCall(900, () => {
+      if (emitter && !emitter.destroyed) emitter.destroy();
+    });
+  }
+
   /** Place every element against the base rect (centred in the canvas). */
   layoutViewport() {
     const base = baseOf(this);
+    // Mission lines (when any) push the flourish/prompt/hangar stack down
+    // so nothing overlaps; without them the layout is exactly as before.
+    const extra = this.missionTexts ? this.missionTexts.length * 24 : 0;
     for (const layer of this.title) layer.setPosition(base.cx, base.y + 300);
     this.scoreText.setPosition(base.cx, base.y + 435);
     this.highText.setPosition(base.cx, base.y + 489);
+    this.chainText.setPosition(base.cx, base.y + 513);
     this.shardText.setPosition(base.cx, base.y + 537);
     this.shardTotalText.setPosition(base.cx, base.y + 566);
-    if (this.flourish) this.flourish.setPosition(base.cx, base.y + 612);
-    this.prompt.setPosition(base.cx, base.y + 690);
-    this.hangarButton.setPosition(base.cx, base.y + 740);
-    this.hangarHit.setPosition(base.cx, base.y + 740);
+    if (this.missionTexts) {
+      this.missionTexts.forEach((text, i) => {
+        text.setPosition(base.cx, base.y + 596 + i * 24);
+      });
+    }
+    if (this.flourish) {
+      this.flourish.setPosition(base.cx, base.y + 612 + extra);
+    }
+    this.prompt.setPosition(base.cx, base.y + 690 + extra);
+    this.hangarButton.setPosition(base.cx, base.y + 740 + extra);
+    this.hangarHit.setPosition(base.cx, base.y + 740 + extra);
   }
 
   update(time) {
@@ -190,16 +364,21 @@ export default class GameOver extends Phaser.Scene {
     // is the supported one-shot press check (consumed on read).
     if (time >= this.armedAt && Phaser.Input.Keyboard.JustDown(this.hangarKey)) {
       // M8: H routes to the Hangar to spend the run's shards; Space/tap
-      // still retries straight into a run.
-      this.scene.start('Hangar');
+      // still retries straight into a run. v3-M10: the mission completions
+      // ride along for the Hangar's claim flash.
+      this.scene.start('Hangar', {
+        completedMissions: this.completedMissions ?? [],
+      });
       return;
     }
     if (time >= this.armedAt && Phaser.Input.Keyboard.JustDown(this.spaceKey)) {
       // Retry goes STRAIGHT back into a run with the SAME ship (M7 decision:
       // a faster loop — ship select is the Title's job, and the run's ship
       // is the save's equipped ship, which ShipSelect persisted on start).
-      // Explicit {} so a previous start payload never lingers.
-      this.scene.start('Game', {});
+      // A daily retries AS a daily (fixed ship of the day again); the flag
+      // is explicit so a previous start payload never lingers otherwise.
+      this.scene.start('Game', this.isDaily
+        ? { daily: true, dailyKey: dailyBestKey ?? undefined } : {});
     }
   }
 }

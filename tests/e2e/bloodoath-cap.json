@@ -1,0 +1,40 @@
+[
+ {
+  "name": "m3fix: bloodOath caps lives at 1 — a LATER extraLife pick must not lift the cap (re-applied after every pick)",
+  "viewport": "small",
+  "query": "scene=Game&seed=1&god=1&upgrade=bloodOath:1&offer=extraLife&tutorial=0",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); if (!g.upgradeScreen && g.waveCardStart === null) { const ts = [...new Set(g.enemies.group.getChildren().filter((e) => e.active).map((e) => e.type))]; for (const t of ts) g.debugHitType(t, 9); } return !!g.upgradeScreen; })()",
+    "timeout": 30000
+   },
+   {
+    "name": "bloodOath is owned (seeded) and the first card is extraLife",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.runStacks.bloodOath, g.upgradeScreen.cards[0].id, g.lives.lives]; })()",
+    "expect": {
+     "equals": [
+      1,
+      "extraLife",
+      3
+     ]
+    }
+   },
+   {
+    "press": "1"
+   },
+   {
+    "name": "after picking extraLife the bloodOath cap is re-applied: lives stay 1, not 4",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.lives.lives, g.livesText.text]; })()",
+    "expect": {
+     "equals": [
+      1,
+      "LIVES 1"
+     ]
+    }
+   }
+  ]
+ }
+]

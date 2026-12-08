@@ -20,6 +20,10 @@ export const KEYBOARD_CONTROLS = [
   '← → / A D    MOVE',
   'SPACE        FIRE (HOLD)',
   'X / SHIFT    FLIP HUE',
+  'E            SHIP ABILITY',
+  '1 2 3        PICK UPGRADE CARD',
+  'R            REROLL CARDS (◆)',
+  'L            LOCK CARD (◆)',
   'P            PAUSE',
   'M            MUTE',
   'F            FULLSCREEN',
@@ -30,7 +34,10 @@ export const TOUCH_CONTROLS = [
   'DRAG LOWER SCREEN    MOVE',
   'HOLD                 AUTO-FIRE',
   'TAP ◆                FLIP HUE',
+  'TAP ✦                SHIP ABILITY',
   'TAP ❚❚               PAUSE',
+  'CARD SCREEN          TAP A CARD TO PICK',
+  'CARD SCREEN          REROLL / LOCK BUTTONS',
   'TAP ANYWHERE          START / RETRY',
 ];
 

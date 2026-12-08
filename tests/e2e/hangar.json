@@ -76,7 +76,7 @@
   {
     "name": "hangar: Game Over routes to it with H, and H/Escape leaves back to the Title",
     "viewport": "small",
-    "query": "scene=GameOver",
+    "query": "scene=GameOver&tutorial=0",
     "steps": [
       {"wait": 600},
       {"expectScene": "GameOver"},
@@ -141,7 +141,7 @@
   {
     "name": "hangar cosmetics in-game: equipped color accent, plasma trail and supernova boom render",
     "viewport": "small",
-    "query": "scene=Game&god=1",
+    "query": "scene=Game&god=1&tutorial=0",
     "storage": {
       "huebreaker.save.v2": "{\"version\":2,\"shards\":0,\"highScore\":0,\"equippedShip\":\"whisper\",\"unlockedShips\":[\"whisper\"],\"perm\":{\"hull\":0,\"precision\":0,\"magnetism\":0,\"scavenger\":0},\"ownedCosmetics\":[\"color.neon\",\"trail.dot\",\"boom.burst\",\"color.amber\",\"trail.plasma\",\"boom.supernova\"],\"equippedCosmetics\":{\"color\":\"color.amber\",\"trail\":\"trail.plasma\",\"boom\":\"boom.supernova\"},\"settings\":{\"volume\":0.8,\"screenShake\":true}}"
     },
@@ -162,7 +162,7 @@
   {
     "name": "hangar cosmetics: the ring boom kills a wave without errors",
     "viewport": "small",
-    "query": "scene=Game&god=1",
+    "query": "scene=Game&god=1&tutorial=0",
     "steps": [
       {"wait": 800},
       {"expectScene": "Game"},
@@ -175,7 +175,7 @@
   {
     "name": "hangar cosmetics: the shatter boom kills a wave without errors",
     "viewport": "small",
-    "query": "scene=Game&god=1",
+    "query": "scene=Game&god=1&tutorial=0",
     "steps": [
       {"wait": 800},
       {"expectScene": "Game"},
@@ -183,6 +183,44 @@
       {"eval": "window.game.scene.getScene('Game').enemies.boomStyle = 'boom.shatter'; true"},
       {"eval": "window.game.scene.getScene('Game').debugHitType('diver', 1)", "expect": {"gt": 0}},
       {"wait": 250}
+    ]
+  },
+  {
+    "name": "hangar: the v3 M4 Coolant track buys both tiers (125 + 300), maxes out, and persists across a reload",
+    "viewport": "small",
+    "storage": {
+      "huebreaker.save.v2": "{\"version\":2,\"shards\":500,\"highScore\":0,\"equippedShip\":\"whisper\",\"unlockedShips\":[\"whisper\"],\"perm\":{\"hull\":0,\"precision\":0,\"magnetism\":0,\"scavenger\":0},\"ownedCosmetics\":[\"color.neon\",\"trail.dot\",\"boom.burst\"],\"equippedCosmetics\":{\"color\":\"color.neon\",\"trail\":\"trail.dot\",\"boom\":\"boom.burst\"},\"settings\":{\"volume\":0.8,\"screenShake\":true}}"
+    },
+    "steps": [
+      {"wait": 800},
+      {"press": "H"},
+      {"waitForScene": "Hangar", "timeout": 3000},
+      {"press": "2"},
+      {"eval": "(() => { const h = window.game.scene.getScene('Hangar'); return [h.tab, h.rows.length, h.rows[4].track.id]; })()", "expect": {"equals": [1, 5, "coolant"]}},
+      {"press": "ArrowDown"},
+      {"press": "ArrowDown"},
+      {"press": "ArrowDown"},
+      {"press": "ArrowDown"},
+      {"eval": "window.game.scene.getScene('Hangar').currentEntry().track.id", "expect": {"equals": "coolant"}},
+      {"shot": "shots/m4-hangar-coolant.png"},
+      {"press": "Space"},
+      {"eval": "(() => { const s = window.game.scene.getScene('Hangar').save; return [s.shards, s.perm.coolant]; })()", "expect": {"equals": [375, 1]}},
+      {"expectStorage": {"key": "huebreaker.save.v2", "contains": "\"coolant\":1"}},
+      {"press": "Space"},
+      {"eval": "(() => { const s = window.game.scene.getScene('Hangar').save; return [s.shards, s.perm.coolant]; })()", "expect": {"equals": [75, 2]}},
+      {"expectStorage": {"key": "huebreaker.save.v2", "contains": "\"coolant\":2"}},
+      {"press": "Space"},
+      {"eval": "(() => { const h = window.game.scene.getScene('Hangar'); return [h.save.perm.coolant, h.flashText.text]; })()", "expect": {"equals": [2, "MAXED OUT"]}},
+      {"reload": true},
+      {"wait": 800},
+      {"press": "H"},
+      {"waitForScene": "Hangar", "timeout": 3000},
+      {"press": "2"},
+      {"press": "ArrowDown"},
+      {"press": "ArrowDown"},
+      {"press": "ArrowDown"},
+      {"press": "ArrowDown"},
+      {"eval": "(() => { const h = window.game.scene.getScene('Hangar'); return [h.save.perm.coolant, h.rows[4].pips.text]; })()", "expect": {"equals": [2, "\u25cf\u25cf"]}}
     ]
   }
 ]

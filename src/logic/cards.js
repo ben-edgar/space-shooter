@@ -39,6 +39,19 @@ export function upgradeCardRects(base, count = CARD_COUNT) {
 }
 
 /**
+ * Level number as a roman numeral (v3 M3): 1 -> "I", 2 -> "II", 3 -> "III".
+ * The card screen badges level-ups ("Lv II") and the pause BUILD panel
+ * lists "Name II". Anything below 1 or hostile input clamps to "I".
+ * @param {number} n
+ * @returns {string}
+ */
+export function romanNumeral(n) {
+  const v = Math.max(1, Math.min(10, Math.floor(Number(n)) || 1));
+  return ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX',
+    'X'][v];
+}
+
+/**
  * Move the highlight by `delta` cards with wrap-around (list navigation:
  * past the last card wraps to the first and vice versa).
  * @param {number} current 0-based highlighted index

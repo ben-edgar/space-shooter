@@ -15,6 +15,35 @@ flip your hue at the same time. Enemy bullets are white and hurt either way.
 You have lives (3 on the starter ship — see Ships below); clearing a formation
 starts the next (bigger, faster, more mixed-hue) wave.
 
+### Hue chain
+
+Clean hue play is rewarded with a **chain**: every kill adds +1 (drone kills
+and boss part kills count too). The chain pays while it lives:
+
+- **Score multiplier** `×1.1 … ×3` (1 + 0.1 per chain, capped at chain 20) —
+  it rides the score and the `+N` popups.
+- **Shard drops** get `+1%` chance per chain (cap +20%).
+- The **kill sound** climbs a semitone per chain step (cap +12).
+- From chain 5 the HUD shows **CHAIN ×N** under the score, and kills add a
+  shimmer ring.
+
+**What breaks it — exactly two things:**
+
+1. Your bullet **touching an enemy whose hue does NOT match the bullet**
+   (the gray pass-through flicker).
+2. **The player being hit** (an Aegis block or a dodge does not count).
+
+**Exempt from breaking:** wing-drone shots, homing curve-overshoots,
+Phase Rounds / Hue Storm chips, and Prism's alternating gun — its off-hue
+bullets pass through "purified". Missed shots never break the chain either,
+but a **fizzle** stings: a volley that hits *nothing* while a matching-hue
+enemy is on screen, after the bullets have passed the enemy rows, costs the
+chain 2 (a gray puff, no sound). Deliberate spraying is mildly punished;
+normal aimed play never notices it.
+
+The run's **best chain** shows on the Game Over screen (`BEST CHAIN ×N`) and
+persists in the save as the all-time best.
+
 ### The flow
 
 Every screen leads somewhere; there are no dead ends.
@@ -24,21 +53,111 @@ Title ──Space / tap──▶ Ship Select ──START──▶ Game ──run
   │                        │ Esc/P/BACK ◀───────────────────────    │ │
   │                        └──────────▶ Title              retry ──┘ └──H/tap──▶ Hangar
   ├──H──▶ Hangar ──LAUNCH / Enter──▶ Game                            ▲
+  ├──D──▶ Game (today's DAILY run)                                  │
+  ├──T──▶ Stats ──H/Esc/BACK──▶ Title                               │
   ├──S──▶ Settings (BACK returns to the Title)                      │
   └──?──▶ How to Play (Esc/H returns to the Title)          paused run:
                             Game ──P / ▮▮──▶ Pause menu ──QUIT──▶ Hangar ──H──▶ Title
 ```
 
-- **Title**: `Space`/tap → ship select; `H`/HANGAR → Hangar; `S`/SETTINGS →
-  settings; `?`/HOW TO PLAY → the rules screen. The attract-mode game plays
-  behind it all.
+- **Title**: `Space`/tap → ship select; `H`/HANGAR → Hangar; `D`/DAILY RUN →
+  today's daily run (see below); `T`/STATS → the career stats screen;
+  `S`/SETTINGS → settings; `?`/HOW TO PLAY → the rules screen. The attract-mode
+  game plays behind it all.
 - **Ship Select**: `←→`/`AD` or tap picks a ship, `Space`/`Enter`/START
   equips and flies it; `Esc`/`P`/BACK returns to the Title.
 - **Game**: `P` (or the touch ▮▮ button) opens the **pause menu**.
 - **Game Over**: `Space`/tap retries with the SAME ship (straight into a
-  run — ship select is the Title's job); `H`/HANGAR spends the loot.
+  run — ship select is the Title's job); `H`/HANGAR spends the loot. A new
+  high score **counts its score up** with a gold particle shimmer and a
+  **NEW BEST!** flare (the shimmer and flourish respect Reduced Flashing).
 - **Hangar**: `Enter`/LAUNCH flies the equipped ship; `H`/`Esc`/BACK returns
   to the Title.
+
+### Boss waves
+
+Every 5th wave (5, 10, 15, 20, …) is a **boss wave**: the formation is
+replaced by a boss that appears behind a 1.5 s red "⚠ WARNING" card, flies
+in, and holds the top third of the screen while it sways side-to-side. A
+segmented health bar pinned under the HUD shows the boss's total hp across
+its parts, each segment colored by part. Every attack is telegraphed with a
+400 ms flash before it fires, and every shot obeys the fair-fire rules
+(above the fire line, aimed shots inside the 60° cone).
+
+Bosses rotate **Twin Gate → Warden → Hive Queen** and each loop of the
+rotation adds **+30% hp** (wave 20 is loop 2's Twin Gate at ×1.3).
+
+- **Twin Gate** (wave 5): two pylons — left **magenta** 12 hp, right
+  **cyan** 12 hp — flank a 20 hp core that is **invulnerable** (attacks on
+  it spark gray) until BOTH pylons die. The pylons fire staggered aimed
+  3-shot volleys; the core fires a radial 12-ring every 4 s. When the core
+  unlocks it inherits the hue of the **last pylon killed** — the hue rule
+  is the boss mechanic, so watch which gate you break last. Kill it for
+  **25 shards + 500 score** in a staged-explosion, slow-mo finale.
+- **The Warden** (wave 10): a ringed core wrapped in a big shield arc that
+  **cycles magenta/cyan every 2 s** — only a shot matching the shield's
+  CURRENT colour chips it (16 hp). Break the shield and the hue-less core
+  (30 hp) is **exposed for a 2 s window** where any hue hurts it — then the
+  arc recolors and resumes at full hp. Its attacks: horizontal **sweep
+  walls** of falling bullets with one **moving gap** to stand in, and
+  **falling columns** from fixed x positions, both telegraphed (the
+  columns by faint warning strips). Kill it for **35 shards + 750 score**.
+- **Hive Queen** (wave 15): a bulky hexagonal body with **4 orbiting
+  armour segments** (5 hp each) in **alternating hues** — magenta, cyan,
+  magenta, cyan around the core. The 25 hp core stays locked until every
+  segment is destroyed (each pop opens a weak point). Once exposed, the
+  core **swaps hue every 3 s** with a 700 ms white warning flash — re-flip
+  or stop damaging. It also **broods splitlings every 6 s** from its orbit
+  ports and fires aimed spreads. Kill it for **45 shards + 1000 score**.
+
+Debug: `?wave=5` (or 10, 15, …) lands directly on a boss; combine with
+`?holdcard=1` to hold the WARNING card on screen.
+
+### Endless variety (sectors, formations, dive patterns, modifiers)
+
+Difficulty used to plateau at wave 7; from M8 on an endless run keeps
+changing shape, look and pressure:
+
+- **Sectors** — `sector = ceil(wave / 5)`, and four palettes cycle through
+  the sectors forever (sector 5 looks like sector 1 again): **Azure
+  Drift**, **Rose Nebula**, **Emerald Depths** and **Amber Wastes**. Each
+  palette tints the background, the starfield and a subtle under-glow
+  under the formation. At every sector boundary the WAVE card gains a
+  second line — `SECTOR <n>` (and the palette changes with it). Boss waves
+  keep their own look — the red "⚠ WARNING" card and the boss itself are
+  untouched — but the sector palette still applies around them.
+- **Formations** — waves 1–5 always fly the classic swaying grid. From
+  wave 6 the seeded RNG picks the shape per wave: **grid**, **wedge** (a V
+  pointing down), **pillars** (two vertical columns at the field edges)
+  or **stagger** (checkerboard-offset rows). Every shape keeps the wave's
+  enemy count.
+- **Dive patterns** — from wave 6 the dive scheduler also rolls each
+  dive's pattern on its seeded channel: the original side-swooping **arc**,
+  a **sweep** (an S-curve that crosses from one side of the screen to the
+  other) or a **pincer** — a PAIR of divers that bulge outward and then
+  converge on the ship's x from opposite sides. Divers always rejoin the
+  formation after.
+- **Continued growth** — past the wave-7 plateau the pressure keeps
+  climbing: dive gaps shrink ×0.97 per wave (floor 600 ms, reached around
+  wave 21), the enemy fire interval shrinks ×0.98 per wave (floor 260 ms,
+  around wave 25) and enemy bullets fly +1 % faster per wave (capped at
+  +40 %). Waves 1–7 keep their exact original numbers.
+- **Wave modifiers** — from wave 8 each wave has a 30 % chance (seeded) to
+  run with ONE twist, announced under the WAVE card's label:
+  - **Swift Winds** — dives run 40 % faster.
+  - **Mirror Hue** — the wave's hue roles swap: the cyan ratio inverts, so
+    the formation comes in on the opposite mix.
+  - **Shard Rush** — shard drops ×2.
+  - **Iron Rain** — enemy fire rate +50 %, but drops ×1.5.
+
+  Boss waves never get a modifier. The pure rules live in
+  `src/logic/sectors.js`, `src/logic/modifiers.js`, the shape math in
+  `src/logic/formation.js` and the patterns in `src/logic/dive.js` — all
+  seeded (`?seed=N` covers them) and unit-tested.
+
+Debug: `?shape=wedge` (or `pillars`/`stagger`/`grid`) forces the formation
+shape, `?modifier=swiftWinds` (or `mirrorHue`/`shardRush`/`ironRain`)
+forces the wave modifier — both skip the seeded roll and work on any wave.
 
 ### Pause menu
 
@@ -49,31 +168,115 @@ move the cursor, `Space`/`Enter` confirms, or use the direct keys **`R`
 ≥44 px tap target. **Quitting mid-run still banks the run**: the shards
 collected so far and the score (as a possible high score) fold into the save
 through the same path Game Over uses — currency you keep even if you walk
-away — and the run is banked exactly once per run.
+away — and the run is banked exactly once per run. The paused screen also
+shows the run at a glance: **SCORE · ◆ shards · WAVE · LIVES** under PAUSED.
 
 ### Settings
 
 From the Title press **`S`** (or tap SETTINGS), or pick **SETTINGS** in the
-pause menu. Two rows, both keyboard- and touch-operable:
+pause menu. Five rows, all keyboard- and touch-operable:
 
-- **SOUND VOLUME (0–100 %)** — `←`/`→` steps by 10 %, or tap the slider to
+- **SFX VOLUME (0–100 %)** — `←`/`→` steps by 10 %, or tap the slider to
   set it; a test chime plays on every change so the level is audible. The
   volume scales the jsfxr-generated sound bank (it re-renders at the new
   level on the next sound) and persists immediately.
-- **SCREEN SHAKE ON/OFF** — `←`/`→`/`Space` or tap toggles it. The Game reads
-  the flag when a run is created, so a change applies to the **next run**
-  (noted on screen).
+- **MUSIC VOLUME (0–100 %)** — the same controls for the Web Audio music
+  engine (see [Music](#music)); the bus level changes live and persists
+  immediately (default 60 %).
+- **SHAKE STRENGTH (0–100 %)** — `←`/`→` steps by 10 %, or tap the slider to
+  set any value. It scales **every** camera shake in the game (player hits,
+  near misses on divers, tank kills, supernova booms, wave clears); 0 % turns
+  shake off entirely (the v3-M11 replacement for the old on/off switch).
+- **COLORBLIND MARKS ON/OFF** — draws a **▲** (magenta) / **●** (cyan) sigil
+  on every enemy body, enemy bullet, the player hull and the HUD hue swatch,
+  so hue is never colour-only. Default off; marks off leaves the classic look.
+- **REDUCED FLASHING ON/OFF** — suppresses every full-screen camera flash
+  (player hit, boss death, the wave-start flash) while keeping small enemy-local
+  flashes, and clamps shake to at most 30 %. The GameOver new-best moment
+  stays calm too (count-up without the shimmer). Default off.
 
-BACK (`Esc`/`H` or the button) returns to whatever opened the screen.
+All three apply to the **next run** (the volumes apply immediately) — noted
+on screen. BACK (`Esc`/`H` or the button) returns to whatever opened it.
+
+### Accessibility
+
+The three accessibility rows above cover the main needs: **shake strength**
+(for motion sensitivity — 0 % disables screen shake completely), **colorblind
+marks** (a shared ▲/● glyph system so magenta and cyan never rely on hue
+alone) and **reduced flashing** (no full-screen flashes, shake capped at
+30 %). The **first-run tutorial** (below) teaches the hue rule before the
+first wave can hurt you, and a new high score counts its score up gently
+instead of relying on the flare alone. Every screen is fully keyboard- and
+touch-operable with ≥44 px targets.
+
+### Music
+
+The soundtrack is **synthesized in code with the Web Audio API** — no audio
+files, no libraries. A lookahead scheduler (25 ms tick, 100 ms horizon) runs
+16-step sequencer patterns (pure data in `src/logic/music.js`) through
+oscillators and a noise buffer:
+
+- **Menu** (92 bpm) — ambient pad + sparse bell; plays under the Title, ship
+  select, Hangar, How to Play, Settings and Game Over.
+- **Game** (128 bpm) — bass + arp + hats; its **key rotates with the sector**
+  (A → G → C → D with the palette cycle), so each sector sounds a little
+  different.
+- **Boss** (140 bpm) — driving bass + toms; starts the moment the boss's
+  "⚠ WARNING" card appears and gives way to the game track on the next
+  non-boss wave.
+- **Chain layers** — the game track builds with your hue chain: at **chain
+  ≥ 5** an extra octave arp joins, at **chain ≥ 10** a shimmer floats on top
+  (both drop out the instant the chain breaks).
+
+Switching scenes **stops the previous track immediately** — two tracks can
+never stack. Audio starts only after your first key press or tap (browsers
+block sound before a user gesture), the music **suspends when the tab is
+hidden**, and **`M` mutes both** the music and the sound effects.
+`window.__musicState()` exposes the active track / layers / mute as an
+e2e seam.
 
 ### How to play screen
 
 Press **`?`** (Shift + `/` — it collides with no other key) or tap **HOW TO
 PLAY** on the Title. One screen, drawn in code: the rules (hue matching
 first) plus the controls for your device — the keyboard table
-(`←→`/`AD`, `Space`, `X`/`Shift`, `P`, `M`, `F`) on non-touch devices, the
-touch hints (drag, hold, ◆, ▮▮, tap) on touch devices (`?touch=1` counts as
-touch). `Esc`/`H` or a tap closes it.
+(`←→`/`AD`, `Space`, `X`/`Shift`, `E`, `P`, `M`, `F`) on non-touch devices,
+the touch hints (drag, hold, ◆, ✦, ▮▮, tap) on touch devices (`?touch=1`
+counts as touch). `Esc`/`H` or a tap closes it. The screen also has a
+**TUTORIAL** row (or press **`T`**) that replays the first-run hints from
+wave 1 (see below) without touching the rest of the save.
+
+### First-run tutorial
+
+The first time you start a run (fresh save), wave 1 teaches the three core
+inputs with a caption bar under the play field: **MOVE** (until you steer
+30 px), **FIRE** (until you shoot) and **MATCH THE HUE** (until you flip).
+While a hint is waiting, the world runs at **0.4× speed** — bullets crawl
+and no new dives start — and hands back to full speed the moment the hint
+is done. **Any other key or tapping SKIP** dismisses every hint at once.
+Finishing or skipping sets `tutorialDone` in the save, so it never plays
+again on its own; **TUTORIAL** on the How to Play screen (or `T`) replays it
+any time. `?tutorial=0` opts out entirely (used by the test suite).
+
+### Abilities
+
+Every ship has one **active ability** on a cooldown, fired with **`E`** (or
+the **✦ button** bottom-left on touch). A cooldown ring around the indicator
+under SCORE (and around the touch button) fills as it recharges — gold when
+ready. The ability never fires while the world is frozen (pause menu, upgrade
+cards, WAVE card) and the demo autopilot uses it too, when a diver closes in.
+
+| Ship | Ability | Effect | Cooldown |
+| --- | --- | --- | --- |
+| **Whisper** | **Dash** | 240 px burst toward your facing, 250 ms of i-frames | 8 s |
+| **Wasp** | **Hue Burst** | 12-shot fan alternating magenta/cyan | 10 s |
+| **Bulwark** | **Aegis Wall** | 4 s invulnerable (shield ring up) | 12 s |
+| **Prism** | **Hue Pulse** | nova dealing 2 damage to ALL current-hue enemies | 9 s |
+
+The Hangar's permanent **Coolant** track (2 tiers) shortens every ability's
+coldown by 15% / 30%. The e2e tests fast-forward a cooldown with the
+in-scene `debugAbilityRecharge()` method (it just stamps
+`abilityReadyAt` to now).
 
 ### Choosing a ship
 
@@ -92,20 +295,21 @@ Title's job — faster loop).
 
 Press **H** on the Title (or tap **HANGAR**), or press **H** on Game Over (or
 tap **HANGAR TO SHOP**), to open the **Hangar** between runs. Your shard
-balance (◆) is shown top-right at all times. Three tabs — **1 SHIPS**,
-**2 UPGRADES**, **3 COSMETICS** — switch with **1 / 2 / 3** (or **Tab**, or
-tapping a tab header); arrows move a cursor; **Space** buys/equips the
+balance (◆) is shown top-right at all times. Four tabs — **1 SHIPS**,
+**2 UPGRADES**, **3 COSMETICS**, **4 MISSIONS** — switch with **1 / 2 / 3 / 4**
+(or **Tab**, or tapping a tab header); arrows move a cursor; **Space** buys/equips the
 cursored item; **Enter** (or the **LAUNCH** button) starts a run with the
 equipped ship; **H**/**Esc** (or **BACK**) returns to the Title. On touch, a
 tap on any item buys/equips it directly and every target is ≥44 px.
 
 - **Ships** — unlock (BUY) and equip the four ships with shards; a fresh
   unlock is equipped immediately. LAUNCH flies the equipped ship.
-- **Upgrades** — the four permanent tracks (data in `src/logic/shop.js`):
+- **Upgrades** — the five permanent tracks (data in `src/logic/shop.js`):
   **Hull** (+1 starting life per tier — the run starts with
   `ship.lives + tier`), **Precision** (+8% fire rate per tier, folded into
-  the fire cooldown), **Magnetism** (+20% shard pickup radius) and
-  **Scavenger** (+5% shard drop chance). Tier pips and the next-tier price
+  the fire cooldown), **Magnetism** (+20% shard pickup radius),
+  **Scavenger** (+5% shard drop chance) and **Coolant** (−15% ship-ability
+  cooldown per tier, −30% at II). Tier pips and the next-tier price
   are shown per track; maxed tracks read MAX.
 - **Cosmetics** — looks only, never gameplay: **color** paints a small
   accent stripe on the ship's tail (the magenta/cyan hull is never
@@ -125,26 +329,37 @@ The roster (data in `src/logic/ships.js`):
 | **Bulwark** | 250 ◆ | Wide hexagonal hull (bigger hitbox, 1.2×). Slow (190) but 4 lives **and starts each wave with an Aegis shield charge**. |
 | **Prism** | 400 ◆ | Two-tone diamond. Its gun **alternates magenta/cyan shot by shot** regardless of your hue — the flip key is decorative for its gun (the HUD shows an `ALT` tag). |
 
-From wave 2 on, the formation mixes a five-strong roster — shape and behavior
+From wave 2 on, the formation mixes a widening roster — shape and behavior
 go together (data in `src/logic/enemyTypes.js`): **triangles** are basic
  Divers, **diamonds** are Snipers that hold the top row and fire aimed shots,
 **big hexagons** are 4-hp Tanks that flash when chipped and speed up when hurt,
 **rings** are Splitters that burst into two quick **square** Splitlings on
 death, and **darts** are Kamikazes that skip the formation and dive at you
-dead straight. Kills score by type (10 / 25 / 40 / 15 / 20 / 5 points); the
-high score is kept locally.
+dead straight. Three late arrivals join from wave 6: **hollow diamonds** are
+Flinkers that flip hue every 2.5 s (a glow swells just before each flip);
+**ringed hexagons** are Guardians whose 2-hp shield soaks hits first and
+whose linked row-neighbor takes NO damage until the Guardian dies (follow
+the link line); **wide triangles** are Miners that hover high and drop hue
+carrying **mines** — shoot a mine in ITS hue to pop it, any other hue (and
+every Phase Rounds chip) passes through. From wave 10, 12% of spawns roll
+**Elites**: a pulsing white outline, double hp, double points, +50% drop
+chance and +2 shard value. Kills score by type (10 / 25 / 40 / 15 / 20 / 5 /
+30 / 45 / 35 points, elites ×2); the high score is kept locally.
 
 | Key | Action |
 | --- | --- |
 | `←` `→` or `A` `D` | Move |
 | `Space` | Fire (hold for auto-fire) |
 | `X` or `Shift` | Flip hue (magenta ⇄ cyan) |
+| `E` | Ship ability (see Abilities; cooldown ring under SCORE) |
 | `P` | Pause (opens the pause menu; `P` again resumes) |
 | `R` / `Q` | While paused: resume / quit to the Hangar (banks the run) |
 | `↑` `↓` + `Space` | While paused: walk the pause menu and confirm |
 | `M` | Mute |
 | `F` | Toggle fullscreen (or tap the corner button) |
 | `H` | Open the Hangar (from the Title and Game Over) |
+| `D` | Start today's DAILY run (from the Title) |
+| `T` | Open the STATS screen (from the Title); replay the tutorial on the How-to-play screen |
 | `S` | Settings (from the Title) |
 | `?` | How-to-play screen (from the Title) |
 
@@ -152,22 +367,90 @@ In the pause menu: `↑` `↓` move, `Space`/`Enter` act, `R` resumes, `Q` quits
 to the Hangar, `P` also resumes. In settings: `↑` `↓` move between rows,
 `←` `→` adjust volume / toggle shake, `Space` acts, `Esc` goes back.
 
-In the Hangar: `1` `2` `3` (or `Tab`) switch tabs, arrows move the cursor,
+In the Hangar: `1` `2` `3` `4` (or `Tab`) switch tabs, arrows move the cursor,
 `Space` buys/equips, `Enter` launches a run, `H`/`Esc` go back to the Title.
+On the MISSIONS tab there is nothing to buy — the rows are read-only.
+
+### Missions, daily runs and stats
+
+**Missions (v3-M10).** The Hangar's **4 MISSIONS** tab always shows exactly
+**three active missions** drawn from a pool of twelve
+(`src/logic/missions.js`). Each row shows the goal, a progress bar and the
+shard reward (◆ 15–40). Progress accrues **across runs** and persists in the
+save: "reach wave 5" missions keep your best, "destroy 10 tanks"-style
+missions add up. When a mission crosses 100 % the reward is paid **once**, at
+the end of the run that completed it (Game Over lists every finished mission
+under **MISSION COMPLETE** with its exact shard line — the bonus is already
+inside TOTAL; the Hangar shows a "MISSION COMPLETE — +N ◆ BANKED" flash when
+you arrive from a run that finished missions). A completed mission is then
+replaced by a seeded draw of an unowned one, so no mission repeats until the
+whole pool has been cycled.
+
+**Daily run.** Press **D** (or tap **DAILY RUN**) on the Title — or load
+`?daily=1` — to fly **today's fixed ship** (one of the four hulls, chosen by
+day of year; every hull counts as owned for the daily, nothing is equipped or
+unlocked). Ship select is skipped; retry from Game Over re-flies the same
+daily. A daily's score never touches the global high score — it competes
+against its own **DAILY BEST** (shown on Game Over in place of the high
+score), and the last **seven** daily records are kept in the save
+(`dailyBests`, keyed `YYYY-MM-DD`). Dailies DO count toward the stats and
+the run count, like any other run.
+
+**Stats screen.** Press **T** (or tap **STATS**) on the Title to see the
+career readout (`src/scenes/Stats.js`): runs played, best wave reached,
+bosses beaten (one row per boss of the rotation), favourite ship (most-played
+hull) and best hue chain. `H`/`Esc`/BACK returns to the Title. The numbers
+live in the save's `stats` block and are folded in at every run end.
 
 ### Upgrade cards
 
 Every time you clear a formation the world freezes and **3 upgrade cards**
 appear — pick one to continue into the next wave. Cards show a name, a
-rarity (COMMON grey, RARE cyan, EPIC magenta) and a one-line effect; the pool
-lives in `src/logic/upgrades.js` (15 upgrades, weighted 60/30/10) and derived
-stats in `src/logic/runEffects.js`. Pick with **`1` `2` `3`** directly, or
-move the highlight with **arrows / `A` `D`** and confirm with **`Space` /
-`Enter`**; on touch, **tap a card**. Upgrades stack for the rest of the run
-(fire rate, bullet speed, spread, piercing, a shield, a wing drone, extra
-lives, ...) and reset when the run ends. `P` is ignored while the cards are
-up (the world is already frozen for the pick); the attract-mode backdrop
-skips the screen, while `?demo=1` shows it and the autopilot picks by itself.
+rarity (COMMON grey, RARE cyan, EPIC magenta), a **Lv** badge when you already
+own the upgrade (the line below shows the NEXT level's numbers) and a one-line
+effect; the pool lives in `src/logic/upgrades.js` (37 cards, weighted
+60/30/10, levels 0–III) and derived stats in `src/logic/runEffects.js`.
+Picking a card whose two halves both sit at III offers its **EVOLVED** card
+instead (gold frame). **Cursed cards** (☠, red panel) carry a big upside and a
+permanent downside line. Pick with **`1` `2` `3`** directly, or move the
+highlight with **arrows / `A` `D`** and confirm with **`Space` / `Enter`**;
+on touch, **tap a card**. The card screen doubles as a small shop: **`R`**
+rerolls the non-locked cards and **`L`** locks the highlighted card so it
+rides to your NEXT pick screen — each costs run shards (◆; reroll price climbs
+10 → 20 → 40 → 80 per run, capped at 80, lock is 10) and both have on-screen buttons on touch;
+tap **LOCK** then tap a card to lock there. Upgrades stack for the rest of
+the run (fire rate, bullet speed, spread, piercing, a shield, wing drones,
+extra lives, crits, ricochets, ...) and reset when the run ends; unspent run
+shards are banked at run end, spent ones are not. `P` is ignored while the
+cards are up (the world is already frozen for the pick); the attract-mode
+backdrop skips the screen, while `?demo=1` shows it and the autopilot picks
+by itself.
+
+### Feel & performance (v3-M12)
+
+- **Hit-stop**: killing a TANK, a GUARDIAN or a boss part freezes the world
+  for 60 ms (a dedicated physics-pause holder + a loop-clock window in the
+  update loop — it can't disturb the pause bookkeeping or the fair-fire /
+  dive deadlines; see `src/scenes/game/feel.js` for the full safety
+  argument). The boss's own death does NOT hit-stop — it owns a slow-mo
+  beat instead.
+- **Damage numbers**: non-fatal hits on 4+ max-hp enemies (tanks and their
+  elite doubles) and every landed boss-part hit float a small white "-N"
+  (capped at 8 concurrent, white so it never carries hue meaning).
+- **Low life**: at 1 life left the LIVES readout turns red and pulses
+  slowly, and a soft red vignette fades in around the screen edges. Under
+  **Reduced flashing** both become a static dim — same cue, no motion.
+- **Wave clear**: clearing a formation bursts a ring and slides "WAVE
+  CLEAR" across the screen; the upgrade card waits for the slide to finish
+  so the two never overlap. On boss waves the slide only starts after the
+  boss's death sequence completed.
+- **Boss finale**: the core death keeps its staged explosions and gets a
+  second 500 ms slow-mo on the FINAL blast (the opening impact already plays
+  one), then the shard payout and the wave-clear slide.
+- **Particles are budgeted**: every burst goes through a global cap of 150
+  alive particles (`src/logic/particleCap.js`), score popups stay capped at
+  12, damage numbers at 8, and bullets / enemy bullets / mines / shards /
+  trail ghosts are all pooled.
 
 ### Touch controls
 
@@ -181,6 +464,8 @@ these are added:
   stops.
 - **◆ button** (bottom-right) flips the hue — works while another finger
   drags.
+- **✦ button** (bottom-left) fires the ship's **ability** — the cooldown
+  ring draws around it (see Abilities).
 - **Pause button** (top-right) opens the pause menu (tap RESUME, or the
   button again, to carry on; tap QUIT TO HANGAR to bank and leave).
 - **Tap anywhere** (outside the buttons) to continue on the Title (it opens
@@ -208,22 +493,41 @@ Then open <http://localhost:8080>.
   playing itself on autopilot (used for screenshots). The Title screen runs
   its own attract-mode backdrop internally; it doesn't need this flag.
 - `?scene=<Key>` — start directly in a scene: `Title`, `ShipSelect`, `Hangar`,
-  `Game`, `GameOver`, `Settings` or `HowTo` (case-insensitive). Settings and
+  `Game`, `GameOver`, `Stats`, `Settings` or `HowTo` (case-insensitive). Settings and
   HowTo are overlay scenes normally reached from the Title or the pause menu;
   booted directly, their BACK falls through to the Title.
 - `?pauseat=<ms>` — debug seam: auto-pause the Game once at that scene time.
-- `?wave=N` — start the Game at wave N (clamped to 1..999).
+- `?wave=N` — start the Game at wave N (clamped to 1..999). Multiples of 5
+  from wave 5 on are boss waves (see "Boss waves" below).
+- `?holdcard=1` — debug seam: stretch the WAVE / "⚠ WARNING" intro card to
+  8 s so the frozen-world intro can be screenshotted or asserted on.
 - `?seed=N` — deterministic randomness: gameplay randomness (enemy hue
   assignment, enemy type picks, dive swings, durations, scheduling, shard
   drop rolls and the upgrade card drafts) comes from seeded PRNG channels,
   so the same seed replays the same run at any frame rate.
 - `?upgrade=<id>` — debug seam: the next upgrade screen offers the pool
   upgrade with that id as its FIRST card (unknown ids are ignored), so tests
-  and screenshots can pick a known effect, e.g. `?upgrade=spread`.
+  and screenshots can pick a known effect, e.g. `?upgrade=spread`. It also
+  accepts a comma list, and each entry may be `id` or `id:level`:
+  `?upgrade=spread:3,piercing:3` SEEDS the run owning spread at III and
+  piercing at III from the first frame (the pause BUILD panel and the derived
+  stats see it), which opens the Prism Lance evolution on the very first
+  card screen; bare `id` entries also force that card onto the first screen
+  the old way (`?upgrade=rapidFire` still works).
+- `?offer=<id,id,id>` — debug seam: the next upgrade screen offers exactly
+  these cards in this order (pinned verbatim, no draft), e.g.
+  `?offer=spread,midasTouch,prismLance` for a screenshot showing a level-up,
+  a cursed card and an evolution side by side. Combine with `?upgrade=` to
+  seed levels under the pinned offer.
+- `?runShards=N` — debug seam: start the run with N unspent run shards
+  (clamped to 0..999), the currency the card screen's REROLL and LOCK buy
+  (spend is deducted from the run's banked shards at run end), e.g.
+  `?runShards=55` to watch the reroll price climb 10 → 20 → 40 → 80 (cap 80).
 - `?god=1` (or `god=true`) — debug seam: the player ignores all enemy damage
-  (bullets and dives). Used by the e2e roster tests to check tough waves;
-  combined with the in-scene `debugHitType(type, hits)` helper the tests can
-  damage or kill specific enemy types without shooting them. The in-scene
+  (bullets, dives and mines). Used by the e2e roster tests to check tough
+  waves; combined with the in-scene `debugHitType(type, hits[, filter])`
+  helper the tests can damage or kill specific enemy types (or one specific
+  enemy, via a filter predicate) without shooting them. The in-scene
   `debugEndRun()` method ends the run immediately (bypasses lives and god
   mode) so specs can reach GameOver deterministically.
 - `?shards=N` — debug seam: spawn N shard pickups (clamped to 1..40) in a row
@@ -235,17 +539,49 @@ Then open <http://localhost:8080>.
   screenshots, e.g. `?scene=Game&ship=prism`. Without it, a run started from
   ship select (or from a Game Over retry) flies the save's equipped ship;
   the attract/demo backdrop is always the Whisper.
+- `?chain=N` — debug seam: start the run with the hue chain already at N
+  (clamped to 0..50), for capturing the CHAIN HUD / shimmer without grinding
+  a chain first, e.g. `?scene=Game&chain=8`.
+- `?shape=<id>` — debug seam: force the formation shape (`grid`, `wedge`,
+  `pillars` or `stagger`) for every non-boss wave instead of the seeded
+  pick (unknown ids are ignored), e.g. `?scene=Game&wave=12&shape=wedge`.
+- `?modifier=<id>` — debug seam: force the wave modifier (`swiftWinds`,
+  `mirrorHue`, `shardRush` or `ironRain`) for every non-boss wave instead
+  of the seeded 30 % roll (unknown ids are ignored), e.g.
+  `?scene=Game&wave=12&modifier=ironRain`.
+- `?daily=1` (or `daily=true`) — skip the Title and ship select and launch
+  **today's daily run** directly (the same run the Title's `D` key / DAILY RUN
+  button starts): the fixed hull of the day, the score banking into
+  `dailyBests` instead of the global high score. The run's randomness is
+  seeded from the date (every player gets the same daily that day); `?seed=`
+  overrides that seed. Combines with `?wave=` etc. like any other run.
+- `?fps=1` (or `fps=true`) — v3-M12: a small frame-time overlay under the
+  right-edge HUD (current ms · median ms, refreshed 4×/s). The underlying
+  frame-time ring buffer is always sampled, which is also how the perf
+  e2e spec works: `tests/e2e/perf.json` runs wave 20 with Spread III +
+  Wing Drone at 390×844 and asserts the MEDIAN frame time stays ≤ 20 ms
+  over 5 s of busy play (`scene.measureFrameTimes(ms)` is the seam).
 - `?touch=1` (or `?touch=true`) — force touch mode (touch UI, drag controls
   and touch hints) on any device. Used by the e2e specs and screenshots;
   real touch devices are detected automatically.
+- `?tutorial=0` (or `?tutorial=false`) — never start the first-run
+  tutorial, even on a fresh save. The e2e suite uses it so wave-1 specs test
+  wave mechanics, not the hints.
 - Options combine, e.g. `?demo=1&scene=Title`.
 
 ## Saving
 
 Progress is stored locally in one versioned JSON object under the
-localStorage key **`huebreaker.save.v2`** (format in `DESIGN.md`, code in
-`src/logic/save.js`): shards, high score, equipped/unlocked ships, permanent
-upgrade tiers, owned/equipped cosmetics, and settings (volume, screen shake).
+localStorage key **`huebreaker.save.v2`** (the key keeps its historical name
+on purpose; the payload's `version` field is authoritative — it is **3**
+since v3-M11). Code in `src/logic/save.js`. It holds: shards, high score,
+best hue chain (`bestChain`), equipped/unlocked ships, permanent upgrade
+tiers, owned/equipped cosmetics, **`stats`** (runs, best wave, bosses beaten
+per type, plays per ship), **`missions`** (the three active missions, their
+progress and the completed list), **`dailyBests`** (up to seven dated
+daily-run records), **`tutorialDone`** (v3-M11) and **settings** — sfx
+volume, music volume, **`shakeStrength`** (0–100, v3-M11), **`colorblind`**
+and **`reducedFlash`** (both default off, v3-M11).
 The Hangar's purchases (and ship/cosmetic equips) are saved immediately via
 the pure transitions in `src/logic/hangar.js`.
 The save is stamped with a `version` number; saves from an older version are
@@ -254,12 +590,18 @@ left untouched), and an unknown future version is never overwritten by a
 downgrade. Missing, corrupt or hostile data degrades to a fresh save — it
 never crashes or throws.
 
-**Screen shake setting:** `settings.screenShake` (default `true`) gates every
-camera shake in the game — player hits, near misses on divers, tank kills,
-supernova booms and the wave-clear rumble. The **Settings screen** (Title `S`
-or the pause menu) toggles it and the volume; the Game reads both when a run
-is created, so screen-shake changes apply to the next run while the volume
-applies immediately (the sound bank re-renders at the new level).
+**Screen shake setting:** `settings.shakeStrength` (default `80`) scales
+every camera shake in the game — player hits, near misses on divers, tank
+kills, supernova booms and the wave-clear rumble — and 0 % gates it out
+entirely; Reduced Flashing clamps it to at most 30 % for the run. The Game
+reads it when a run is created, so shake changes apply to the next run while
+the volumes apply immediately (the sound bank re-renders at the new level,
+the music bus gain follows live). **v2 → v3 migration:** a v2 save's
+`settings.screenShake` folds in losslessly — `false` becomes 0, `true` (or
+missing/hostile) becomes 80 — the legacy field is dropped, and a migrating
+player is treated as having seen the tutorial (`tutorialDone: true`). **Music volume:** `settings.musicVolume` (default `0.6`,
+v3-M9 — rides the v2 format, no version bump) scales the Web Audio music bus
+(see [Music](#music)); saves without the field default to it.
 
 ## Development
 

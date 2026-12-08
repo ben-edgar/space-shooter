@@ -1,0 +1,72 @@
+[
+ {
+  "name": "m3fix: Warp Drive dodge — a dodged enemy shot passes through (lives unchanged, no Aegis burn) and a NOT-dodged shot still hits; fire() resets the roll flags",
+  "viewport": "small",
+  "query": "scene=Game&seed=1&upgrade=warpDrive:3&tutorial=0",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "name": "seed a bullet just above the ship, pin the dodge roll (rng=0 < 0.25 → dodge) and silence all other enemy fire",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); window.__warpOrigRandom = Math.random; window.__warpFire = g.enemyBullets.fire.bind(g.enemyBullets); g.invulnUntil = 0; for (const b of [...g.enemyBullets.group.getChildren()]) b.destroy(); const p = g.player.sprite; const b = g.enemyBullets.fireAt(p.x, p.y - 60, p.x, p.y, 250, { aimed: true }); Math.random = () => 0; g.enemyBullets.fire = () => null; window.__warpBullet = b; window.__warpLives0 = g.lives.lives; window.__warpAegis0 = g.aegisCharges; return [g.runStacks.warpDrive, window.__warpLives0, !!b]; })()",
+    "expect": {
+     "equals": [
+      3,
+      3,
+      true
+     ]
+    }
+   },
+   {
+    "name": "let the bullet reach and cross the ship",
+    "wait": 600
+   },
+   {
+    "name": "the roll happened and dodged; lives are untouched, the ship never died, no Aegis charge was spent",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const b = window.__warpBullet; return [g.lives.lives, window.__warpLives0, b.dodgeRolled, b.dodged, g.player.dead, g.aegisCharges, window.__warpAegis0]; })()",
+    "expect": {
+     "equals": [
+      3,
+      3,
+      true,
+      true,
+      false,
+      0,
+      0
+     ]
+    }
+   },
+   {
+    "name": "HUD shot: the shard counter icon must be a gold diamond, not a missing-texture box",
+    "shot": "shots/m3fix-hud-shard.png"
+   },
+   {
+    "name": "phase 2: a NOT-dodged shot (rng=0.9 > 0.25) — fresh from fire() with the roll flags CLEARED",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); Math.random = () => 0.9; g.enemyBullets.fire = window.__warpFire; const p = g.player.sprite; const b = g.enemyBullets.fireAt(p.x, p.y - 60, p.x, p.y, 250, { aimed: true }); g.enemyBullets.fire = () => null; window.__warpBullet2 = b; return [!!b, b.dodgeRolled, b.dodged]; })()",
+    "expect": {
+     "equals": [
+      true,
+      false,
+      false
+     ]
+    }
+   },
+   {
+    "wait": 600
+   },
+   {
+    "name": "it hit: the bullet rolled once, did not dodge, and cost a life",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const b = window.__warpBullet2; Math.random = window.__warpOrigRandom; return [g.lives.lives, b.dodgeRolled, b.dodged, g.player.dead]; })()",
+    "expect": {
+     "equals": [
+      2,
+      true,
+      false,
+      true
+     ]
+    }
+   }
+  ]
+ }
+]

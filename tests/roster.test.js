@@ -163,8 +163,11 @@ test('pickWaveTypes: no type appears before its firstWave', () => {
     tank: ENEMY_STATS.tank.firstWave,
     splitter: ENEMY_STATS.splitter.firstWave,
     kamikaze: ENEMY_STATS.kamikaze.firstWave,
+    flinker: ENEMY_STATS.flinker.firstWave,
+    guardian: ENEMY_STATS.guardian.firstWave,
+    miner: ENEMY_STATS.miner.firstWave,
   };
-  for (let wave = 1; wave <= 6; wave++) {
+  for (let wave = 1; wave <= 9; wave++) {
     const types = pickWaveTypes(60, wave, makeRng(wave * 7 + 1));
     const seen = new Set(types);
     for (const [type, first] of Object.entries(firstWaves)) {
@@ -184,18 +187,19 @@ test('pickWaveTypes is deterministic per rng stream and differs across streams',
 });
 
 test('pickWaveTypes through the real Game channel layout: types match a sim', () => {
-  // Game.js uses channels[3] of a 4-channel seed; verify the same expression
-  // is stable, so ?seed=N pins the roster exactly like the hues.
+  // Game.js uses channel 3 of the seeded channels for types; verify the
+  // same expression is stable, so ?seed=N pins the roster exactly like the
+  // hues. (Seed 3 fields the whole M4 roster at wave 6 under the M5 mix —
+  // seed 1 no longer fields a tank there now that flinkers share the mix.)
   const types = pickWaveTypes(
-    waveConfig(6).count, 6, makeRngChannels(1, 4)[3]);
+    waveConfig(6).count, 6, makeRngChannels(3, 8)[3]);
   const again = pickWaveTypes(
-    waveConfig(6).count, 6, makeRngChannels(1, 4)[3]);
+    waveConfig(6).count, 6, makeRngChannels(3, 8)[3]);
   assert.deepEqual(types, again);
   assert.equal(types.length, 28);
   const set = new Set(types);
-  // The seed chosen for the e2e specs fields the whole roster at wave 6.
   for (const t of ['diver', 'sniper', 'tank', 'splitter', 'kamikaze']) {
-    assert.ok(set.has(t), `seed 1 wave 6 lacks ${t}`);
+    assert.ok(set.has(t), `seed 3 wave 6 lacks ${t}`);
   }
 });
 

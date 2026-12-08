@@ -26,10 +26,11 @@ test('chooseTargetX returns null with no targets', () => {
 
 test('chooseTarget returns the nearest {x, hue} entry', () => {
   const t = chooseTarget([{ x: 100, hue: MAGENTA }, { x: 250, hue: CYAN }], 240);
-  assert.deepEqual(t, { x: 250, hue: CYAN });
+  // v3 M5: normalizeTargets adds the guardian-link `shielded` flag.
+  assert.deepEqual(t, { x: 250, hue: CYAN, shielded: false });
   assert.equal(chooseTarget([], 0), null);
   // Plain numbers still work (hue-blind targets).
-  assert.deepEqual(chooseTarget([300], 290), { x: 300, hue: null });
+  assert.deepEqual(chooseTarget([300], 290), { x: 300, hue: null, shielded: false });
 });
 
 test('moveDirection moves toward the target and stops in the deadzone', () => {

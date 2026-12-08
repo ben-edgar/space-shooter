@@ -1,0 +1,512 @@
+[
+ {
+  "name": "abilities whisper: E dashes 240px toward facing with i-frames, a second E within the 8s cooldown does nothing, debugAbilityRecharge flips it ready again",
+  "viewport": "small",
+  "query": "scene=Game&ship=whisper&god=1&seed=7&tutorial=0",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').waveCardStart === null",
+    "timeout": 10000
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); window.__abx0 = g.player.sprite.x; return [g.player.facing, g.abilityReadyAt, g.invulnUntil, g.abilityUses, g.abilityText.text]; })()",
+    "expect": {
+     "equals": [
+      1,
+      0,
+      0,
+      0,
+      "DASH"
+     ]
+    }
+   },
+   {
+    "press": "ArrowLeft"
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').player.facing",
+    "expect": {
+     "equals": -1
+    }
+   },
+   {
+    "press": "E"
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.player.sprite.x < window.__abx0 - 100, g.abilityReadyAt > 0, g.abilityUses === 1, g.invulnUntil > 0]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "wait": 250
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); window.__abx1 = g.player.sprite.x; window.__abready1 = g.abilityReadyAt; return g.player.sprite.x < window.__abx0 - 100; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "press": "E"
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.abilityReadyAt === window.__abready1, g.abilityUses === 1]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "shot": "shots/e2e-abilities-dash.png"
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); g.debugAbilityRecharge(); return g.abilityReadyAt <= g.time.now; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "press": "ArrowRight"
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').player.facing",
+    "expect": {
+     "equals": 1
+    }
+   },
+   {
+    "press": "E"
+   },
+   {
+    "wait": 250
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.abilityUses === 2, g.player.sprite.x > window.__abx1 + 100]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "abilities wasp: E fires a 12-shot fan carrying BOTH hues through the real bullet pipeline; the cooldown blocks a second E",
+  "viewport": "small",
+  "query": "scene=Game&ship=wasp&god=1&seed=7&tutorial=0",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').waveCardStart === null",
+    "timeout": 10000
+   },
+   {
+    "eval": "(() => { window.__abb0 = window.game.scene.getScene('Game').bullets.group.countActive(true); return window.__abb0; })()",
+    "expect": {
+     "equals": 0
+    }
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').abilityText.text",
+    "expect": {
+     "equals": "HUE BURST"
+    }
+   },
+   {
+    "press": "E"
+   },
+   {
+    "wait": 150
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const bs = g.bullets.group.getChildren().filter((b) => b.active); const hues = new Set(bs.map((b) => b.hue)); return [bs.length >= window.__abb0 + 12, hues.has(16722902) && hues.has(2287359), g.abilityReadyAt > 0, g.abilityUses === 1]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "shot": "shots/e2e-abilities-hueburst.png"
+   },
+   {
+    "eval": "(() => { window.__abready1 = window.game.scene.getScene('Game').abilityReadyAt; return true; })()"
+   },
+   {
+    "press": "E"
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.abilityReadyAt === window.__abready1, g.abilityUses === 1]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); g.debugAbilityRecharge(); return g.abilityReadyAt <= g.time.now; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "press": "E"
+   },
+   {
+    "wait": 150
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.abilityUses === 2, g.bullets.group.countActive(true) >= 12]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "abilities bulwark: E raises a 4s Aegis Wall (invulnUntil + the aegis ring), the cooldown blocks a second E, recharge re-arms it",
+  "viewport": "small",
+  "query": "scene=Game&ship=bulwark&god=1&seed=7&tutorial=0",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').waveCardStart === null",
+    "timeout": 10000
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').abilityText.text",
+    "expect": {
+     "equals": "AEGIS WALL"
+    }
+   },
+   {
+    "press": "E"
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); window.__abinv1 = g.invulnUntil; window.__abwall1 = g.aegisWallUntil; return [g.invulnUntil > g.time.now + 3000, g.aegisWallUntil > g.time.now, g.aegisRing.visible, g.abilityUses === 1]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "wait": 300
+   },
+   {
+    "shot": "shots/e2e-abilities-aegis.png"
+   },
+   {
+    "press": "E"
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.invulnUntil === window.__abinv1, g.abilityUses === 1]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); g.debugAbilityRecharge(); return g.abilityReadyAt <= g.time.now; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "press": "E"
+   },
+   {
+    "wait": 150
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.abilityUses === 2, g.aegisWallUntil > window.__abwall1, g.invulnUntil > g.time.now + 3000]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "abilities prism: E pulses 2 damage into EVERY current-hue enemy on screen; the cooldown blocks a second E",
+  "viewport": "small",
+  "query": "scene=Game&ship=prism&god=1&seed=7&tutorial=0",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').waveCardStart === null",
+    "timeout": 10000
+   },
+   {
+    "wait": 300
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').abilityText.text",
+    "expect": {
+     "equals": "HUE PULSE"
+    }
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); window.__abpre = g.enemies.group.getChildren().filter((e) => e.active && e.hp > 0 && e.hue === g.player.hue).map((e) => [e, e.hp]); return [window.__abpre.length > 0, g.abilityUses === 0]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "press": "E"
+   },
+   {
+    "wait": 150
+   },
+   {
+    "eval": "window.__abpre.every(([e, hp]) => !e.active || e.hp <= hp - 2)",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "shot": "shots/e2e-abilities-huepulse.png"
+   },
+   {
+    "eval": "(() => { window.__abready1 = window.game.scene.getScene('Game').abilityReadyAt; return true; })()"
+   },
+   {
+    "press": "E"
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.abilityReadyAt === window.__abready1, g.abilityUses === 1, window.__abpre.every(([e, hp]) => !e.active || e.hp <= hp - 2)]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "clear any overlay the wave-clear may have raised (Space confirms a card; otherwise it just fires harmlessly)",
+    "press": "Space"
+   },
+   {
+    "name": "the scene is back to unblocked gameplay before testing the recharge",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return !g.upgradeScreen && g.waveCardStart === null && g.stoppingAt === null; })()",
+    "timeout": 10000
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); g.debugAbilityRecharge(); return g.abilityReadyAt <= g.time.now; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "press": "E"
+   },
+   {
+    "name": "the recharged E registers (polled \u2014 a fixed wait flaked under suite load)",
+    "waitFor": "window.game.scene.getScene('Game').abilityUses === 2",
+    "timeout": 3000
+   }
+  ]
+ },
+ {
+  "name": "abilities: E does NOTHING on the pause screen, and works again after resuming",
+  "viewport": "small",
+  "query": "scene=Game&ship=whisper&god=1&tutorial=0",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').waveCardStart === null",
+    "timeout": 10000
+   },
+   {
+    "press": "P"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').gamePaused === true",
+    "timeout": 1500
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); window.__abx = g.player.sprite.x; window.__abready = g.abilityReadyAt; return [g.gamePaused, g.abilityUses]; })()",
+    "expect": {
+     "equals": [
+      true,
+      0
+     ]
+    }
+   },
+   {
+    "press": "E"
+   },
+   {
+    "wait": 200
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.abilityUses === 0, g.player.sprite.x === window.__abx, g.abilityReadyAt === window.__abready, g.invulnUntil === 0]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "press": "P"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').gamePaused === false",
+    "timeout": 1500
+   },
+   {
+    "press": "E"
+   },
+   {
+    "wait": 250
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').abilityUses",
+    "expect": {
+     "equals": 1
+    }
+   }
+  ]
+ },
+ {
+  "name": "abilities (touch, phone): the bottom-left \u2726 button fires the ability with a tap; a second tap within the cooldown does nothing",
+  "viewport": "phone",
+  "query": "scene=Game&ship=whisper&touch=1&god=1&tutorial=0",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').waveCardStart === null",
+    "timeout": 10000
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.abilityButton !== null, g.abilityButton.visible, g.abilityButtonRing !== null && g.abilityButtonRing !== undefined]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "eval": "(() => { window.__abx0 = window.game.scene.getScene('Game').player.sprite.x; return true; })()"
+   },
+   {
+    "shot": "shots/e2e-abilities-touch-phone.png"
+   },
+   {
+    "tapObject": "window.game.scene.getScene('Game').abilityButton"
+   },
+   {
+    "wait": 250
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.abilityUses === 1, g.player.sprite.x > window.__abx0 + 100, g.abilityReadyAt > 0]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "eval": "(() => { window.__abready1 = window.game.scene.getScene('Game').abilityReadyAt; return true; })()"
+   },
+   {
+    "tapObject": "window.game.scene.getScene('Game').abilityButton"
+   },
+   {
+    "wait": 150
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.abilityReadyAt === window.__abready1, g.abilityUses === 1]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "abilities run: the save's Coolant II track shortens the whisper dash cooldown 8000 -> 5600ms",
+  "viewport": "small",
+  "query": "scene=Game&ship=whisper&god=1&tutorial=0",
+  "storage": {
+   "huebreaker.save.v2": "{\"version\":2,\"shards\":0,\"highScore\":0,\"equippedShip\":\"whisper\",\"unlockedShips\":[\"whisper\"],\"perm\":{\"hull\":0,\"precision\":0,\"magnetism\":0,\"scavenger\":0,\"coolant\":2},\"ownedCosmetics\":[\"color.neon\",\"trail.dot\",\"boom.burst\"],\"equippedCosmetics\":{\"color\":\"color.neon\",\"trail\":\"trail.dot\",\"boom\":\"boom.burst\"},\"settings\":{\"volume\":0.8,\"screenShake\":true}}"
+  },
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').waveCardStart === null",
+    "timeout": 10000
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').permStats.coolant",
+    "expect": {
+     "equals": 2
+    }
+   },
+   {
+    "press": "E"
+   },
+   {
+    "wait": 100
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const left = g.abilityReadyAt - g.time.now; return left > 5300 && left <= 5600; })()",
+    "expect": {
+     "equals": true
+    }
+   }
+  ]
+ }
+]

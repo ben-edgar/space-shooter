@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 
 import {
   SAVE_KEY, V1_HIGH_SCORE_KEY, SAVE_VERSION,
-  defaultSave, loadSave, saveGame, recordRunResult,
+  defaultSave, loadSave, saveGame, recordRunResult, foldRun,
 } from '../src/logic/save.js';
 import { STARTER_SHIP_ID, SHIPS } from '../src/logic/ships.js';
 import {
@@ -32,9 +32,9 @@ function stored(obj) {
 // --- keys and shape -----------------------------------------------------------
 
 test('keys are stable and the version is stamped', () => {
-  assert.equal(SAVE_KEY, 'huebreaker.save.v2');
+  assert.equal(SAVE_KEY, 'huebreaker.save.v2'); // historical key, on purpose
   assert.equal(V1_HIGH_SCORE_KEY, 'huebreaker.highscore');
-  assert.equal(SAVE_VERSION, 2);
+  assert.equal(SAVE_VERSION, 3); // v3-M11: accessibility + tutorial fields
 });
 
 test('fresh load: missing key gives a default save, v1 folded', () => {
@@ -57,10 +57,12 @@ test('round-trip: saveGame then loadSave returns the same save', () => {
     highScore: 990,
     equippedShip: 'wasp',
     unlockedShips: ['whisper', 'wasp'],
-    perm: { hull: 1, precision: 2, magnetism: 0, scavenger: 3 },
+    perm: { hull: 1, precision: 2, magnetism: 0, scavenger: 3, coolant: 1 },
     ownedCosmetics: [...DEFAULT_COSMETICS, 'color.amber', 'trail.plasma'],
     equippedCosmetics: { color: 'color.amber', trail: 'trail.plasma', boom: 'boom.ring' },
-    settings: { volume: 0.35, screenShake: false },
+    settings: { volume: 0.35, musicVolume: 0.6, shakeStrength: 40,
+      colorblind: true, reducedFlash: false },
+    tutorialDone: true,
   };
   save.ownedCosmetics.push('boom.ring'); // owned so the equipped id is valid
   assert.equal(saveGame(storage, save), true);
@@ -206,7 +208,10 @@ test('perm tiers clamp to 0..maxTier per track; unknown tracks dropped', () => {
       perm: { hull: -3, precision: 1.9, magnetism: 'x', scavenger: null },
     }),
   }));
-  assert.deepEqual(nasty.perm, { hull: 0, precision: 1, magnetism: 0, scavenger: 0 });
+  // v3 M4: Coolant rides the same per-track sanitization — a save without
+  // the field (every v2 save written before M4) loads as coolant: 0.
+  assert.deepEqual(nasty.perm,
+    { hull: 0, precision: 1, magnetism: 0, scavenger: 0, coolant: 0 });
 
   const noPerm = loadSave(mockStorage({
     [SAVE_KEY]: stored({ version: SAVE_VERSION, perm: 'nope' }),
@@ -271,26 +276,157 @@ test('equippedCosmetics must be owned AND the right category', () => {
   assert.equal(wrongCat.equippedCosmetics.color, 'color.neon');
 });
 
-test('settings: volume clamps to 0..1, screenShake must be boolean', () => {
+test('settings: volume clamps to 0..1; shakeStrength/colorblind/reducedFlash sanitise', () => {
   const save = loadSave(mockStorage({
     [SAVE_KEY]: stored({
       version: SAVE_VERSION,
-      settings: { volume: 5, screenShake: 'yes' },
+      settings: { volume: 5, shakeStrength: 'strong', colorblind: 'yes' },
     }),
   }));
   assert.equal(save.settings.volume, 1);
-  assert.equal(save.settings.screenShake, true); // bad type → default
+  assert.equal(save.settings.shakeStrength, 80); // bad type → default
+  assert.equal(save.settings.colorblind, false); // bad type → default
+  assert.equal(save.settings.reducedFlash, false);
 
-  const neg = loadSave(mockStorage({
-    [SAVE_KEY]: stored({ version: SAVE_VERSION, settings: { volume: -2, screenShake: false } }),
+  const clamp = loadSave(mockStorage({
+    [SAVE_KEY]: stored({
+      version: SAVE_VERSION,
+      settings: { volume: -2, shakeStrength: 400, colorblind: true,
+        reducedFlash: true },
+    }),
   }));
-  assert.equal(neg.settings.volume, 0);
-  assert.equal(neg.settings.screenShake, false);
+  assert.equal(clamp.settings.volume, 0);
+  assert.equal(clamp.settings.shakeStrength, 100);
+  assert.equal(clamp.settings.colorblind, true);
+  assert.equal(clamp.settings.reducedFlash, true);
+
+  // A stray v2 screenShake field on a v3 save is dropped, not honoured.
+  const stray = loadSave(mockStorage({
+    [SAVE_KEY]: stored({
+      version: SAVE_VERSION, settings: { shakeStrength: 55, screenShake: false },
+    }),
+  }));
+  assert.equal(stray.settings.shakeStrength, 55);
+  assert.equal(stray.settings.screenShake, undefined);
 
   const junk = loadSave(mockStorage({
     [SAVE_KEY]: stored({ version: SAVE_VERSION, settings: 12 }),
   }));
   assert.deepEqual(junk.settings, defaultSave().settings);
+});
+
+test('tutorialDone: a real boolean or the fresh default', () => {
+  const on = loadSave(mockStorage({
+    [SAVE_KEY]: stored({ version: SAVE_VERSION, tutorialDone: true }),
+  }));
+  assert.equal(on.tutorialDone, true);
+  const hostile = loadSave(mockStorage({
+    [SAVE_KEY]: stored({ version: SAVE_VERSION, tutorialDone: 'yes' }),
+  }));
+  assert.equal(hostile.tutorialDone, false);
+});
+
+// --- v3-M11: the v2 → v3 migration ---------------------------------------------
+
+test('v2 → v3 migration: every v2 field survives the fold', () => {
+  const v2 = {
+    version: 2,
+    shards: 12345,
+    highScore: 12345,
+    bestChain: 9,
+    equippedShip: 'wasp',
+    unlockedShips: ['whisper', 'wasp'],
+    perm: { hull: 2, precision: 1, magnetism: 0, scavenger: 0, coolant: 1 },
+    ownedCosmetics: ['color.neon', 'trail.dot', 'boom.burst', 'color.amber'],
+    equippedCosmetics: { color: 'color.amber', trail: 'trail.dot', boom: 'boom.burst' },
+    settings: { volume: 0.35, musicVolume: 0.25, screenShake: true },
+    stats: { runs: 7, bestWave: 12 },
+    missions: { active: ['runs3'], progress: { runs3: 0.4 }, completed: ['tanks10'] },
+    dailyBests: { '2026-02-14': 800 },
+  };
+  const save = loadSave(mockStorage({ [SAVE_KEY]: stored(v2) }));
+  // Nothing lost: currency, records, ships, perm, cosmetics all ride through.
+  assert.equal(save.shards, 12345);
+  assert.equal(save.highScore, 12345);
+  assert.equal(save.bestChain, 9);
+  assert.equal(save.equippedShip, 'wasp');
+  assert.deepEqual(save.unlockedShips, ['whisper', 'wasp']);
+  assert.deepEqual(save.perm, v2.perm);
+  assert.ok(save.ownedCosmetics.includes('color.amber'));
+  assert.equal(save.equippedCosmetics.color, 'color.amber');
+  assert.equal(save.settings.volume, 0.35);
+  assert.equal(save.settings.musicVolume, 0.25);
+  assert.equal(save.stats.runs, 7);
+  assert.equal(save.stats.bestWave, 12);
+  assert.ok(save.missions.active.includes('runs3'));
+  assert.equal(save.missions.progress.runs3, 0.4);
+  assert.deepEqual(save.missions.completed, ['tanks10']);
+  assert.equal(save.dailyBests['2026-02-14'], 800);
+  // The migration itself: screenShake true → 80, tutorial already done.
+  assert.equal(save.settings.shakeStrength, 80);
+  assert.equal(save.settings.screenShake, undefined);
+  assert.equal(save.tutorialDone, true);
+  // New accessibility fields take their defaults.
+  assert.equal(save.settings.colorblind, false);
+  assert.equal(save.settings.reducedFlash, false);
+  assert.equal(save.version, 3);
+  // The stored key is NOT rewritten by a load (only the next save does).
+});
+
+test('v2 → v3 migration: screenShake false folds to 0, hostile v2 degrades', () => {
+  const off = loadSave(mockStorage({
+    [SAVE_KEY]: stored({ version: 2, settings: { screenShake: false } }),
+  }));
+  assert.equal(off.settings.shakeStrength, 0);
+  assert.equal(off.tutorialDone, true);
+  // A v2 save with a missing settings block still folds sanely.
+  const junk = loadSave(mockStorage({
+    [SAVE_KEY]: stored({ version: 2, shards: 3 }),
+  }));
+  assert.equal(junk.shards, 3);
+  assert.equal(junk.settings.shakeStrength, 80);
+  assert.equal(junk.tutorialDone, true);
+});
+
+test('v3 loads as-is (no migration path)', () => {
+  const v3 = { ...defaultSave(), shards: 77, highScore: 900,
+    settings: { ...defaultSave().settings, shakeStrength: 30,
+      colorblind: true } };
+  v3.tutorialDone = true;
+  const save = loadSave(mockStorage({ [SAVE_KEY]: stored(v3) }));
+  assert.deepEqual(save, v3);
+});
+
+test('settings: musicVolume (v3-M9) clamps to 0..1, missing/hostile → default', () => {
+  const save = loadSave(mockStorage({
+    [SAVE_KEY]: stored({
+      version: SAVE_VERSION,
+      settings: { volume: 0.8, musicVolume: 4, shakeStrength: 80 },
+    }),
+  }));
+  assert.equal(save.settings.musicVolume, 1);
+
+  const neg = loadSave(mockStorage({
+    [SAVE_KEY]: stored({
+      version: SAVE_VERSION, settings: { musicVolume: -2 },
+    }),
+  }));
+  assert.equal(neg.settings.musicVolume, 0);
+
+  // A save written before M9 has no musicVolume: the default stands, the
+  // rest of the settings survive.
+  const legacy = loadSave(mockStorage({
+    [SAVE_KEY]: stored({
+      version: SAVE_VERSION, settings: { volume: 0.4, shakeStrength: 0 },
+    }),
+  }));
+  assert.equal(legacy.settings.musicVolume, defaultSave().settings.musicVolume);
+  assert.equal(legacy.settings.volume, 0.4);
+
+  const bad = loadSave(mockStorage({
+    [SAVE_KEY]: stored({ version: SAVE_VERSION, settings: { musicVolume: 'loud' } }),
+  }));
+  assert.equal(bad.settings.musicVolume, defaultSave().settings.musicVolume);
 });
 
 // --- version migration ---------------------------------------------------------
@@ -363,10 +499,15 @@ test('recordRunResult is pure: raises highScore, adds shards', () => {
 
 test('recordRunResult sanitises hostile run results', () => {
   const save = defaultSave();
-  assert.deepEqual(
-    recordRunResult(save, { score: NaN, shardsEarned: -10 }),
-    save,
-  );
+  // M10 behaviour change: a folded run ALWAYS counts as one more play in
+  // stats.runs (a scoreless run is still a run — the 'play 3 runs' mission
+  // depends on it), but every hostile value still sanitises to no change
+  // in score/shards/chain/highScore.
+  const hostile = recordRunResult(save, { score: NaN, shardsEarned: -10 });
+  assert.equal(hostile.highScore, save.highScore);
+  assert.equal(hostile.shards, save.shards);
+  assert.equal(hostile.bestChain, save.bestChain);
+  assert.equal(hostile.stats.runs, save.stats.runs + 1);
   const floaty = recordRunResult(save, { score: 99.9, shardsEarned: 2.7 });
   assert.equal(floaty.score === undefined, true);
   assert.equal(floaty.highScore, 99);
@@ -405,4 +546,98 @@ test('saveGame refuses to clobber a newer-version save (downgrade guard)', () =>
     setItem: (k, v) => store3.set(k, v),
   };
   assert.equal(saveGame(storage3, defaultSave()), true);
+});
+
+// --- v3-M10: the mission/stats/daily fold ---------------------------------------
+
+test('v2 saves from before M10 load with fresh stats/missions/dailyBests', () => {
+  const legacy = stored({
+    version: 2, shards: 300, highScore: 4321, equippedShip: 'whisper',
+    unlockedShips: ['whisper'], perm: { hull: 0 }, ownedCosmetics: [],
+    settings: { volume: 0.8 },
+  });
+  const storage = mockStorage({ [SAVE_KEY]: legacy });
+  const save = loadSave(storage);
+  const fresh = defaultSave();
+  assert.deepEqual(save.stats, fresh.stats);
+  assert.deepEqual(save.missions, fresh.missions);
+  assert.deepEqual(save.dailyBests, {});
+  assert.equal(save.shards, 300); // nothing else lost
+});
+
+test('foldRun folds runStats into the stats counters', () => {
+  const save = defaultSave();
+  const { save: next } = foldRun(save, {
+    score: 500, shardsEarned: 10, bestChain: 4,
+    runStats: {
+      shipId: 'wasp', bestWave: 3, bestSector: 2,
+      killsByType: { tank: 3, ghost: 99 },
+      bossesKilled: { warden: 1, nope: 5 },
+      picksByRarity: { rare: 2, epic: 9 },
+      shotsFired: 50, abilityUses: 1, cleanWaves: 1, bossesClean: 0,
+    },
+  });
+  assert.equal(next.stats.runs, 1);
+  assert.equal(next.stats.bestWave, 3);
+  assert.equal(next.stats.bosses.warden, 1);
+  assert.equal(next.stats.bosses.twinGate, 0);
+  assert.equal(next.stats.ships.wasp, 1);
+  assert.equal(next.stats.ships.whisper, 0);
+  assert.equal(next.highScore, 500);
+  // bestWave 3 keeps every default mission under 1 — no bonus here.
+  assert.equal(next.shards, 10);
+});
+
+test('foldRun pays a crossed mission once, adds the bonus, replaces it', () => {
+  // 'runs3' is a BEST mission over the lifetime run count: two runs banked,
+  // stored progress 2/3, and the third fold (stats.runs 2 → 3) crosses 1.
+  const save = {
+    ...defaultSave(),
+    stats: { ...defaultSave().stats, runs: 2 },
+    missions: { active: ['runs3'], progress: { runs3: 2 / 3 }, completed: [] },
+  };
+  const fold = foldRun(save, { score: 0, shardsEarned: 5 });
+  assert.deepEqual(fold.completedMissions.map((c) => c.id), ['runs3']);
+  assert.equal(fold.missionBonus, 20);
+  assert.equal(fold.save.shards, 25); // 5 earned + 20 reward, paid once
+  assert.equal(fold.save.missions.completed.join(','), 'runs3');
+  assert.equal(fold.save.missions.active.length, 3);
+  assert.equal(fold.save.missions.active.includes('runs3'), false);
+  // A second fold never pays it again.
+  const again = foldRun(fold.save, { score: 0, shardsEarned: 1 });
+  assert.deepEqual(again.completedMissions, []);
+  assert.equal(again.save.shards, 26);
+});
+
+test('a daily run banks dailyBests and leaves the global high score alone', () => {
+  const save = { ...defaultSave(), highScore: 5000 };
+  const fold = foldRun(save, {
+    score: 900, shardsEarned: 3, daily: true, dailyKey: '2026-02-14',
+    runStats: { bestWave: 4 },
+  });
+  assert.equal(fold.save.highScore, 5000); // untouched by the daily
+  assert.equal(fold.save.dailyBests['2026-02-14'], 900);
+  // Dailies DO count for stats (runs, bestWave) — documented decision.
+  assert.equal(fold.save.stats.runs, 1);
+  assert.equal(fold.save.stats.bestWave, 4);
+  // A worse daily never lowers the record; the date key defaults to today.
+  const worse = foldRun(fold.save, { score: 100, daily: true, dailyKey: '2026-02-14' });
+  assert.equal(worse.save.dailyBests['2026-02-14'], 900);
+  const noKey = foldRun(save, { score: 700, daily: true });
+  assert.equal(Object.keys(noKey.save.dailyBests).length, 1);
+});
+
+test('recordRunResult and foldRun agree, and hostile inputs never throw', () => {
+  const save = defaultSave();
+  const result = { score: 42, shardsEarned: 2, bestChain: 1 };
+  assert.deepEqual(recordRunResult(save, result), foldRun(save, result).save);
+  assert.deepEqual(recordRunResult(save, undefined), { ...save });
+  assert.deepEqual(recordRunResult(save, null), { ...save });
+  const hostile = foldRun(save, {
+    runStats: 'garbage', dailyKey: 42, score: Infinity,
+  });
+  // Infinity sanitises to 0 (toCount), so nothing moves.
+  assert.equal(hostile.save.highScore, save.highScore);
+  assert.equal(hostile.save.shards, save.shards);
+  assert.deepEqual(hostile.completedMissions, []);
 });

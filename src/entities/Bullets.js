@@ -6,10 +6,16 @@
 // bodies.
 
 import { playSfxInScene } from '../audio/Sfx.js';
-import { baseOf } from '../ui/viewport.js';
+import { playfieldOf } from '../ui/viewport.js';
+import { projectX, clampIntoField } from '../logic/playfield.js';
 import {
   NO_EFFECTS, steerToward, HOMING_RANGE_PX, HOMING_TURN_RATE,
 } from '../logic/runEffects.js';
+import { openVolley, volleyBulletAdded } from '../logic/chain.js';
+
+// Twin Cannon: the parallel shots of a twin volley sit this far either side
+// of the muzzle.
+const TWIN_OFFSET_PX = 7;
 
 const BULLET_W = 4;
 const BULLET_H = 12;
@@ -48,6 +54,9 @@ export default class Bullets {
     this.effects = NO_EFFECTS;
     // Last update timestamp, for the homing steer's dt.
     this.lastUpdateAt = 0;
+    // Player volley counter (Twin Cannon cadence). Drone shots pass
+    // { fan: false } and never touch it.
+    this.volleyCount = 0;
   }
 
   /**
@@ -57,30 +66,79 @@ export default class Bullets {
    * pass { fan: false } for a single aimed bullet (the Wing Drone). Each
    * bullet carries its hue for overlap damage checks plus the run's damage,
    * pierce budget and homing flag.
+   * Twin Cannon (v3 M3): every `effects.twinEvery`-th PLAYER volley fires a
+   * twin shot — two parallel bolts either side of the muzzle on top of the
+   * normal fan. Drone shots ({ fan: false }) bypass the counter.
    * @param {number} x
    * @param {number} y
    * @param {number} hue the shooter's current hue (required)
-   * @param {{fan?: boolean}} [opts] fan=false fires ONE bullet (drone)
+   * @param {{fan?: boolean, dmg?: number}} [opts] fan=false fires ONE
+   *        bullet (drone); dmg overrides the run damage for this shot
    * @returns {Phaser.GameObjects.Sprite|null} the first bullet (or null)
    */
   fire(x, y, hue, opts = {}) {
     const eff = this.effects ?? NO_EFFECTS;
-    const angles = opts.fan === false || eff.volley <= 1
+    const droneShot = opts.fan === false;
+    if (!droneShot) this.volleyCount += 1;
+    const twin = !droneShot && eff.twinEvery > 0
+      && this.volleyCount % eff.twinEvery === 0;
+    const angles = droneShot || eff.volley <= 1
       ? [0]
       : eff.volleyAngles;
+    // v3-M7 hue chain: everything ONE fire() spawns is a "volley" the
+    // fizzle rule tracks. Exempt bullets (DESIGN): wing-drone shots, homing
+    // curve-overshoots and Prism's alternating gun — its off-hue bullets
+    // pass through "purified" and never break the chain.
+    const chainSafe = droneShot || eff.homing === true
+      || this.scene.player?.altHue === true;
+    // Exempt volleys (drone / homing / Prism alternation) don't open chain
+    // tracking at all: their misses must never fizzle (the player didn't
+    // fire them) and their hits don't need tracking. Exempt KILLS still
+    // build the chain via the kill path.
+    const volleyId = this.scene.chain && !chainSafe
+      ? openVolley(this.scene.chain, hue)
+      : null;
+    let spawned = 0;
     let first = null;
     for (const a of angles) {
-      const bullet = this.spawnOne(x, y, hue, eff, a);
-      if (bullet && !first) first = bullet;
+      const bullet = this.spawnOne(x, y, hue, eff, a, opts.dmg);
+      if (bullet) {
+        bullet.volleyId = volleyId;
+        bullet.chainSafe = chainSafe;
+        if (volleyId != null) volleyBulletAdded(this.scene.chain, volleyId);
+        spawned += 1;
+        if (!first) first = bullet;
+      }
+    }
+    if (twin) {
+      // Twin Cannon: one extra parallel bolt rides the volley.
+      const bolt = this.spawnOne(x + TWIN_OFFSET_PX, y, hue, eff, 0, opts.dmg);
+      if (bolt) {
+        bolt.volleyId = volleyId;
+        bolt.chainSafe = chainSafe;
+        if (volleyId != null) volleyBulletAdded(this.scene.chain, volleyId);
+        spawned += 1;
+        if (!first) first = bolt;
+      }
+    }
+    if (spawned === 0 && volleyId != null) {
+      // Nothing spawned: close the volley so it can't dangle in the map.
+      this.scene.chain.volleys.delete(volleyId);
     }
     if (first) playSfxInScene(this.scene, 'shoot'); // quiet blip per volley
     return first;
   }
 
   /** One bullet of a volley: speed/angle from the fan, effects stamped on. */
-  spawnOne(x, y, hue, eff, angleRad) {
+  spawnOne(x, y, hue, eff, angleRad, dmgOverride) {
     const bullet = this.group.get(x, y, 'bullet');
     if (!bullet) return null;
+    // v3-M10 run stats: every real bullet spawned is a shot (the fire-150
+    // mission; Hue Burst and Twin bolts count — they are shots). The
+    // attract backdrop's autopilot shots do not (that run never banks).
+    if (this.scene.runStats && !this.scene.attract) {
+      this.scene.runStats.shotsFired += 1;
+    }
     bullet.setActive(true).setVisible(true);
     bullet.body.reset(x, y);
     const speed = eff.bulletSpeed ?? SPEED;
@@ -88,9 +146,16 @@ export default class Bullets {
     bullet.setTint(hue);
     bullet.hue = hue;
     bullet.lastSparkAt = -Infinity; // wrong-hue spark retrigger gate
-    bullet.dmg = eff.damage ?? 1; // Overcharge
+    bullet.dmg = dmgOverride ?? eff.damage ?? 1; // Overcharge / drone bonus
     bullet.pierceLeft = eff.pierceExtra ?? 0; // Piercing budget
+    bullet.pierceUsed = 0; // Prism Lance: +damage per pierce already spent
+    bullet.bouncesLeft = eff.ricochetBounces ?? 0; // Ricochet wall bounces
     bullet.homing = eff.homing === true; // Homing Rounds
+    // v3-M7 hue chain: fresh volley/miss bookkeeping per (re)spawn — a
+    // pooled bullet never carries a stale volley into its next life.
+    bullet.volleyId = null;
+    bullet.chainSafe = false;
+    bullet.passedRows = false;
     // Enemies this bullet already chipped: a piercing bullet must not hit the
     // same drone again on the next overlap frame while still inside it.
     if (!bullet.hitSet) bullet.hitSet = new Set();
@@ -112,7 +177,11 @@ export default class Bullets {
     const alive = enemies.group.getChildren()
       .filter((e) => e.active && e.hp > 0);
     if (alive.length === 0) return;
-    const maxTurn = (HOMING_TURN_RATE * dt) / 1000;
+    // Homing Rounds levels scale the turn rate (v3 M3); the constant is the
+    // fallback for pre-M3 effect shapes.
+    const turnRate = Number.isFinite(eff.homingTurnRate)
+      ? eff.homingTurnRate : HOMING_TURN_RATE;
+    const maxTurn = (turnRate * dt) / 1000;
     for (const b of this.group.getChildren()) {
       if (!b.active || !b.homing) continue;
       let best = null;
@@ -135,7 +204,7 @@ export default class Bullets {
   }
 
   /**
-   * Curve homing bullets, then remove bullets that left the BASE area (top,
+   * Curve homing bullets, then remove bullets that left the PLAYFIELD (top,
    * or the sides now that Spread fans exist).
    * @param {number} [time] scene time in ms (dt source for homing)
    */
@@ -145,18 +214,59 @@ export default class Bullets {
         time - this.lastUpdateAt));
     }
     this.lastUpdateAt = time;
-    // Clamp despawn to the base rect (plus one bullet height of grace past
-    // the top edge): on tall canvases the space above the base is
-    // starfield-only margin, and bullets must not fly into it — nor pop
-    // visibly inside the base, hence the one-height grace. Fanned bullets
-    // also leave via the sides; a 30px margin keeps the pop off-screen.
-    const base = baseOf(this.scene);
+    // Clamp despawn to the playfield rect (v3 M1a: full canvas width, plus
+    // one bullet height of grace past the top edge): on tall canvases the
+    // space above/below the field is starfield-only margin, and bullets must
+    // not fly into it — nor pop visibly inside the field, hence the
+    // one-height grace. Fanned bullets also leave via the sides; a 30px
+    // margin keeps the pop off-screen.
+    const field = playfieldOf(this.scene);
     // Iterate a copy: destroy() can fire overlap/child-removal events, and
     // mutating the group mid-iteration would otherwise skip siblings.
     for (const b of [...this.group.getChildren()]) {
       if (!b.active) continue;
-      if (b.y < base.y - BULLET_H
-        || b.x < base.x - 30 || b.x > base.right + 30) b.destroy();
+      // Ricochet (v3 M3): a bullet with bounces left reflects off a SIDE
+      // wall instead of despawning — clamp it inside, flip vx, spend one.
+      if (b.bouncesLeft > 0
+        && (b.x <= field.x || b.x >= field.right)
+        && b.y >= field.y) {
+        b.bouncesLeft -= 1;
+        const vx = b.body.velocity.x;
+        b.setVelocity(-vx, b.body.velocity.y);
+        b.x = b.x <= field.x ? field.x + 2 : field.right - 2;
+        continue;
+      }
+      if (b.y < field.y - BULLET_H
+        || b.x < field.x - 30 || b.x > field.right + 30) {
+        // v3-M7 hue chain: a bullet leaving via the TOP crossed the whole
+        // formation (the enemy rows) — that is the fizzle rule's
+        // "passed the enemy rows" condition. Side exits never count.
+        if (b.y < field.y - BULLET_H) b.passedRows = true;
+        // Resolve the volley's fizzle question (grey puff, -2, no sound)
+        // BEFORE the bullet goes away — only a miss reaches here; hits
+        // mark their volley in the overlap handlers.
+        if (typeof this.scene.notePlayerBulletMiss === 'function') {
+          this.scene.notePlayerBulletMiss(b);
+        }
+        b.destroy();
+      }
+    }
+  }
+
+  /**
+   * Resize safety (v3 M1a): re-project every in-flight bullet's x onto the
+   * new playfield rect (relative position preserved) and clamp it inside the
+   * field, so a mid-run resize or fullscreen toggle never strands a bullet
+   * off screen. Bodies follow the sprite on the next physics step.
+   * @param {{x: number, width: number}|null} oldField previous playfield
+   *        rect (null = nothing to re-project)
+   * @param {{x: number, width: number}} field current playfield rect
+   */
+  relayout(oldField, field) {
+    for (const b of this.group.getChildren()) {
+      if (!b.active) continue;
+      const x = oldField ? projectX(b.x, oldField, field) : b.x;
+      b.x = clampIntoField(x, field, 2);
     }
   }
 }

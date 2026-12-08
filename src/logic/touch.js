@@ -22,10 +22,11 @@ export function hasTouchSupport(win) {
 }
 
 /**
- * Is a game-space y inside the drag zone for this base rect? The boundary
- * (exactly 55% down the base) counts as inside.
+ * Is a game-space y inside the drag zone for this rect? The boundary
+ * (exactly 55% down) counts as inside. v3 M1a: callers pass the full-width
+ * PLAYFIELD rect (src/logic/playfield.js), not the 540 base column.
  * @param {number} y game-space y (pointer.y)
- * @param {{y: number, height: number}} base a baseRect from src/logic/layout.js
+ * @param {{y: number, height: number}} rect a playfield rect
  * @returns {boolean}
  */
 export function isInDragZone(y, base) {
@@ -34,15 +35,22 @@ export function isInDragZone(y, base) {
 
 /** Hue-flip button radius: 36px -> a 72px-diameter thumb target. */
 export const FLIP_BUTTON_RADIUS = 36;
+/**
+ * Ability button radius (v3 M4): the same 72px thumb target as the flip
+ * button — it mirrors the ◆ flip button across the bottom edge.
+ */
+export const ABILITY_BUTTON_RADIUS = FLIP_BUTTON_RADIUS;
 /** Pause button side: 48px (>= the 44px minimum tap target). */
 export const PAUSE_BUTTON_SIZE = 48;
-/** Margin from the base rect edges for the touch buttons. */
+/** Margin from the rect edges for the touch buttons. */
 const TOUCH_BUTTON_INSET = 16;
 
 /**
- * The hue-flip button circle: bottom-RIGHT corner INSIDE the base, where a
- * thumb reaches. Centre is inset 16px from both corner edges.
- * @param {{right: number, bottom: number}} base
+ * The hue-flip button circle: bottom-RIGHT corner INSIDE the rect, where a
+ * thumb reaches. Centre is inset 16px from both corner edges. v3 M1a: the
+ * Game passes a CANVAS-corner rect, so the button sits at the canvas's
+ * bottom-right however wide the playfield is.
+ * @param {{right: number, bottom: number}} rect
  * @returns {{cx: number, cy: number, radius: number}}
  */
 export function flipButtonRect(base) {
@@ -54,11 +62,27 @@ export function flipButtonRect(base) {
 }
 
 /**
- * The pause button square: top-RIGHT area inside the base, below the LIVES
- * and WAVE readouts (which end around base.y + 51) and far above the drag
+ * The ability button circle (v3 M4): bottom-LEFT corner INSIDE the rect —
+ * the mirror of flipButtonRect — where the OTHER thumb reaches. Same inset
+ * and radius; the centre is inset 16px from the left/bottom corner edges.
+ * @param {{x: number, bottom: number}} rect a canvas-corner rect
+ * @returns {{cx: number, cy: number, radius: number}}
+ */
+export function abilityButtonRect(base) {
+  return {
+    cx: base.x + TOUCH_BUTTON_INSET + ABILITY_BUTTON_RADIUS,
+    cy: base.bottom - TOUCH_BUTTON_INSET - ABILITY_BUTTON_RADIUS,
+    radius: ABILITY_BUTTON_RADIUS,
+  };
+}
+
+/**
+ * The pause button square: top-RIGHT area inside the rect, below the LIVES
+ * and WAVE readouts (which end around y + 51) and far above the drag
  * zone, so it can never be reached by a steering drag. The shard counter is
- * placed BELOW this button (base.y + 121..135) so the two never overlap.
- * @param {{right: number, y: number}} base
+ * placed BELOW this button (y + 121..135) so the two never overlap. v3 M1a:
+ * the Game pins it to the canvas's right edge (top-right of the playfield).
+ * @param {{right: number, y: number}} rect
  * @returns {{x: number, y: number, width: number, height: number}}
  */
 export function pauseButtonRect(base) {

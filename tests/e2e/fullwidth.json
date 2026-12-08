@@ -1,0 +1,329 @@
+[
+  {
+    "name": "fullwidth: desktop \u2014 the ship reaches BOTH canvas edges (keyboard), the clamp survives a resize",
+    "viewport": "desktop",
+    "query": "scene=Game&wave=1&god=1&tutorial=0",
+    "steps": [
+      {
+        "wait": 800
+      },
+      {
+        "expectScene": "Game"
+      },
+      {
+        "waitFor": "window.game.scene.getScene('Game').waveCardStart === null",
+        "timeout": 10000
+      },
+      {
+        "eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width; return [Math.abs(s.scoreText.x - 16) < 1, Math.abs(s.livesText.x - (w - 16)) < 1, Math.abs(s.hueSwatch.x - (w / 2 - 10)) < 1]; })()",
+        "expect": {
+          "equals": [
+            true,
+            true,
+            true
+          ]
+        }
+      },
+      {
+        "eval": "window.__x0 = Math.round(window.game.scene.getScene('Game').player.sprite.x); window.__lx = -1; window.__st = 0; window.__moved = false; true"
+      },
+      {
+        "keyDown": "ArrowLeft"
+      },
+      {
+        "waitFor": "(() => { const x = Math.round(window.game.scene.getScene('Game').player.sprite.x); if (x !== window.__x0) window.__moved = true; if (x === window.__lx) window.__st += 1; else { window.__lx = x; window.__st = 0; } return window.__moved && window.__st >= 6; })()",
+        "timeout": 20000
+      },
+      {
+        "keyUp": "ArrowLeft"
+      },
+      {
+        "eval": "(() => { const x = window.game.scene.getScene('Game').player.sprite.x; return [x >= 16, x <= 46]; })()",
+        "expect": {
+          "equals": [
+            true,
+            true
+          ]
+        }
+      },
+      {
+        "eval": "window.__x0 = Math.round(window.game.scene.getScene('Game').player.sprite.x); window.__lx = -1; window.__st = 0; window.__moved = false; true"
+      },
+      {
+        "keyDown": "ArrowRight"
+      },
+      {
+        "waitFor": "(() => { const x = Math.round(window.game.scene.getScene('Game').player.sprite.x); if (x !== window.__x0) window.__moved = true; if (x === window.__lx) window.__st += 1; else { window.__lx = x; window.__st = 0; } return window.__moved && window.__st >= 6; })()",
+        "timeout": 20000
+      },
+      {
+        "keyUp": "ArrowRight"
+      },
+      {
+        "shot": "shots/e2e-fullwidth-desktop-right.png"
+      },
+      {
+        "eval": "(() => { const w = window.game.scale.width; const x = window.game.scene.getScene('Game').player.sprite.x; return [x <= w - 16, x >= w - 46]; })()",
+        "expect": {
+          "equals": [
+            true,
+            true
+          ]
+        }
+      },
+      {
+        "eval": "window.__wBefore = window.game.scale.width; true"
+      },
+      {
+        "resize": "phone-landscape"
+      },
+      {
+        "wait": 400
+      },
+      {
+        "eval": "(() => { const w = window.game.scale.width; const x = window.game.scene.getScene('Game').player.sprite.x; return [w !== window.__wBefore, x >= 16, x <= w - 16]; })()",
+        "expect": {
+          "equals": [
+            true,
+            true,
+            true
+          ]
+        }
+      },
+      {
+        "eval": "window.__x0 = Math.round(window.game.scene.getScene('Game').player.sprite.x); window.__lx = -1; window.__st = 0; window.__moved = false; true"
+      },
+      {
+        "keyDown": "ArrowRight"
+      },
+      {
+        "waitFor": "(() => { const x = Math.round(window.game.scene.getScene('Game').player.sprite.x); if (x !== window.__x0) window.__moved = true; if (x === window.__lx) window.__st += 1; else { window.__lx = x; window.__st = 0; } return window.__moved && window.__st >= 6; })()",
+        "timeout": 25000
+      },
+      {
+        "keyUp": "ArrowRight"
+      },
+      {
+        "eval": "(() => { const w = window.game.scale.width; const x = window.game.scene.getScene('Game').player.sprite.x; return [x <= w - 16, x >= w - 46]; })()",
+        "expect": {
+          "equals": [
+            true,
+            true
+          ]
+        }
+      },
+      {
+        "eval": "window.__x0 = Math.round(window.game.scene.getScene('Game').player.sprite.x); window.__lx = -1; window.__st = 0; window.__moved = false; true"
+      },
+      {
+        "keyDown": "ArrowLeft"
+      },
+      {
+        "waitFor": "(() => { const x = Math.round(window.game.scene.getScene('Game').player.sprite.x); if (x !== window.__x0) window.__moved = true; if (x === window.__lx) window.__st += 1; else { window.__lx = x; window.__st = 0; } return window.__moved && window.__st >= 6; })()",
+        "timeout": 25000
+      },
+      {
+        "keyUp": "ArrowLeft"
+      },
+      {
+        "eval": "(() => { const x = window.game.scene.getScene('Game').player.sprite.x; return [x >= 16, x <= 46]; })()",
+        "expect": {
+          "equals": [
+            true,
+            true
+          ]
+        }
+      },
+      {
+        "shot": "shots/e2e-fullwidth-resized.png"
+      },
+      {
+        "eval": "window.__wBefore = window.game.scale.width; true"
+      },
+      {
+        "resize": "480x640"
+      },
+      {
+        "wait": 400
+      },
+      {
+        "eval": "(() => { const w = window.game.scale.width; const x = window.game.scene.getScene('Game').player.sprite.x; return [w < window.__wBefore, x >= 16, x <= w - 16]; })()",
+        "expect": {
+          "equals": [
+            true,
+            true,
+            true
+          ]
+        }
+      },
+      {
+        "eval": "window.__x0 = Math.round(window.game.scene.getScene('Game').player.sprite.x); window.__lx = -1; window.__st = 0; window.__moved = false; true"
+      },
+      {
+        "keyDown": "ArrowRight"
+      },
+      {
+        "waitFor": "(() => { const x = Math.round(window.game.scene.getScene('Game').player.sprite.x); if (x !== window.__x0) window.__moved = true; if (x === window.__lx) window.__st += 1; else { window.__lx = x; window.__st = 0; } return window.__moved && window.__st >= 6; })()",
+        "timeout": 25000
+      },
+      {
+        "keyUp": "ArrowRight"
+      },
+      {
+        "eval": "(() => { const w = window.game.scale.width; const x = window.game.scene.getScene('Game').player.sprite.x; return [x <= w - 16, x >= w - 46]; })()",
+        "expect": {
+          "equals": [
+            true,
+            true
+          ]
+        }
+      },
+      {
+        "shot": "shots/e2e-fullwidth-shrunk.png"
+      }
+    ]
+  },
+  {
+    "name": "fullwidth: touch viewport \u2014 a drag carries the ship to BOTH canvas edges, and the clamp survives a resize",
+    "viewport": "1600x1000",
+    "mobile": true,
+    "query": "scene=Game&wave=1&god=1&tutorial=0",
+    "steps": [
+      {
+        "wait": 800
+      },
+      {
+        "expectScene": "Game"
+      },
+      {
+        "waitFor": "window.game.scene.getScene('Game').waveCardStart === null",
+        "timeout": 10000
+      },
+      {
+        "drag": {
+          "gfrom": [
+            768,
+            800
+          ],
+          "gto": [
+            16,
+            800
+          ],
+          "ms": 400
+        }
+      },
+      {
+        "wait": 200
+      },
+      {
+        "eval": "(() => { const x = window.game.scene.getScene('Game').player.sprite.x; return [x >= 16, x <= 46]; })()",
+        "expect": {
+          "equals": [
+            true,
+            true
+          ]
+        }
+      },
+      {
+        "drag": {
+          "gfrom": [
+            16,
+            800
+          ],
+          "gto": [
+            1584,
+            800
+          ],
+          "ms": 400
+        }
+      },
+      {
+        "wait": 200
+      },
+      {
+        "eval": "(() => { const w = window.game.scale.width; const x = window.game.scene.getScene('Game').player.sprite.x; return [x <= w - 16, x >= w - 46]; })()",
+        "expect": {
+          "equals": [
+            true,
+            true
+          ]
+        }
+      },
+      {
+        "shot": "shots/e2e-fullwidth-touch-right.png"
+      },
+      {
+        "eval": "window.__wBefore = window.game.scale.width; true"
+      },
+      {
+        "resize": "phone-landscape"
+      },
+      {
+        "wait": 400
+      },
+      {
+        "eval": "(() => { const w = window.game.scale.width; const x = window.game.scene.getScene('Game').player.sprite.x; return [w !== window.__wBefore, x >= 16, x <= w - 16]; })()",
+        "expect": {
+          "equals": [
+            true,
+            true,
+            true
+          ]
+        }
+      },
+      {
+        "drag": {
+          "gfrom": [
+            1000,
+            800
+          ],
+          "gto": [
+            16,
+            800
+          ],
+          "ms": 400
+        }
+      },
+      {
+        "wait": 200
+      },
+      {
+        "eval": "(() => { const x = window.game.scene.getScene('Game').player.sprite.x; return [x >= 16, x <= 46]; })()",
+        "expect": {
+          "equals": [
+            true,
+            true
+          ]
+        }
+      },
+      {
+        "drag": {
+          "gfrom": [
+            16,
+            800
+          ],
+          "gto": [
+            2061,
+            800
+          ],
+          "ms": 400
+        }
+      },
+      {
+        "wait": 200
+      },
+      {
+        "eval": "(() => { const w = window.game.scale.width; const x = window.game.scene.getScene('Game').player.sprite.x; return [x <= w - 16, x >= w - 46]; })()",
+        "expect": {
+          "equals": [
+            true,
+            true
+          ]
+        }
+      },
+      {
+        "shot": "shots/e2e-fullwidth-touch-resized.png"
+      }
+    ]
+  }
+]

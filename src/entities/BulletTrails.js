@@ -11,6 +11,8 @@
 // - trail.plasma a fat soft glow pulsing behind the bullet
 /* global Phaser */
 
+import { explodeCapped } from '../logic/particleCap.js';
+
 const MAX_GHOSTS = 80; // pool cap: 80 fading images is already plenty
 
 // Per-style tuning. `kind: 'spark'` uses the shared particle emitter
@@ -96,7 +98,7 @@ export default class BulletTrails {
       this.lastAt.set(b, time);
       if (this.style === 'trail.sparks') {
         this.emitter.setParticleTint(b.hue);
-        this.emitter.explode(2, b.x, b.y + 8);
+        explodeCapped(this.scene, this.emitter, 2, b.x, b.y + 8);
         continue;
       }
       const g = this.ghost();

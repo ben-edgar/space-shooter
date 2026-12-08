@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 
 import {
   BASE_FIRE_COOLDOWN_MS, BASE_BULLET_SPEED, BASE_MOVE_SPEED,
-  BASE_PICKUP_RADIUS, SPREAD_STEP_DEG, RAPID_FIRE_RATE, THRUST_RATE,
+  BASE_PICKUP_RADIUS, SPREAD_STEP_DEG,
   SHIP_AEGIS_BONUS,
   fireCooldownMs, bulletSpeed, moveSpeed, pickupRadius,
   bulletDamage, volleySize, volleyAngles, pierceExtra,
@@ -57,42 +57,46 @@ test('missing/garbage stacks are tolerated (defensive zeros)', () => {
 
 // --- rapidFire / bulletSpeed / thrust ------------------------------------------
 
-test('rapidFire: cooldown divided by (1 + 0.18*stacks), 5 stacks max', () => {
+test('rapidFire: cooldown divided by (1 + level value), levels I-III', () => {
   assert.ok(Math.abs(fireCooldownMs(s('rapidFire', 1))
     - BASE_FIRE_COOLDOWN_MS / 1.18) < 1e-9);
-  assert.ok(Math.abs(fireCooldownMs(s('rapidFire', 5))
-    - BASE_FIRE_COOLDOWN_MS / 1.9) < 1e-9);
-  // Stacks shrink the cooldown monotonically but never to zero.
+  assert.ok(Math.abs(fireCooldownMs(s('rapidFire', 2))
+    - BASE_FIRE_COOLDOWN_MS / 1.40) < 1e-9);
+  assert.ok(Math.abs(fireCooldownMs(s('rapidFire', 3))
+    - BASE_FIRE_COOLDOWN_MS / 1.70) < 1e-9);
+  // Levels shrink the cooldown monotonically but never to zero.
   let prev = BASE_FIRE_COOLDOWN_MS;
-  for (let n = 1; n <= 5; n++) {
-    const cd = fireCooldownMs(s('rapidFire', n));
+  for (let l = 1; l <= 3; l++) {
+    const cd = fireCooldownMs(s('rapidFire', l));
     assert.ok(cd < prev);
     prev = cd;
   }
-  assert.ok(fireCooldownMs(s('rapidFire', 5)) > 0);
+  assert.ok(fireCooldownMs(s('rapidFire', 3)) > 0);
 });
 
-test('bulletSpeed: base times (1 + 0.15*stacks)', () => {
-  assert.equal(bulletSpeed(s('bulletSpeed', 2)),
-    BASE_BULLET_SPEED * 1.3);
-  assert.equal(bulletSpeed(s('bulletSpeed', 4)),
-    BASE_BULLET_SPEED * 1.6);
+test('bulletSpeed: base times (1 + level value)', () => {
+  assert.ok(Math.abs(bulletSpeed(s('bulletSpeed', 1))
+    - BASE_BULLET_SPEED * 1.15) < 1e-9);
+  assert.ok(Math.abs(bulletSpeed(s('bulletSpeed', 2))
+    - BASE_BULLET_SPEED * 1.32) < 1e-9);
+  assert.ok(Math.abs(bulletSpeed(s('bulletSpeed', 3))
+    - BASE_BULLET_SPEED * 1.50) < 1e-9);
 });
 
-test('thrust: move speed base times (1 + 0.12*stacks)', () => {
-  assert.ok(Math.abs(moveSpeed(s('thrust', 3)) - BASE_MOVE_SPEED * 1.36) < 1e-9);
+test('thrust: move speed base times (1 + level value)', () => {
+  assert.ok(Math.abs(moveSpeed(s('thrust', 3)) - BASE_MOVE_SPEED * 1.40) < 1e-9);
 });
 
 // --- magnet / drops (M6 seams) ---------------------------------------------------
 
-test('magnet: pickup radius base times (1 + 0.6*stacks)', () => {
+test('magnet: pickup radius base times (1 + level value)', () => {
   assert.equal(pickupRadius(s('magnet', 1)), BASE_PICKUP_RADIUS * 1.6);
   assert.equal(pickupRadius(s('magnet', 3)), BASE_PICKUP_RADIUS * 2.8);
   assert.equal(deriveEffects(s('magnet', 2)).pickupRadius,
     BASE_PICKUP_RADIUS * 2.2);
 });
 
-test('scavenger/wealth feed economy dropMods (additive, per stack)', () => {
+test('scavenger/wealth feed economy dropMods (additive, per level)', () => {
   const scav = dropMods(s('scavengerRun', 3));
   assert.ok(Math.abs(scav.dropBonus - 0.3) < 1e-9);
   assert.equal(scav.valueBonus, 0);
@@ -109,7 +113,7 @@ test('scavenger/wealth feed economy dropMods (additive, per stack)', () => {
 
 test('spread: volley size and symmetric fan around straight up', () => {
   assert.equal(volleySize(s('spread', 1)), 2);
-  assert.equal(volleySize(s('spread', 2)), 3);
+  assert.equal(volleySize(s('spread', 3)), 4);
   const two = volleyAngles(2);
   assert.equal(two.length, 2);
   assert.ok(Math.abs(two[0] + two[1]) < 1e-12); // symmetric
@@ -121,19 +125,92 @@ test('spread: volley size and symmetric fan around straight up', () => {
   assert.deepEqual(volleyAngles(1), [0]);
 });
 
-test('overcharge/piercing/aegis read straight off the stacks', () => {
+test('overcharge/piercing/aegis read straight off the levels', () => {
   assert.equal(bulletDamage(s('overcharge', 1)), 2);
+  assert.equal(bulletDamage(s('overcharge', 3)), 4);
   assert.equal(pierceExtra(s('piercing', 2)), 2); // hits 1+2 enemies
   assert.equal(pierceExtra({}), 0);
   assert.equal(aegisCharges(s('aegis', 2)), 2);
+  assert.equal(aegisCharges(s('aegis', 3)), 3);
   assert.equal(aegisCharges({}), 0);
 });
 
-test('boolean flags come from stack presence only', () => {
+test('boolean flags come from level presence only', () => {
   const eff = deriveEffects({
     phaseRounds: 1, homing: 1, novaFlip: 1, wingDrone: 1,
   });
   assert.ok(eff.phaseRounds && eff.homing && eff.novaFlip && eff.wingDrone);
+});
+
+test('M3: every derived field for the new upgrades tracks its level', () => {
+  const e0 = deriveEffects({});
+  assert.equal(e0.twinEvery, 0);
+  assert.equal(e0.hitboxScale, 1);
+  assert.equal(e0.shardMul, 1);
+  assert.equal(e0.scoreMul, 1);
+  // heavyCaliber: damage up, and the cooldown penalty shrinks per level
+  const hc1 = deriveEffects(s('heavyCaliber', 1));
+  const hc3 = deriveEffects(s('heavyCaliber', 3));
+  assert.equal(hc1.damage, 2);
+  assert.ok(Math.abs(hc1.fireCooldownMs - BASE_FIRE_COOLDOWN_MS * 1.15) < 1e-9);
+  assert.equal(hc3.damage, 3);
+  assert.ok(Math.abs(hc3.fireCooldownMs - BASE_FIRE_COOLDOWN_MS) < 1e-9); // III: no penalty
+  // bloodOath stacks with rapidFire in the same divisor
+  const oath = deriveEffects(s('bloodOath', 1));
+  assert.ok(Math.abs(oath.fireCooldownMs
+    - BASE_FIRE_COOLDOWN_MS / 1.7) < 1e-9);
+  assert.equal(oath.scoreMul, 1);
+  // midasTouch: shard multiplier up, score halved (cursed)
+  const midas = deriveEffects(s('midasTouch', 2));
+  assert.equal(midas.shardMul, 2.5);
+  assert.equal(midas.scoreMul, 0.5);
+  // feverDream: slower enemy bullets, faster enemy fire (cursed)
+  const fever = deriveEffects(s('feverDream', 1));
+  assert.equal(fever.enemyBulletSlow, 0.3);
+  assert.equal(fever.enemyFireRateUp, 0.4);
+  // quickDraw shrinks the hitbox; frost/chill scales with level
+  assert.equal(deriveEffects(s('quickDraw', 3)).hitboxScale, 0.78);
+  assert.equal(deriveEffects(s('frostRounds', 2)).frostDuration, 1.2);
+  // homing turn rate grows per level; nova radius grows per level
+  assert.equal(deriveEffects(s('homing', 1)).homingTurnRate, 2.6);
+  assert.equal(deriveEffects(s('homing', 3)).homingTurnRate, 5.0);
+  assert.equal(deriveEffects(s('novaFlip', 3)).novaRadius, 230);
+  // drones: level table drives count and damage
+  const wd3 = deriveEffects(s('wingDrone', 3));
+  assert.equal(wd3.droneCount, 3);
+  assert.equal(wd3.droneDamage, 1);
+});
+
+test('M3: evolutions merge with their pair as maximums, never downgrades', () => {
+  // Prism Lance on top of nothing: 3-bullet volley, pierce 3, +1/pierce
+  const prism = deriveEffects(s('prismLance', 1));
+  assert.equal(prism.volley, 3);
+  assert.equal(prism.pierceExtra, 3);
+  assert.equal(prism.pierceDamageBonus, 1);
+  // ...on top of Spread III (4 bullets) it keeps the bigger volley
+  const both = deriveEffects({ ...s('prismLance', 1), spread: 3, piercing: 3 });
+  assert.equal(both.volley, 4);
+  assert.equal(both.pierceExtra, 3);
+  // Hue Storm: chip at least 2, nova radius doubled
+  const storm = deriveEffects(s('hueStorm', 1));
+  assert.equal(storm.wrongHueChip, 2);
+  assert.equal(storm.novaFlip, true);
+  assert.equal(storm.novaRadius, 280);
+  const stormPhase = deriveEffects({ ...s('hueStorm', 1), phaseRounds: 3, novaFlip: 3 });
+  assert.equal(stormPhase.wrongHueChip, 3); // phase III chips more
+  // Swarm Core: at least 2 drones, +1 drone damage
+  const swarm = deriveEffects(s('swarmCore', 1));
+  assert.equal(swarm.droneCount, 2);
+  assert.equal(swarm.droneDamage, 1);
+  const swarmFull = deriveEffects({ ...s('swarmCore', 1), wingDrone: 3 });
+  assert.equal(swarmFull.droneCount, 3);
+  assert.equal(swarmFull.droneDamage, 2);
+  // Singularity: pickup x3, every enemy drops
+  const sing = deriveEffects(s('singularity', 1));
+  assert.equal(sing.pickupRadius, BASE_PICKUP_RADIUS * 3);
+  assert.equal(sing.dropAll, true);
+  const singMag = deriveEffects({ ...s('singularity', 1), magnet: 3 });
+  assert.ok(Math.abs(singMag.pickupRadius - BASE_PICKUP_RADIUS * 2.8 * 3) < 1e-9);
 });
 
 // --- homing steer math ------------------------------------------------------------
@@ -187,10 +264,23 @@ test('draft determinism: the 5th channel of ?seed= pins the card sequence', () =
   assert.deepEqual(draw(7, [2, 1, 0]), draw(7, [2, 1, 0]));
   // The seeded sequence differs across seeds (spot-checked seeds).
   assert.notDeepEqual(draw(1, [0]), draw(2, [0]));
-  // Picks change the follow-up draft (stack caps apply), deterministically:
-  // taking card 0 vs card 1 leads to different second drafts.
-  assert.deepEqual(draw(1, [0]), draw(1, [0]));
-  assert.notDeepEqual(draw(1, [0, 0]), draw(1, [1, 0]));
+  // Picks change the follow-up draft, deterministically: with levels the
+  // pool only narrows once a card MAXES, so the divergence shows up a few
+  // picks deep (once some card hits level 3 it leaves the pool).
+  const longDraw = (picks) => {
+    const rng = makeRngChannels(1, 5)[4];
+    let stacks = freshStacks();
+    const seq = [];
+    for (const i of picks) {
+      const offer = draftUpgrades({ count: 3, stacks, rng });
+      seq.push(offer.map((c) => c.id).join(','));
+      stacks = takeUpgrade(stacks, offer[i].id);
+    }
+    return seq;
+  };
+  const ten = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+  assert.deepEqual(longDraw(ten), longDraw(ten));
+  assert.notDeepEqual(longDraw(ten), longDraw([2, ...ten.slice(1)]));
   // The e2e specs pin the wave-1 draft for seed 1 (regression guard).
   const first = draftUpgrades({
     count: 3, stacks: freshStacks(), rng: makeRngChannels(1, 5)[4],
@@ -207,15 +297,39 @@ test('every pool id maps to a derived effect (no dead upgrades)', () => {
     thrust: (e) => e.moveSpeed,
     magnet: (e) => e.pickupRadius,
     spread: (e) => e.volley,
-    phaseRounds: (e) => e.phaseRounds,
+    phaseRounds: (e) => e.phaseChip,
     scavengerRun: (e) => e.dropBonus,
     wealth: (e) => e.valueBonus,
     aegis: (e) => e.aegis,
     homing: (e) => e.homing,
     piercing: (e) => e.pierceExtra,
-    novaFlip: (e) => e.novaFlip,
-    wingDrone: (e) => e.wingDrone,
+    novaFlip: (e) => e.novaRadius,
+    wingDrone: (e) => e.droneCount,
     overcharge: (e) => e.damage,
+    // M3 additions
+    twinCannon: (e) => e.twinEvery,
+    ricochet: (e) => e.ricochetBounces,
+    slowField: (e) => e.enemySlow,
+    heavyCaliber: (e) => e.damage,
+    greedy: (e) => e.waveShardBonus,
+    frostRounds: (e) => e.frostDuration,
+    berserk: (e) => e.berserkRate,
+    thornBurst: (e) => e.thornRadius,
+    luckyCharm: (e) => e.critChance,
+    quickDraw: (e) => e.hitboxScale,
+    stormBarrel: (e) => e.stormNovaChance,
+    shieldBattery: (e) => e.shieldRegenMs,
+    warpDrive: (e) => e.dodgeChance,
+    bloodOath: (e) => e.fireCooldownMs,
+    midasTouch: (e) => e.shardMul,
+    feverDream: (e) => e.enemyBulletSlow,
+    kineticLeap: (e) => e.ramDamage,
+    executor: (e) => e.executorRate,
+    // evolutions
+    prismLance: (e) => e.volley,
+    hueStorm: (e) => e.novaRadius,
+    swarmCore: (e) => e.droneCount,
+    singularity: (e) => e.pickupRadius,
   };
   for (const u of UPGRADE_POOL) {
     if (u.id === 'extraLife') continue; // immediate effect (a life), not a stat
@@ -278,13 +392,13 @@ test('deriveEffects with a ship replaces the base speed/cooldown/damage', () => 
   assert.equal(deriveEffects({}).moveSpeed, BASE_MOVE_SPEED);
 });
 
-test('ship stats combine multiplicatively with run stacks', () => {
+test('ship stats combine multiplicatively with run levels', () => {
   const bulwark = shipById('bulwark');
   const stacks = { ...freshStacks(), thrust: 2, rapidFire: 1, overcharge: 1 };
   const eff = deriveEffects(stacks, bulwark);
-  assert.ok(Math.abs(eff.moveSpeed - bulwark.speed * (1 + THRUST_RATE * 2)) < 1e-9);
+  assert.ok(Math.abs(eff.moveSpeed - bulwark.speed * 1.26) < 1e-9); // Thrust II: +26%
   assert.ok(Math.abs(eff.fireCooldownMs
-    - bulwark.fireCooldownMs / (1 + RAPID_FIRE_RATE * 1)) < 1e-9);
+    - bulwark.fireCooldownMs / 1.18) < 1e-9); // Rapid Fire I: +18%
   assert.equal(eff.damage, bulwark.damage + 1); // ship damage + Overcharge
 });
 
