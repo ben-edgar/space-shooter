@@ -12,6 +12,8 @@ import Starfield from '../entities/Starfield.js';
 import { isDemoMode, requestedWave } from '../urlOptions.js';
 import { startLives } from '../logic/ships.js';
 import { initSfx } from '../audio/Sfx.js';
+import { initMusic } from '../audio/Music.js';
+import { syncMusic } from './game/music.js';
 import { wireMuteToggle } from '../audio/muteKey.js';
 import { onViewportResize, playfieldOf } from '../ui/viewport.js';
 import { clamp } from '../logic/layout.js';
@@ -81,6 +83,10 @@ export default class Game extends Phaser.Scene {
     // silent no-ops before that and in headless/broken audio).
     this.starfield = new Starfield(this);
     initSfx();
+    // v3-M9: the music engine (gesture-gated; the track itself follows the
+    // wave via syncMusic polled in update — the attract backdrop never owns
+    // the track, the Title's menu music plays under it).
+    initMusic();
 
     const field = playfieldOf(this);
 
@@ -272,6 +278,14 @@ export default class Game extends Phaser.Scene {
     this.starfield.update(time);
 
     if (this.upgradeScreen) return;
+
+    // v3-M9 music: the track follows the wave (boss on the WARNING card),
+    // the key follows the sector and the chain layers follow the chain.
+    // Polled here — never from events — so the pause→Settings overlay
+    // (menu track) hands the game/boss track back on the first resumed
+    // frame, and switching can never stack two tracks (the engine stops
+    // the previous scheduler inside setTrack).
+    if (!this.attract) syncMusic(this);
 
     // Debug seam (?pauseat=<ms>): auto-pause once, for pause screenshots.
     if (this.autoPauseAt !== null && time >= this.autoPauseAt) {

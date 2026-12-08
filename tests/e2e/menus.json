@@ -123,6 +123,10 @@
     }
    },
    {
+    "press": "ArrowDown",
+    "_comment": "v3-M9: rows are SFX VOLUME, MUSIC VOLUME, SCREEN SHAKE — two downs reach the shake row"
+   },
+   {
     "press": "ArrowDown"
    },
    {

@@ -3,8 +3,11 @@
 // little MUTED tag live here and each scene wires it once in create().
 // Exactly one M-owning scene is active at a time — the Title's attract-mode
 // backdrop deliberately does NOT wire it — so a single press can never
-// toggle twice.
+// toggle twice. v3-M9: M mutes BOTH buses — jsfxr sfx (Sfx.js) and the
+// Web Audio music engine (Music.js) — and the shared mute lands on
+// window.__muted (the e2e seam).
 import { toggleMuted, isMuted } from './Sfx.js';
+import { setMuted as setMusicMuted } from './Music.js';
 import { baseOf, onViewportResize } from '../ui/viewport.js';
 
 /**
@@ -37,8 +40,21 @@ export function wireMuteToggle(scene, opts = {}) {
   }
   const handler = () => {
     const muted = toggleMuted();
+    // v3-M9: M mutes BOTH — the music engine's bus alongside the sfx mute.
+    setMusicMuted(muted);
+    try {
+      if (typeof window !== 'undefined') window.__muted = muted;
+    } catch {
+      // The seam is a testing convenience, never a crash source.
+    }
     if (tag && tag.active) tag.setVisible(muted);
   };
+  // Paint the seam's initial value from the live mute flag.
+  try {
+    if (typeof window !== 'undefined') window.__muted = isMuted();
+  } catch {
+    // Ignore.
+  }
   // Headless/odd environments can hand back a scene without a keyboard
   // plugin: stay a silent no-op instead of throwing on .on().
   const keyboard = scene.input && scene.input.keyboard;

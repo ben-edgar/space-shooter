@@ -60,7 +60,7 @@ test('round-trip: saveGame then loadSave returns the same save', () => {
     perm: { hull: 1, precision: 2, magnetism: 0, scavenger: 3, coolant: 1 },
     ownedCosmetics: [...DEFAULT_COSMETICS, 'color.amber', 'trail.plasma'],
     equippedCosmetics: { color: 'color.amber', trail: 'trail.plasma', boom: 'boom.ring' },
-    settings: { volume: 0.35, screenShake: false },
+    settings: { volume: 0.35, musicVolume: 0.6, screenShake: false },
   };
   save.ownedCosmetics.push('boom.ring'); // owned so the equipped id is valid
   assert.equal(saveGame(storage, save), true);
@@ -294,6 +294,38 @@ test('settings: volume clamps to 0..1, screenShake must be boolean', () => {
     [SAVE_KEY]: stored({ version: SAVE_VERSION, settings: 12 }),
   }));
   assert.deepEqual(junk.settings, defaultSave().settings);
+});
+
+test('settings: musicVolume (v3-M9) clamps to 0..1, missing/hostile → default', () => {
+  const save = loadSave(mockStorage({
+    [SAVE_KEY]: stored({
+      version: SAVE_VERSION,
+      settings: { volume: 0.8, musicVolume: 4, screenShake: true },
+    }),
+  }));
+  assert.equal(save.settings.musicVolume, 1);
+
+  const neg = loadSave(mockStorage({
+    [SAVE_KEY]: stored({
+      version: SAVE_VERSION, settings: { musicVolume: -2 },
+    }),
+  }));
+  assert.equal(neg.settings.musicVolume, 0);
+
+  // A save written before M9 has no musicVolume: the default stands, the
+  // rest of the settings survive (no version bump needed).
+  const legacy = loadSave(mockStorage({
+    [SAVE_KEY]: stored({
+      version: SAVE_VERSION, settings: { volume: 0.4, screenShake: false },
+    }),
+  }));
+  assert.equal(legacy.settings.musicVolume, defaultSave().settings.musicVolume);
+  assert.equal(legacy.settings.volume, 0.4);
+
+  const bad = loadSave(mockStorage({
+    [SAVE_KEY]: stored({ version: SAVE_VERSION, settings: { musicVolume: 'loud' } }),
+  }));
+  assert.equal(bad.settings.musicVolume, defaultSave().settings.musicVolume);
 });
 
 // --- version migration ---------------------------------------------------------

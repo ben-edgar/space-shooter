@@ -7,6 +7,9 @@
 /** The default sound volume a fresh save is born with (0..1). */
 export const DEFAULT_VOLUME = 0.8;
 
+/** The default MUSIC volume a fresh save is born with (v3-M9, 0..1). */
+export const DEFAULT_MUSIC_VOLUME = 0.6;
+
 /** One ←/→ press moves the volume by this much (0..1). */
 export const VOLUME_STEP = 0.1;
 
@@ -23,6 +26,19 @@ export function clampVolume(volume) {
 }
 
 /**
+ * Clamp any value into a valid MUSIC volume: same 0..1 rules as
+ * clampVolume, but hostile values fall back to DEFAULT_MUSIC_VOLUME
+ * (the music bus defaults lower than sfx by design).
+ * @param {*} volume
+ * @returns {number} 0..1
+ */
+export function clampMusicVolume(volume) {
+  const n = typeof volume === 'number' && Number.isFinite(volume)
+    ? volume : DEFAULT_MUSIC_VOLUME;
+  return Math.min(Math.max(n, 0), 1);
+}
+
+/**
  * The volume a save asks for: its settings.volume clamped, or the default
  * when the save (or its settings) is missing/hostile.
  * @param {{settings?: {volume?: unknown}}|null|undefined} save
@@ -31,6 +47,19 @@ export function clampVolume(volume) {
 export function volumeFor(save) {
   const settings = save && typeof save === 'object' ? save.settings : null;
   return settings ? clampVolume(settings.volume) : DEFAULT_VOLUME;
+}
+
+/**
+ * The music volume a save asks for: its settings.musicVolume clamped, or
+ * DEFAULT_MUSIC_VOLUME when the save (or its settings) is missing/hostile
+ * (v3-M9; every save written before M9 lacks the field and sanitises here).
+ * @param {{settings?: {musicVolume?: unknown}}|null|undefined} save
+ * @returns {number} 0..1
+ */
+export function musicVolumeFor(save) {
+  const settings = save && typeof save === 'object' ? save.settings : null;
+  return settings ? clampMusicVolume(settings.musicVolume)
+    : DEFAULT_MUSIC_VOLUME;
 }
 
 /**
@@ -81,6 +110,18 @@ export function volumeFromFraction(fraction) {
 export function setVolumeInSave(save, volume) {
   const next = { ...save, settings: { ...save.settings } };
   next.settings.volume = clampVolume(volume);
+  return next;
+}
+
+/**
+ * A copy of the save with a new MUSIC volume (immutable updater, v3-M9).
+ * @param {object} save
+ * @param {number} volume 0..1 (clamped)
+ * @returns {object} a new save
+ */
+export function setMusicVolumeInSave(save, volume) {
+  const next = { ...save, settings: { ...save.settings } };
+  next.settings.musicVolume = clampMusicVolume(volume);
   return next;
 }
 

@@ -168,17 +168,46 @@ away — and the run is banked exactly once per run.
 ### Settings
 
 From the Title press **`S`** (or tap SETTINGS), or pick **SETTINGS** in the
-pause menu. Two rows, both keyboard- and touch-operable:
+pause menu. Three rows, all keyboard- and touch-operable:
 
-- **SOUND VOLUME (0–100 %)** — `←`/`→` steps by 10 %, or tap the slider to
+- **SFX VOLUME (0–100 %)** — `←`/`→` steps by 10 %, or tap the slider to
   set it; a test chime plays on every change so the level is audible. The
   volume scales the jsfxr-generated sound bank (it re-renders at the new
   level on the next sound) and persists immediately.
+- **MUSIC VOLUME (0–100 %)** — the same controls for the Web Audio music
+  engine (see [Music](#music)); the bus level changes live and persists
+  immediately (default 60 %).
 - **SCREEN SHAKE ON/OFF** — `←`/`→`/`Space` or tap toggles it. The Game reads
   the flag when a run is created, so a change applies to the **next run**
   (noted on screen).
 
 BACK (`Esc`/`H` or the button) returns to whatever opened the screen.
+
+### Music
+
+The soundtrack is **synthesized in code with the Web Audio API** — no audio
+files, no libraries. A lookahead scheduler (25 ms tick, 100 ms horizon) runs
+16-step sequencer patterns (pure data in `src/logic/music.js`) through
+oscillators and a noise buffer:
+
+- **Menu** (92 bpm) — ambient pad + sparse bell; plays under the Title, ship
+  select, Hangar, How to Play, Settings and Game Over.
+- **Game** (128 bpm) — bass + arp + hats; its **key rotates with the sector**
+  (A → G → C → D with the palette cycle), so each sector sounds a little
+  different.
+- **Boss** (140 bpm) — driving bass + toms; starts the moment the boss's
+  "⚠ WARNING" card appears and gives way to the game track on the next
+  non-boss wave.
+- **Chain layers** — the game track builds with your hue chain: at **chain
+  ≥ 5** an extra octave arp joins, at **chain ≥ 10** a shimmer floats on top
+  (both drop out the instant the chain breaks).
+
+Switching scenes **stops the previous track immediately** — two tracks can
+never stack. Audio starts only after your first key press or tap (browsers
+block sound before a user gesture), the music **suspends when the tab is
+hidden**, and **`M` mutes both** the music and the sound effects.
+`window.__musicState()` exposes the active track / layers / mute as an
+e2e seam.
 
 ### How to play screen
 
@@ -431,7 +460,8 @@ Progress is stored locally in one versioned JSON object under the
 localStorage key **`huebreaker.save.v2`** (format in `DESIGN.md`, code in
 `src/logic/save.js`): shards, high score, best hue chain (`bestChain`, v3-M7
 — rides the v2 format, no version bump), equipped/unlocked ships, permanent
-upgrade tiers, owned/equipped cosmetics, and settings (volume, screen shake).
+upgrade tiers, owned/equipped cosmetics, and settings (sfx volume, music
+volume, screen shake).
 The Hangar's purchases (and ship/cosmetic equips) are saved immediately via
 the pure transitions in `src/logic/hangar.js`.
 The save is stamped with a `version` number; saves from an older version are
@@ -444,8 +474,11 @@ never crashes or throws.
 camera shake in the game — player hits, near misses on divers, tank kills,
 supernova booms and the wave-clear rumble. The **Settings screen** (Title `S`
 or the pause menu) toggles it and the volume; the Game reads both when a run
-is created, so screen-shake changes apply to the next run while the volume
-applies immediately (the sound bank re-renders at the new level).
+is created, so screen-shake changes apply to the next run while the volumes
+apply immediately (the sound bank re-renders at the new level, the music bus
+gain follows live). **Music volume:** `settings.musicVolume` (default `0.6`,
+v3-M9 — rides the v2 format, no version bump) scales the Web Audio music bus
+(see [Music](#music)); saves without the field default to it.
 
 ## Development
 

@@ -13,6 +13,8 @@
 // e2e seams: this.rulesTexts, this.controlsTexts, backHit.
 /* global Phaser */
 import { initSfx, playSfx } from '../audio/Sfx.js';
+import { initMusic, setTrack } from '../audio/Music.js';
+import { trackForScene } from '../logic/music.js';
 import { isTouchDevice } from '../ui/touch.js';
 import { baseOf, onViewportResize } from '../ui/viewport.js';
 import { neonText } from '../ui/neonText.js';
@@ -33,6 +35,9 @@ export default class HowTo extends Phaser.Scene {
 
   create() {
     initSfx();
+    // v3-M9: menu track under the how-to-play screen.
+    initMusic();
+    setTrack(trackForScene('HowTo'));
     this.touch = isTouchDevice();
     this.starfield = new Starfield(this);
 

@@ -4,8 +4,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  DEFAULT_VOLUME, VOLUME_STEP, clampVolume, volumeFor, volumePercent,
-  adjustVolume, volumeFromFraction, setVolumeInSave, setScreenShake,
+  DEFAULT_VOLUME, DEFAULT_MUSIC_VOLUME, VOLUME_STEP, clampVolume,
+  clampMusicVolume, volumeFor, musicVolumeFor, volumePercent,
+  adjustVolume, volumeFromFraction, setVolumeInSave, setMusicVolumeInSave,
+  setScreenShake,
 } from '../src/logic/settings.js';
 
 test('clampVolume: finite values clamp to 0..1, hostile values use the default', () => {
@@ -79,4 +81,39 @@ test('setVolumeInSave / setScreenShake: immutable updaters, values clamped', () 
   assert.equal(save.settings.screenShake, true, 'original untouched');
   // Truthiness, not just booleans.
   assert.equal(setScreenShake(save, 0).settings.screenShake, false);
+});
+// --- v3-M9 music volume ---------------------------------------------------------
+
+test('clampMusicVolume: same 0..1 rules, hostile values fall back to the MUSIC default', () => {
+  assert.equal(clampMusicVolume(0), 0);
+  assert.equal(clampMusicVolume(0.6), 0.6);
+  assert.equal(clampMusicVolume(-1), 0);
+  assert.equal(clampMusicVolume(3), 1);
+  assert.equal(clampMusicVolume(NaN), DEFAULT_MUSIC_VOLUME);
+  assert.equal(clampMusicVolume('x'), DEFAULT_MUSIC_VOLUME);
+  assert.equal(DEFAULT_MUSIC_VOLUME, 0.6);
+});
+
+test('musicVolumeFor: reads settings.musicVolume, old saves (no field) get the default', () => {
+  assert.equal(musicVolumeFor({ settings: { musicVolume: 0.3 } }), 0.3);
+  assert.equal(musicVolumeFor({ settings: { musicVolume: 2 } }), 1);
+  // A save written before M9 has no musicVolume: the default stands.
+  assert.equal(musicVolumeFor({ settings: { volume: 0.4 } }),
+    DEFAULT_MUSIC_VOLUME);
+  assert.equal(musicVolumeFor({ settings: {} }), DEFAULT_MUSIC_VOLUME);
+  assert.equal(musicVolumeFor(null), DEFAULT_MUSIC_VOLUME);
+});
+
+test('setMusicVolumeInSave: immutable updater, clamped like every volume', () => {
+  const save = { settings: { volume: 0.8, musicVolume: 0.6, screenShake: true } };
+  const next = setMusicVolumeInSave(save, 0.2);
+  assert.equal(next.settings.musicVolume, 0.2);
+  assert.equal(next.settings.volume, 0.8);
+  assert.equal(save.settings.musicVolume, 0.6, 'original untouched');
+  assert.equal(setMusicVolumeInSave(save, 9).settings.musicVolume, 1);
+  assert.equal(setMusicVolumeInSave(save, -9).settings.musicVolume, 0);
+  // No float dust when stepping like the settings screen does.
+  let v = 0.6;
+  v = adjustVolume(v, -VOLUME_STEP);
+  assert.equal(v, 0.5);
 });

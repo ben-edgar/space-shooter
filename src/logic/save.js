@@ -34,7 +34,7 @@ export function defaultSave() {
     perm: { hull: 0, precision: 0, magnetism: 0, scavenger: 0, coolant: 0 },
     ownedCosmetics: [...DEFAULT_COSMETICS],
     equippedCosmetics: { color: 'color.neon', trail: 'trail.dot', boom: 'boom.burst' },
-    settings: { volume: 0.8, screenShake: true },
+    settings: { volume: 0.8, musicVolume: 0.6, screenShake: true },
     // Best hue chain ever (v3-M7): rides the v2 format (no version bump —
     // older saves simply sanitize to 0).
     bestChain: 0,
@@ -126,13 +126,20 @@ function sanitize(raw) {
   }
   save.equippedCosmetics = equipped;
 
-  // Settings: volume a real number clamped to 0..1; screenShake a real boolean.
+  // Settings: volume and musicVolume real numbers clamped to 0..1;
+  // screenShake a real boolean. musicVolume (v3-M9) rides the v2 format
+  // (no version bump): saves without the field sanitise to the default.
   const rawSettings = isPlainObject(raw.settings) ? raw.settings : {};
   const volume = typeof rawSettings.volume === 'number' && Number.isFinite(rawSettings.volume)
     ? Math.min(Math.max(rawSettings.volume, 0), 1)
     : fresh.settings.volume;
+  const musicVolume = typeof rawSettings.musicVolume === 'number'
+    && Number.isFinite(rawSettings.musicVolume)
+    ? Math.min(Math.max(rawSettings.musicVolume, 0), 1)
+    : fresh.settings.musicVolume;
   save.settings = {
     volume,
+    musicVolume,
     screenShake: typeof rawSettings.screenShake === 'boolean'
       ? rawSettings.screenShake
       : fresh.settings.screenShake,

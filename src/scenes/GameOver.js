@@ -6,6 +6,8 @@
 /* global Phaser */
 import Starfield from '../entities/Starfield.js';
 import { initSfx } from '../audio/Sfx.js';
+import { initMusic, setTrack } from '../audio/Music.js';
+import { trackForScene } from '../logic/music.js';
 import { wireMuteToggle } from '../audio/muteKey.js';
 import { wireFullscreen } from '../ui/fullscreen.js';
 import { isTouchDevice } from '../ui/touch.js';
@@ -44,6 +46,9 @@ export default class GameOver extends Phaser.Scene {
       && Number.isFinite(data.bestChain) && data.bestChain > 0
       ? Math.floor(data.bestChain) : 0;
     initSfx();
+    // v3-M9: game over settles back onto the menu track.
+    initMusic();
+    setTrack(trackForScene('GameOver'));
     // Touch devices get the touch retry hint and tap-to-retry (M2).
     this.touch = isTouchDevice();
     this.starfield = new Starfield(this); // keep the neon-night consistency

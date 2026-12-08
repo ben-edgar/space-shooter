@@ -7,6 +7,8 @@
 // the Game scene reads it from the URL itself).
 /* global Phaser */
 import { initSfx } from '../audio/Sfx.js';
+import { initMusic, setTrack } from '../audio/Music.js';
+import { trackForScene } from '../logic/music.js';
 import { wireMuteToggle } from '../audio/muteKey.js';
 import { neonText } from '../ui/neonText.js';
 import { wireFullscreen } from '../ui/fullscreen.js';
@@ -28,6 +30,9 @@ export default class Title extends Phaser.Scene {
 
   create() {
     initSfx();
+    // v3-M9: the menu track plays under the Title (and its attract backdrop).
+    initMusic();
+    setTrack(trackForScene('Title'));
     // Touch devices get touch hints instead of the keyboard table (M2); the
     // ?touch=1 flag forces this mode anywhere for testing/screenshots.
     this.touch = isTouchDevice();
