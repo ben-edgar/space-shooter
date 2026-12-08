@@ -7,10 +7,11 @@ it has the tech rules, the test tools, the definition of done, and how to use
 subagents.
 
 HUEBREAKER v3 is built, merged, and live. You are the only one who writes the
-game's code (see "Who writes the code" in `README.md`). Tonight: fix one real
-bug found on a phone, then make the game friendlier, clearer and more fun to
-share across 10 milestones. Read the top of `PROGRESS.md`, `README.md` and
-`DESIGN.md` to learn what exists. Hue matching stays the core rule.
+game's code (see "Who writes the code" in `README.md`). Tonight: fix five real
+bugs (one found on a phone, four found in review), then make the game
+friendlier, clearer and more fun to share across 11 milestones. Read the top
+of `PROGRESS.md`, `README.md` and `DESIGN.md` to learn what exists. Hue
+matching stays the core rule.
 
 ## Step 0: Branch
 
@@ -75,7 +76,47 @@ this is not new v3 code; it just hadn't been seen.
 - Don't change how Chrome, desktop or a normal phone looks: screenshot all
   three sizes before and after and compare.
 
-### M2. The tutorial teaches the ship ability
+### M2. Four bugs found in review (fix all four before moving on)
+
+Each fix needs a unit test or e2e spec that fails before the fix and passes
+after. Update any existing check that asserted the buggy behavior.
+
+**a. Slow-mo runs fast.** The tutorial's slow-mo and the slow-mo beat after a
+boss dies speed the world up instead of slowing it down. Arcade Physics'
+`world.timeScale` is inverted: 1 is normal, 2 is half speed, 0.5 is double
+speed. The code sets it straight to `TUTORIAL_TIME_SCALE` (0.4) and
+`BOSS_SLOWMO_SCALE` (0.35), so the world runs about 2.5× and 2.9× too fast.
+Keep those constants meaning "fraction of normal speed" and convert where they
+are applied. Check `docs/phaser-3.90.0.d.ts` to confirm. The e2e checks in
+`tests/e2e/m11-tutorial.json` and `tests/e2e/bosses.json` currently assert the
+wrong direction; make them check that the world really is slower (e.g. an
+enemy or bullet covers less distance per second during slow-mo than outside
+it).
+
+**b. Quitting mid-tutorial leaves it running.** Phaser reuses the Game scene
+object across runs. If a run ends or is quit while a tutorial hint is up, the
+next run (including the dimmed Title backdrop) still has the old tutorial
+state: it keeps blocking dives and can call `setText` on text objects that were
+destroyed with the old run. Every new run must start with no tutorial state
+left over (state, bar and key handler cleared) before deciding whether to show
+the tutorial. e2e: start the tutorial, quit to the Title from the pause menu,
+check the Title backdrop has dives again and there are no page errors, then
+start a normal run.
+
+**c. The CHAIN counter disappears for good.** The first chain break fades the
+CHAIN ×N text to alpha 0 and nothing ever brings it back, so later chains are
+invisible. After the break flash ends, and whenever the chain reaches the HUD
+threshold again, the text must be fully visible. e2e: build a chain past 5,
+break it, build it again, and check the text is visible with alpha 1.
+
+**d. A normal retry starts a daily run.** Game Over is also a reused scene, and
+it only ever sets its daily flag to true, never back to false. After one daily
+run, the next normal run's Game Over still thinks it is daily, so retry
+launches a daily. Set the flag from each result every time. e2e: play a daily
+to Game Over, go back to a normal run, reach Game Over, retry, and check the
+run is not daily.
+
+### M3. The tutorial teaches the ship ability
 
 The first-run tutorial teaches move, fire and hue, but never the special
 ability, so players don't know what the ✦ button does. Add a fourth hint after
@@ -94,7 +135,7 @@ the hue hint:
 - Unit tests for the new hint and gate; e2e on keyboard and touch that the
   hint shows, using the ability advances it, and the tutorial then finishes.
 
-### M3. Make the ability readout and button obvious
+### M4. Make the ability readout and button obvious
 
 The top-left readout is just a ring and a name (e.g. "DASH"), and looks like
 something to tap. The ✦ button has no label.
@@ -109,7 +150,7 @@ something to tap. The ✦ button has no label.
 - Nothing may overlap the fullscreen button, the chain counter or the score at
   any size; check screenshots at all three sizes.
 
-### M4. Show each ship's ability on Ship Select
+### M5. Show each ship's ability on Ship Select
 
 Ship Select shows a description and stats but never mentions the ability, the
 thing that makes ships feel different. For each ship, add the ability's name,
@@ -118,7 +159,7 @@ not hardcoded text), and a small looping demo of it on the big hull preview
 (e.g. Whisper blinks sideways, Bulwark's shield flares). Keep the layout clean
 at phone and phone-landscape sizes.
 
-### M5. Name the bosses
+### M6. Name the bosses
 
 Boss waves open with a red "⚠ WARNING" card, but never say which boss it is.
 Under the warning, show the boss's name (TWIN GATE, THE WARDEN, HIVE QUEEN)
@@ -127,7 +168,7 @@ already uses (e.g. "BREAK BOTH PYLONS — EACH HAS ITS OWN HUE"). On a loop
 (wave 20 onward) add the loop number ("HIVE QUEEN II"). The card can run a
 little longer for this; keep the boss fair to fight once it ends.
 
-### M6. Introduce new enemies the first time you meet them
+### M7. Introduce new enemies the first time you meet them
 
 The first time a save meets each enemy type that needs explaining (flinker,
 guardian, miner, and the first elite), pop a short label over it with its name
@@ -136,7 +177,7 @@ IT FIRST"). Show each one once per save (persist the list), never during the
 tutorial, and never more than one at a time. Add them to How to Play as an
 "ENEMIES" section that lists only the ones you've met.
 
-### M7. Pause when the player leaves
+### M8. Pause when the player leaves
 
 If the tab is hidden, the phone switches apps, or the window loses focus
 mid-run, open the pause menu so the player doesn't come back to a lost life.
@@ -144,7 +185,7 @@ Never auto-resume: the player resumes from the menu. Don't pause on the card
 screen, the tutorial's own slow-mo, or in demo/attract mode. Pause-shifted
 deadlines (ability cooldown, boss timers) must stay correct.
 
-### M8. Haptics on phones
+### M9. Haptics on phones
 
 Short vibration (`navigator.vibrate`, feature-detected so browsers without it
 are a quiet no-op) on: losing a life, a boss kill, using the ability, and the
@@ -153,7 +194,7 @@ ON/OFF", saved, default on for touch devices; only shown where vibration is
 supported. Never vibrate in demo/attract mode or after the page is hidden.
 Unit tests for the pattern table and the gating.
 
-### M9. Share a run
+### M10. Share a run
 
 The game is meant to be shared with friends. On Game Over, add a SHARE button
 (and `S` key) that shares a short text: score, wave reached, best chain, ship,
@@ -163,7 +204,7 @@ and for a daily run the date ("HUEBREAKER DAILY 2026-12-08 — WAVE 14 —
 "COPIED!". If both fail, show the text on screen so it can be copied by hand.
 No network calls. Build the text in a pure function with unit tests.
 
-### M10. Make the Warden's safe gap clear
+### M11. Make the Warden's safe gap clear
 
 The Warden's sweeping wall of bullets has one moving gap to stand in, and its
 marker is hard to read (it's on the known-rough list). Telegraph the gap
