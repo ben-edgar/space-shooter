@@ -6,6 +6,14 @@ swaying formation and dive at you. Everything is drawn in code — neon shapes o
 a parallax starfield, no image or audio files — and sound effects are generated
 at runtime with jsfxr.
 
+## Who writes the code
+
+Only my local model, Qwen 4 35B A3B, edits the game's production code. It runs
+unattended overnight in the pi harness, one `OVERNIGHT*.md` prompt per version,
+each on its own `overnight-vN` branch. Other tools and models can review the
+code, build test tooling and help with setup, but they don't change the game
+itself: bugs they find go into the next overnight prompt.
+
 ## How to play
 
 Your cannon fires one of two polarities — **magenta** or **cyan** — and only a
