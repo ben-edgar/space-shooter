@@ -10,7 +10,6 @@ import Stats from './scenes/Stats.js';
 import Settings from './scenes/Settings.js';
 import HowTo from './scenes/HowTo.js';
 import { isDemoMode, isDailyMode, requestedScene } from './urlOptions.js';
-import { fitToVisibleArea } from './ui/fitViewport.js';
 
 // Settings and HowTo are OVERLAY scenes (M10): they launch above whatever
 // opened them (Title, or a paused Game), so they register LAST — the scene
@@ -39,16 +38,11 @@ if (requested) {
   sceneList = [Game, ...allScenes.filter((s) => s !== Game)];
 }
 
-// The Phaser parent, kept the size of what is actually on screen.
-const gameBox = document.getElementById('game');
-fitToVisibleArea(gameBox);
-
 // Exposed for debugging from the browser console (window.game.scene, etc.).
 window.game = new Phaser.Game({
   type: Phaser.AUTO,
   width: 540,
   height: 960,
-  parent: gameBox,
   scale: {
     // EXPAND: the canvas fills the whole parent (letterbox-free); the
     // 540x960 base area is the guaranteed-visible play region, centred in
