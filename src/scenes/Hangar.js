@@ -616,8 +616,12 @@ export default class Hangar extends Phaser.Scene {
       label.setColor(i === this.tab ? '#22e6ff' : '#9aa0b4');
     });
     const base = baseOf(this);
+    // Four equal tab slots — must match layoutViewport()'s math, or the
+    // underline drifts right of its tab after every switch (QA found it
+    // still dividing by the old 3-tab count here).
+    const slot = base.width / this.tabCount;
     this.tabUnderline.setPosition(
-      base.x + (base.width / 3) * (this.tab + 0.5), base.y + 152);
+      base.x + slot * (this.tab + 0.5), base.y + 152);
     for (const row of this.rows) {
       if (this.tab === 0) {
         const unlocked = this.save.unlockedShips.includes(row.ship.id);

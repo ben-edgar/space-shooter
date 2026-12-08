@@ -360,9 +360,12 @@ export default class Settings extends Phaser.Scene {
     const labels = [this.volLabel, this.musicLabel, this.shakeLabel,
       this.colorblindLabel, this.flashLabel];
     const label = labels[this.cursor] ?? this.volLabel;
-    const y = sliderRow ? label.y + 41 : label.y + 20;
+    // The ring must end ABOVE the next row's label (rows are 100 px apart;
+    // a 112 px ring centred at +41 reached +97 and clipped the next label's
+    // top — Final QA screenshot). 100 px tall centred at +36 spans -14..+86.
+    const y = sliderRow ? label.y + 36 : label.y + 20;
     this.cursorRing.setPosition(label.x, y);
-    this.cursorRing.setSize(TRACK_WIDTH + 56, sliderRow ? 112 : 76);
+    this.cursorRing.setSize(TRACK_WIDTH + 56, sliderRow ? 100 : 76);
   }
 
   /** Place everything against the base rect; re-run on every resize. */
