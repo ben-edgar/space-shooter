@@ -204,7 +204,6 @@ export function flashChainBreak(scene) {
       scene.chainBreakFlash = false;
       text.setColor('#ffffff');
       text.setVisible(false);
-      text.setAlpha(1);
     },
   });
 }

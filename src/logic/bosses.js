@@ -15,7 +15,7 @@ export const BOSS_LOOP_HP_STEP = 0.30;
 export const BOSS_DEATH_MS = 800;
 /** The slow-mo beat after the core dies (ms). */
 export const BOSS_SLOWMO_MS = 500;
-/** Speed of the slow-mo beat (0.35 = 35% speed; Boss.js applies 1 / this to the inverted arcade timeScale). */
+/** Physics time scale during the slow-mo beat. */
 export const BOSS_SLOWMO_SCALE = 0.35;
 /** The Warden's shield recolors this often while it is up (ms, DESIGN). */
 export const BOSS_SHIELD_CYCLE_MS = 2000;

@@ -14,7 +14,7 @@
 // which keys count as the hint's input. The scene owns the bar, the times
 // scale and the persistence.
 
-/** World speed while a hint is active (DESIGN v3-M11: 0.4×; the scene applies 1 / this to the inverted arcade timeScale). */
+/** World time scale while a hint is active (DESIGN v3-M11: 0.4×). */
 export const TUTORIAL_TIME_SCALE = 0.4;
 
 /** Meaningful movement, px (the MOVE hint's gate). */

@@ -56,12 +56,6 @@ function observe(scene) {
  * @param {object} runSave the run's loaded save
  */
 export function maybeStartTutorial(scene, runSave) {
-  // The Game scene instance is reused across runs: drop any tutorial left
-  // over from a run that ended mid-hint (its bar objects died with the
-  // scene), so it can't gate dives or touch destroyed text this run.
-  scene.tutorial = undefined;
-  scene.tutorialBar = null;
-  scene.onTutorialKey = null;
   if (scene.attract || scene.demo || tutorialDisabled()) return;
   if (runSave && runSave.tutorialDone === true) return;
   // The hints teach WAVE 1: a run launched straight into a later wave
@@ -73,8 +67,7 @@ export function maybeStartTutorial(scene, runSave) {
   scene.tutorial = state;
   buildTutorialBar(scene);
   // Slow-mo: physics bodies crawl while the hint waits for its input.
-  // Arcade physics timeScale is inverted (2 = half speed), hence 1 / x.
-  scene.physics.world.timeScale = 1 / TUTORIAL_TIME_SCALE;
+  scene.physics.world.timeScale = TUTORIAL_TIME_SCALE;
   // Skip rule: ANY key that is not the current hint's own input skips ALL
   // hints (the hint's inputs advance their own gates instead — see the
   // pure module). The SKIP affordance under the caption is tappable too;
