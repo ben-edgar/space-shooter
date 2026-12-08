@@ -1,5 +1,69 @@
 # PROGRESS
 
+## Morning summary (overnight-v3)
+
+**HUEBREAKER v3 is complete.** All 12 milestones of `OVERNIGHT-v3.md` are built,
+reviewed (worker → reviewer → worker chains; every FIX-FIRST verdict enforced and
+re-verified), and committed on branch `overnight-v3` (~16 commits, pushed). Final
+state: **460 Node unit tests and 170 e2e specs, all passing**, zero page errors,
+plus a Final QA pass (~37 screenshots at desktop / phone / phone-landscape, all
+inspected; v2 saves migrate to v3 with nothing lost).
+
+**What got built on top of v2:**
+- **Full-width playfield** — gameplay uses the whole canvas width (menus stay
+  centered); mid-run resize re-projects ship, formations, dives and shards.
+- **Fair shots** — every enemy shot clamps to the fire line (≥10% of field
+  height) and the 60° aim cone at a single chokepoint; e2e logs and audits real
+  shots.
+- **Deep upgrade economy** — 33 upgrades + 4 evolutions, levels I–III, cursed
+  cards, wave-scaled rarity, reroll (10/20/40/80) + lock, pause BUILD panel.
+- **Ship abilities** — Whisper dash, Wasp hue burst, Bulwark aegis wall, Prism
+  hue pulse (E / ✦ button), Hangar Coolant track, autopilot use.
+- **New enemies + bosses** — flinker, guardian (linked-ally shield), miner
+  (mines), elites from wave 10; Twin Gate / Warden / Hive Queen bosses every 5
+  waves with +30% hp per loop.
+- **Endless variety** — 4 sector palettes, 3 formations, 2 dive patterns, wave
+  8+ growth, 4 wave modifiers (seeded, never on bosses).
+- **Chain system** — rising kill pitch, CHAIN ×N HUD, score/shard multipliers,
+  best chain persisted.
+- **Music** — original Web Audio synth (no files): menu/game/boss tracks, chain
+  layers, MUSIC+SFX sliders, M mutes both, gesture-gated, visibility-safe.
+- **Missions / daily / stats** — 12-mission pool (3 active, persistent progress,
+  banked once), date-seeded daily runs (everyone gets the same run that day),
+  stats screen (T).
+- **Accessibility** — save format v3 with lossless v2 migration, shake strength
+  slider, colorblind sigils (▲/●) everywhere hue matters, reduced flashing,
+  gated first-run tutorial (HowTo replays it), new-best count-up.
+- **Feel + perf** — hit-stop, damage numbers, low-life pulse, WAVE CLEAR slide,
+  boss finale slow-mo, `?fps=1` overlay, global 150-particle cap (fixed a real
+  per-pop emitter leak), perf spec asserts ≤20 ms median at wave 20 on a phone.
+- **Fixed along the way:** playthrough spec race (M1c), Title occluded by the
+  attract backdrop (found in M10), prism e2e race, Hangar underline + Settings
+  ring clipping and a flaky variety spec (Final QA).
+
+**What to try first:** `python3 -m http.server 8080` → Title has DAILY RUN (D)
+and STATS (T); a fresh save gets the tutorial; wave 5 is the first boss;
+Settings has music/sfx sliders, shake strength, colorblind marks and reduced
+flashing; `?fps=1&wave=15` shows the frame overlay in a busy fight.
+
+**Still rough (known, non-blocking):** boss death `later()` timers aren't
+pause-shifted (benign); Warden sweep-gap marker could be clearer; demo-mode
+boss specs assert survival rather than kill; pause→Settings→resume plays the
+menu track under the paused game (deliberate); `rm` is blocked by the safety
+baseline so stray `/tmp/hb-*.log` files and `tests/e2e/_diag.json` remain and
+can be deleted manually; README/DESIGN note the localStorage key is still
+named `...v2` with payload version 3 (deliberate).
+
+**Blocked:** nothing.
+
+**3 next ideas:**
+1. Leaderboards-by-ghost: replay the best run's input trace as a translucent
+   "rival ship" (saves already store runs; the daily seed makes it fair).
+2. Endless-mode meta: sector streaks with named achievements and a codex screen
+   for enemies/bosses/modifiers seen so far (stats already track most).
+3. Gamepad + remappable keys: the input layer is centralized enough to add
+   polling and a rebind screen cheaply.
+
 ## Morning summary (overnight-v2)
 
 **HUEBREAKER v2 is complete.** All 11 milestones of `OVERNIGHT-v2.md` are built,
