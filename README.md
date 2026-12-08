@@ -68,7 +68,9 @@ Title ──Space / tap──▶ Ship Select ──START──▶ Game ──run
   equips and flies it; `Esc`/`P`/BACK returns to the Title.
 - **Game**: `P` (or the touch ▮▮ button) opens the **pause menu**.
 - **Game Over**: `Space`/tap retries with the SAME ship (straight into a
-  run — ship select is the Title's job); `H`/HANGAR spends the loot.
+  run — ship select is the Title's job); `H`/HANGAR spends the loot. A new
+  high score **counts its score up** with a gold particle shimmer and a
+  **NEW BEST!** flare (the shimmer and flourish respect Reduced Flashing).
 - **Hangar**: `Enter`/LAUNCH flies the equipped ship; `H`/`Esc`/BACK returns
   to the Title.
 
@@ -166,12 +168,13 @@ move the cursor, `Space`/`Enter` confirms, or use the direct keys **`R`
 ≥44 px tap target. **Quitting mid-run still banks the run**: the shards
 collected so far and the score (as a possible high score) fold into the save
 through the same path Game Over uses — currency you keep even if you walk
-away — and the run is banked exactly once per run.
+away — and the run is banked exactly once per run. The paused screen also
+shows the run at a glance: **SCORE · ◆ shards · WAVE · LIVES** under PAUSED.
 
 ### Settings
 
 From the Title press **`S`** (or tap SETTINGS), or pick **SETTINGS** in the
-pause menu. Three rows, all keyboard- and touch-operable:
+pause menu. Five rows, all keyboard- and touch-operable:
 
 - **SFX VOLUME (0–100 %)** — `←`/`→` steps by 10 %, or tap the slider to
   set it; a test chime plays on every change so the level is audible. The
@@ -180,11 +183,31 @@ pause menu. Three rows, all keyboard- and touch-operable:
 - **MUSIC VOLUME (0–100 %)** — the same controls for the Web Audio music
   engine (see [Music](#music)); the bus level changes live and persists
   immediately (default 60 %).
-- **SCREEN SHAKE ON/OFF** — `←`/`→`/`Space` or tap toggles it. The Game reads
-  the flag when a run is created, so a change applies to the **next run**
-  (noted on screen).
+- **SHAKE STRENGTH (0–100 %)** — `←`/`→` steps by 10 %, or tap the slider to
+  set any value. It scales **every** camera shake in the game (player hits,
+  near misses on divers, tank kills, supernova booms, wave clears); 0 % turns
+  shake off entirely (the v3-M11 replacement for the old on/off switch).
+- **COLORBLIND MARKS ON/OFF** — draws a **▲** (magenta) / **●** (cyan) sigil
+  on every enemy body, enemy bullet, the player hull and the HUD hue swatch,
+  so hue is never colour-only. Default off; marks off leaves the classic look.
+- **REDUCED FLASHING ON/OFF** — suppresses every full-screen camera flash
+  (player hit, boss death, the wave-start flash) while keeping small enemy-local
+  flashes, and clamps shake to at most 30 %. The GameOver new-best moment
+  stays calm too (count-up without the shimmer). Default off.
 
-BACK (`Esc`/`H` or the button) returns to whatever opened the screen.
+All three apply to the **next run** (the volumes apply immediately) — noted
+on screen. BACK (`Esc`/`H` or the button) returns to whatever opened it.
+
+### Accessibility
+
+The three accessibility rows above cover the main needs: **shake strength**
+(for motion sensitivity — 0 % disables screen shake completely), **colorblind
+marks** (a shared ▲/● glyph system so magenta and cyan never rely on hue
+alone) and **reduced flashing** (no full-screen flashes, shake capped at
+30 %). The **first-run tutorial** (below) teaches the hue rule before the
+first wave can hurt you, and a new high score counts its score up gently
+instead of relying on the flare alone. Every screen is fully keyboard- and
+touch-operable with ≥44 px targets.
 
 ### Music
 
@@ -219,7 +242,21 @@ PLAY** on the Title. One screen, drawn in code: the rules (hue matching
 first) plus the controls for your device — the keyboard table
 (`←→`/`AD`, `Space`, `X`/`Shift`, `E`, `P`, `M`, `F`) on non-touch devices,
 the touch hints (drag, hold, ◆, ✦, ▮▮, tap) on touch devices (`?touch=1`
-counts as touch). `Esc`/`H` or a tap closes it.
+counts as touch). `Esc`/`H` or a tap closes it. The screen also has a
+**TUTORIAL** row (or press **`T`**) that replays the first-run hints from
+wave 1 (see below) without touching the rest of the save.
+
+### First-run tutorial
+
+The first time you start a run (fresh save), wave 1 teaches the three core
+inputs with a caption bar under the play field: **MOVE** (until you steer
+30 px), **FIRE** (until you shoot) and **MATCH THE HUE** (until you flip).
+While a hint is waiting, the world runs at **0.4× speed** — bullets crawl
+and no new dives start — and hands back to full speed the moment the hint
+is done. **Any other key or tapping SKIP** dismisses every hint at once.
+Finishing or skipping sets `tutorialDone` in the save, so it never plays
+again on its own; **TUTORIAL** on the How to Play screen (or `T`) replays it
+any time. `?tutorial=0` opts out entirely (used by the test suite).
 
 ### Abilities
 
@@ -322,7 +359,7 @@ chance and +2 shard value. Kills score by type (10 / 25 / 40 / 15 / 20 / 5 /
 | `F` | Toggle fullscreen (or tap the corner button) |
 | `H` | Open the Hangar (from the Title and Game Over) |
 | `D` | Start today's DAILY run (from the Title) |
-| `T` | Open the STATS screen (from the Title) |
+| `T` | Open the STATS screen (from the Title); replay the tutorial on the How-to-play screen |
 | `S` | Settings (from the Title) |
 | `?` | How-to-play screen (from the Title) |
 
@@ -495,21 +532,24 @@ Then open <http://localhost:8080>.
 - `?touch=1` (or `?touch=true`) — force touch mode (touch UI, drag controls
   and touch hints) on any device. Used by the e2e specs and screenshots;
   real touch devices are detected automatically.
+- `?tutorial=0` (or `?tutorial=false`) — never start the first-run
+  tutorial, even on a fresh save. The e2e suite uses it so wave-1 specs test
+  wave mechanics, not the hints.
 - Options combine, e.g. `?demo=1&scene=Title`.
 
 ## Saving
 
 Progress is stored locally in one versioned JSON object under the
-localStorage key **`huebreaker.save.v2`** (format in `DESIGN.md`, code in
-`src/logic/save.js`): shards, high score, best hue chain (`bestChain`, v3-M7
-— rides the v2 format, no version bump), equipped/unlocked ships, permanent
-upgrade tiers, owned/equipped cosmetics, and settings (sfx volume, music
-volume, screen shake). v3-M10 adds three more fields that ride the same v2
-format without a version bump — **`stats`** (runs, best wave, bosses beaten
+localStorage key **`huebreaker.save.v2`** (the key keeps its historical name
+on purpose; the payload's `version` field is authoritative — it is **3**
+since v3-M11). Code in `src/logic/save.js`. It holds: shards, high score,
+best hue chain (`bestChain`), equipped/unlocked ships, permanent upgrade
+tiers, owned/equipped cosmetics, **`stats`** (runs, best wave, bosses beaten
 per type, plays per ship), **`missions`** (the three active missions, their
-progress and the completed list) and **`dailyBests`** (up to seven dated
-daily-run records); saves from before M10 load with fresh defaults for all
-three.
+progress and the completed list), **`dailyBests`** (up to seven dated
+daily-run records), **`tutorialDone`** (v3-M11) and **settings** — sfx
+volume, music volume, **`shakeStrength`** (0–100, v3-M11), **`colorblind`**
+and **`reducedFlash`** (both default off, v3-M11).
 The Hangar's purchases (and ship/cosmetic equips) are saved immediately via
 the pure transitions in `src/logic/hangar.js`.
 The save is stamped with a `version` number; saves from an older version are
@@ -518,13 +558,16 @@ left untouched), and an unknown future version is never overwritten by a
 downgrade. Missing, corrupt or hostile data degrades to a fresh save — it
 never crashes or throws.
 
-**Screen shake setting:** `settings.screenShake` (default `true`) gates every
-camera shake in the game — player hits, near misses on divers, tank kills,
-supernova booms and the wave-clear rumble. The **Settings screen** (Title `S`
-or the pause menu) toggles it and the volume; the Game reads both when a run
-is created, so screen-shake changes apply to the next run while the volumes
-apply immediately (the sound bank re-renders at the new level, the music bus
-gain follows live). **Music volume:** `settings.musicVolume` (default `0.6`,
+**Screen shake setting:** `settings.shakeStrength` (default `80`) scales
+every camera shake in the game — player hits, near misses on divers, tank
+kills, supernova booms and the wave-clear rumble — and 0 % gates it out
+entirely; Reduced Flashing clamps it to at most 30 % for the run. The Game
+reads it when a run is created, so shake changes apply to the next run while
+the volumes apply immediately (the sound bank re-renders at the new level,
+the music bus gain follows live). **v2 → v3 migration:** a v2 save's
+`settings.screenShake` folds in losslessly — `false` becomes 0, `true` (or
+missing/hostile) becomes 80 — the legacy field is dropped, and a migrating
+player is treated as having seen the tutorial (`tutorialDone: true`). **Music volume:** `settings.musicVolume` (default `0.6`,
 v3-M9 — rides the v2 format, no version bump) scales the Web Audio music bus
 (see [Music](#music)); saves without the field default to it.
 

@@ -2,7 +2,7 @@
  {
   "name": "shards: seeded wave-1 kills drop, the wave-end sweep collects, HUD counts, run persists, GameOver shows earned+total",
   "viewport": "small",
-  "query": "scene=Game&wave=1&seed=1&god=1",
+  "query": "scene=Game&wave=1&seed=1&god=1&tutorial=0",
   "steps": [
    {
     "wait": 800
@@ -117,7 +117,7 @@
  {
   "name": "shards: ?shards=6 debug spawn renders pickups at desktop and phone sizes",
   "viewport": "phone",
-  "query": "scene=Game&wave=1&seed=1&god=1&shards=6",
+  "query": "scene=Game&wave=1&seed=1&god=1&shards=6&tutorial=0",
   "steps": [
    {
     "wait": 800

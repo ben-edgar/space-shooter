@@ -2,7 +2,7 @@
  {
   "name": "coords: gx/gy tap and drag in game space (desktop mouse)",
   "viewport": "small",
-  "query": "scene=Title",
+  "query": "scene=Title&tutorial=0",
   "steps": [
    {
     "wait": 600
@@ -49,7 +49,7 @@
  {
   "name": "coords: gx/gy tap and drag in game space (phone touch)",
   "viewport": "phone",
-  "query": "scene=Title",
+  "query": "scene=Title&tutorial=0",
   "steps": [
    {
     "wait": 600
@@ -105,7 +105,7 @@
  {
   "name": "coords: gx/gy taps and drags still map after a viewport resize (canvas scaled by EXPAND)",
   "viewport": "small",
-  "query": "scene=Title",
+  "query": "scene=Title&tutorial=0",
   "steps": [
    {
     "wait": 600
@@ -149,7 +149,7 @@
  {
   "name": "coords: tapObject taps the centre of a Phaser object",
   "viewport": "small",
-  "query": "scene=Title",
+  "query": "scene=Title&tutorial=0",
   "steps": [
    {
     "wait": 600

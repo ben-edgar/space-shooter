@@ -2,7 +2,7 @@
  {
   "name": "menus: full desktop flow walk \u2014 Title \u2192 Hangar \u2192 Game \u2192 pause \u2192 QUIT banks the run \u2192 Hangar \u2192 Title \u2192 settings persist \u2192 ? opens how-to with keyboard hints",
   "viewport": "small",
-  "query": "scene=Title",
+  "query": "scene=Title&tutorial=0",
   "storage": {
    "huebreaker.save.v2": "{\"version\":2,\"shards\":100,\"highScore\":0,\"equippedShip\":\"whisper\",\"unlockedShips\":[\"whisper\"],\"perm\":{\"hull\":0,\"precision\":0,\"magnetism\":0,\"scavenger\":0},\"ownedCosmetics\":[\"color.neon\",\"trail.dot\",\"boom.burst\"],\"equippedCosmetics\":{\"color\":\"color.neon\",\"trail\":\"trail.dot\",\"boom\":\"boom.burst\"},\"settings\":{\"volume\":0.5,\"screenShake\":true}}"
   },
@@ -135,7 +135,33 @@
    },
    {
     "press": "ArrowDown",
-    "_comment": "v3-M9: rows are SFX VOLUME, MUSIC VOLUME, SCREEN SHAKE — two downs reach the shake row"
+    "_comment": "v3-M11: rows are SFX VOLUME, MUSIC VOLUME, SHAKE STRENGTH, COLORBLIND MARKS, REDUCED FLASHING — two downs reach the shake slider row"
+   },
+   {
+    "press": "ArrowDown"
+   },
+   {
+    "name": "v3-M11: SHAKE STRENGTH row — ArrowLeft steps 80 → 70 and persists",
+    "press": "ArrowLeft"
+   },
+   {
+    "eval": "JSON.parse(localStorage.getItem('huebreaker.save.v2')).settings.shakeStrength",
+    "expect": {
+     "equals": 70
+    }
+   },
+   {
+    "eval": "window.game.scene.getScene('Settings').shakeText.text",
+    "expect": {
+     "equals": "70%"
+    }
+   },
+   {
+    "name": "v3-M11: COLORBLIND MARKS and REDUCED FLASHING rows flip with Space and persist",
+    "press": "ArrowDown"
+   },
+   {
+    "press": "Space"
    },
    {
     "press": "ArrowDown"
@@ -144,15 +170,12 @@
     "press": "Space"
    },
    {
-    "eval": "JSON.parse(localStorage.getItem('huebreaker.save.v2')).settings.screenShake",
+    "eval": "(() => { const s = JSON.parse(localStorage.getItem('huebreaker.save.v2')); return [s.settings.colorblind, s.settings.reducedFlash]; })()",
     "expect": {
-     "equals": false
-    }
-   },
-   {
-    "eval": "window.game.scene.getScene('Settings').shakeText.text",
-    "expect": {
-     "equals": "OFF"
+     "equals": [
+      true,
+      true
+     ]
     }
    },
    {
@@ -188,11 +211,13 @@
     }
    },
    {
-    "eval": "(() => { const s = JSON.parse(localStorage.getItem('huebreaker.save.v2')); return [s.settings.volume, s.settings.screenShake]; })()",
+    "eval": "(() => { const s = JSON.parse(localStorage.getItem('huebreaker.save.v2')); return [s.settings.volume, s.settings.shakeStrength, s.settings.colorblind, s.settings.reducedFlash]; })()",
     "expect": {
      "equals": [
       0.7,
-      false
+      70,
+      true,
+      true
      ]
     }
    },
@@ -304,9 +329,9 @@
   ]
  },
  {
-  "name": "menus: touch settings \u2014 tap toggles screen shake, tap on the slider sets the volume, BACK returns to Title",
+  "name": "menus: touch settings \u2014 tap on the shake track sets the strength, tap on the COLORBLIND row toggles, tap on the slider sets the volume, BACK returns to Title",
   "viewport": "phone",
-  "query": "scene=Title&touch=1",
+  "query": "scene=Title&touch=1&tutorial=0",
   "storage": {
    "huebreaker.save.v2": "{\"version\":2,\"shards\":0,\"highScore\":0,\"equippedShip\":\"whisper\",\"unlockedShips\":[\"whisper\"],\"perm\":{\"hull\":0,\"precision\":0,\"magnetism\":0,\"scavenger\":0},\"ownedCosmetics\":[\"color.neon\",\"trail.dot\",\"boom.burst\"],\"equippedCosmetics\":{\"color\":\"color.neon\",\"trail\":\"trail.dot\",\"boom\":\"boom.burst\"},\"settings\":{\"volume\":0.8,\"screenShake\":true}}"
   },
@@ -328,9 +353,26 @@
     "tapObject": "window.game.scene.getScene('Settings').shakeHit"
    },
    {
-    "eval": "JSON.parse(localStorage.getItem('huebreaker.save.v2')).settings.screenShake",
+    "name": "v3-M11: a center tap on the SHAKE STRENGTH track sets 50%",
+    "eval": "JSON.parse(localStorage.getItem('huebreaker.save.v2')).settings.shakeStrength",
     "expect": {
-     "equals": false
+     "equals": 50
+    }
+   },
+   {
+    "name": "v3-M11: tapping the COLORBLIND MARKS row flips it ON",
+    "tapObject": "window.game.scene.getScene('Settings').colorblindHit"
+   },
+   {
+    "eval": "JSON.parse(localStorage.getItem('huebreaker.save.v2')).settings.colorblind",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "eval": "window.game.scene.getScene('Settings').colorblindText.text",
+    "expect": {
+     "equals": "ON"
     }
    },
    {
@@ -369,7 +411,7 @@
  {
   "name": "menus: touch how-to shows touch hints (not the keyboard table) and BACK closes it",
   "viewport": "phone",
-  "query": "scene=Title&touch=1",
+  "query": "scene=Title&touch=1&tutorial=0",
   "steps": [
    {
     "wait": 800
@@ -423,7 +465,7 @@
  {
   "name": "menus: pause \u2192 SETTINGS overlay leaves the run paused underneath and BACK returns to the pause menu",
   "viewport": "small",
-  "query": "scene=Game",
+  "query": "scene=Game&tutorial=0",
   "steps": [
    {
     "wait": 900
@@ -521,7 +563,7 @@
  {
   "name": "menus: closing Settings/HowTo with H (the documented BACK key) does NOT bounce to the Hangar",
   "viewport": "small",
-  "query": "scene=Title",
+  "query": "scene=Title&tutorial=0",
   "steps": [
    {
     "wait": 700

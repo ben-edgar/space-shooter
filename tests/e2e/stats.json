@@ -2,7 +2,7 @@
   {
     "name": "stats: the screen folds two runs into rows, T opens it from the Title, H/ESC go back",
     "viewport": "small",
-    "query": "scene=Title",
+    "query": "scene=Title&tutorial=0",
     "steps": [
       { "wait": 700 },
       { "expectScene": "Title" },

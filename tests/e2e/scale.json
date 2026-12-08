@@ -324,7 +324,7 @@
   {
     "name": "scale: resize mid-wave re-places formation enemies across the full-width playfield",
     "viewport": "desktop",
-    "query": "scene=Game&wave=1",
+    "query": "scene=Game&wave=1&tutorial=0",
     "steps": [
       {
         "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) > 3",

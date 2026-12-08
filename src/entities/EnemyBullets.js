@@ -4,6 +4,7 @@
 // left and right, with no safe zones.
 import { playfieldOf } from '../ui/viewport.js';
 import { projectX, clampIntoField } from '../logic/playfield.js';
+import { markedEnemyBulletTextureKey } from '../logic/sigils.js';
 import {
   MAX_AIM_ANGLE_DEG, fireLineY, canFireY, clampAimVelocity,
 } from '../logic/fairShots.js';
@@ -92,6 +93,17 @@ export default class EnemyBullets {
     }
     const bullet = this.group.get(x, originY, 'enemyBullet');
     if (!bullet) return null;
+    // v3-M11 colorblind marks: when the run has marks ON and the shooter's
+    // hue is known, the bullet swaps to the sigil variant (the dot with the
+    // hue's glyph tinted on it). Pooled sprites keep whatever texture their
+    // last life left, so the key is applied EXPLICITLY every spawn — marks
+    // off restores the plain dot on the same pooled body.
+    const sigilHue = opts.sigilHue;
+    const wantKey = this.scene.colorblind === true
+      && Number.isFinite(sigilHue)
+      ? markedEnemyBulletTextureKey(sigilHue)
+      : 'enemyBullet';
+    if (bullet.texture.key !== wantKey) bullet.setTexture(wantKey);
     bullet.setActive(true).setVisible(true);
     bullet.body.reset(x, originY);
     bullet.setVelocity(outVx, outVy);

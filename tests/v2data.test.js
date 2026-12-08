@@ -379,10 +379,12 @@ test('cosmetics catalog: 3 categories, defaults are free, prices sane', () => {
 
 // --- save shape -------------------------------------------------------------
 
-test('defaultSave matches the documented v2 format', () => {
+test('defaultSave matches the documented format (v3, v3-M11)', () => {
   const s = defaultSave();
-  assert.equal(SAVE_VERSION, 2);
-  assert.equal(s.version, 2);
+  assert.equal(SAVE_VERSION, 3);
+  assert.equal(s.version, 3);
+  // The KEY keeps its historical v2 name on purpose (the migration folds
+  // what's already on disk); the payload version is authoritative.
   assert.equal(SAVE_KEY, 'huebreaker.save.v2');
   assert.equal(s.shards, 0);
   assert.equal(s.equippedShip, STARTER_SHIP_ID);
@@ -393,7 +395,13 @@ test('defaultSave matches the documented v2 format', () => {
     { hull: 0, precision: 0, magnetism: 0, scavenger: 0, coolant: 0 });
   assert.deepEqual(s.ownedCosmetics, DEFAULT_COSMETICS);
   assert.equal(s.settings.volume, 0.8);
-  assert.equal(s.settings.screenShake, true);
+  // v3-M11 accessibility block: strength slider + the two toggles, and the
+  // first-run tutorial flag starts false.
+  assert.equal(s.settings.shakeStrength, 80);
+  assert.equal(s.settings.colorblind, false);
+  assert.equal(s.settings.reducedFlash, false);
+  assert.equal(s.settings.screenShake, undefined);
+  assert.equal(s.tutorialDone, false);
   // defaults are independent objects (mutating one save must not leak)
   s.ownedCosmetics.push('x');
   assert.ok(!defaultSave().ownedCosmetics.includes('x'));

@@ -27,7 +27,6 @@ import {
   SWAY_AMPLITUDE, SWAY_FREQUENCY, SWAY_PHASE_STEP, SWAY_RAMP_S,
   FLY_IN_DURATION, FLY_IN_STAGGER, FROST_TINT, MIN_SLOW_FACTOR, MAX_STEP_MS,
 } from './constants.js';
-import { enemyTextureKey } from './textures.js';
 import {
   beginKamikazeDive, fireSniperShot, spawnSplitlings, beginReturn,
 } from './maneuvers.js';
@@ -77,7 +76,7 @@ export function spawnFormation(mgr, cfg = waveConfig(1), rng = Math.random, type
     const type = types?.[i] ?? 'diver';
     const stats = statsFor(type);
     const enemy = mgr.group.create(
-      start.x, start.y, enemyTextureKey(type, hue));
+      start.x, start.y, mgr.textureKeyFor(type, hue));
     enemy.setCollideWorldBounds(false);
     /** The enemy's hue — the hue-match damage rule reads this. */
     enemy.hue = hue;
@@ -300,7 +299,7 @@ export function updateFormation(mgr, timeMs, player = null) {
       if (phase.index !== (enemy.appliedFlipIndex ?? 0)) {
         enemy.appliedFlipIndex = phase.index;
         enemy.hue = flinkerHueFor(enemy.baseHue, phase.index);
-        enemy.setTexture(enemyTextureKey('flinker', enemy.hue));
+        enemy.setTexture(mgr.textureKeyFor('flinker', enemy.hue));
       }
       enemy.setScale(phase.telegraph ? 1.3 : 1);
     }
@@ -390,7 +389,8 @@ export function updateFormation(mgr, timeMs, player = null) {
         // the fair-shot chokepoint (v3 M1b fire-line + cone clamp).
         const bullet = mgr.enemyBullets.fireAt(
           enemy.x, enemy.y + 10, player.x, player.y, undefined,
-          { aimed: true });
+          // sigilHue: v3-M11 colorblind marks (ignored when marks are off).
+          { aimed: true, sigilHue: enemy.hue });
         if (bullet) d.shotsFired = due;
       }
       if (elapsed >= d.duration) beginReturn(mgr, enemy);

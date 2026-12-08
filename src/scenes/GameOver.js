@@ -105,6 +105,18 @@ export default class GameOver extends Phaser.Scene {
       isNewHighScore: !daily && updated.highScore > loaded.highScore
         && displayScore > 0,
     };
+    // e2e seam: this run beat the previous global best.
+    this.newBest = result.isNewHighScore;
+    // v3-M11: Reduced Flashing (the save, folded below) keeps the new-best
+    // moment calm — the score still counts up, but no shimmer particles and
+    // no pulsing flourish.
+    this.reducedFlash = loaded.settings.reducedFlash === true;
+    /** e2e seam: the count-up tween has finished (or never ran). */
+    this.scoreCountDone = true;
+    // Reviewer fix: reset the shimmer latch too, or a SECOND new-best in
+    // the same page session (play again → beat the new record) would show
+    // no shimmer.
+    this.shimmerEmitted = false;
 
     // M7: layered-stroke glow instead of a shadow blur (no box artifact).
     // All positions are re-applied against the base rect on every resize.
@@ -120,6 +132,31 @@ export default class GameOver extends Phaser.Scene {
       fontSize: '20px',
       color: '#ffffff',
     }).setOrigin(0.5);
+
+    // v3-M11 new-high-score effects: the score number COUNTS UP from 0 to
+    // the run's score (a ~1s tween), and when it lands a small particle
+    // shimmer bursts around it (skipped under Reduced Flashing). A run that
+    // didn't beat the best keeps the old instant reveal — the flourish is
+    // for records only.
+    if (result.isNewHighScore) {
+      this.scoreCountDone = false;
+      this.scoreText.setText('FINAL SCORE 0');
+      const counter = { v: 0 };
+      this.tweens.add({
+        targets: counter,
+        v: result.score,
+        duration: 1000,
+        ease: 'Cubic.easeOut',
+        onUpdate: () => {
+          this.scoreText.setText(`FINAL SCORE ${Math.round(counter.v)}`);
+        },
+        onComplete: () => {
+          this.scoreText.setText(`FINAL SCORE ${result.score}`);
+          this.scoreCountDone = true;
+          if (!this.reducedFlash) this.burstShimmer();
+        },
+      });
+    }
 
     this.highText = this.add.text(0, 0, `HIGH SCORE ${result.highScore}`, {
       fontFamily: 'monospace',
@@ -166,14 +203,18 @@ export default class GameOver extends Phaser.Scene {
           fontStyle: 'bold',
           color: '#ffd23f',
         }).setOrigin(0.5);
-      this.tweens.add({
-        targets: this.flourish,
-        scale: 1.12,
-        duration: 350,
-        yoyo: true,
-        repeat: -1,
-        ease: 'Sine.easeInOut',
-      });
+      // v3-M11 Reduced Flashing: the flourish stays VISIBLE but does not
+      // pulse (no strobe) — the count-up is the record's whole effect.
+      if (!this.reducedFlash) {
+        this.tweens.add({
+          targets: this.flourish,
+          scale: 1.12,
+          duration: 350,
+          yoyo: true,
+          repeat: -1,
+          ease: 'Sine.easeInOut',
+        });
+      }
     }
 
     // v3-M10: MISSION COMPLETE lines for the missions finished this run.
@@ -258,6 +299,36 @@ export default class GameOver extends Phaser.Scene {
         this.input.off('pointerdown', this.onTapRetry);
       });
     }
+  }
+
+  /**
+   * v3-M11: the new-best particle shimmer — a short gold burst around the
+   * score line when the count-up lands. One-shot, bounded (30 particles),
+   * skipped entirely under Reduced Flashing (the caller gates it).
+   */
+  burstShimmer() {
+    if (this.shimmerEmitted || !this.scoreText) return;
+    this.shimmerEmitted = true;
+    if (!this.textures.exists('goSpark')) {
+      const g = this.make.graphics({ x: 0, y: 0, add: false });
+      g.fillStyle(0xffffff, 1);
+      g.fillCircle(2, 2, 2);
+      g.generateTexture('goSpark', 4, 4);
+      g.destroy();
+    }
+    const emitter = this.add.particles(this.scoreText.x, this.scoreText.y,
+      'goSpark', {
+        speed: { min: 40, max: 140 },
+        lifespan: 650,
+        scale: { start: 1, end: 0 },
+        quantity: 30,
+        emitting: false,
+        tint: [0xffd23f, 0xffffff, 0x22e6ff],
+      }).setDepth(3);
+    emitter.explode(30);
+    this.time.delayedCall(900, () => {
+      if (emitter && !emitter.destroyed) emitter.destroy();
+    });
   }
 
   /** Place every element against the base rect (centred in the canvas). */

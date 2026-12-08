@@ -11,19 +11,30 @@ import { playfieldOf } from '../ui/viewport.js';
 import { projectX, clampIntoField } from '../logic/playfield.js';
 import { HUE_MAGENTA, HUE_CYAN, canDamage } from '../logic/hues.js';
 import { mineDrift } from '../logic/mines.js';
+import { sigilForHue, SIGIL_DOT } from '../logic/sigils.js';
 
 const MINE_R = 7;
 
-/** Texture key for one mine hue. */
-export function mineTextureKey(hue) {
-  return `mine_${hue === HUE_CYAN ? 'c' : 'm'}`;
+/** Texture key for one mine hue; `marked` picks the colorblind sigil variant. */
+export function mineTextureKey(hue, marked = false) {
+  const base = `mine_${hue === HUE_CYAN ? 'c' : 'm'}`;
+  return marked ? `${base}_marked` : base;
 }
 
-/** Spiked mine texture per hue (drawn once, both hues eager). */
-export function buildMineTextures(scene) {
+/** Spiked mine texture per hue (drawn once; marked variants when colorblind). */
+export function buildMineTextures(scene, opts = {}) {
+  const marked = opts.colorblind === true;
   for (const hue of [HUE_MAGENTA, HUE_CYAN]) {
-    const key = mineTextureKey(hue);
-    if (scene.textures.exists(key)) continue;
+    for (const m of marked ? [false, true] : [false]) {
+      buildOneMineTexture(scene, hue, m);
+    }
+  }
+}
+
+function buildOneMineTexture(scene, hue, marked) {
+  const key = mineTextureKey(hue, marked);
+  if (scene.textures.exists(key)) return;
+  {
     const s = MINE_R * 2 + 8;
     const c = s / 2;
     const g = scene.make.graphics({ x: 0, y: 0, add: false });
@@ -44,6 +55,22 @@ export function buildMineTextures(scene) {
     // Dark prying light in the middle: mines read as dangerous, not loot.
     g.fillStyle(0x05010f, 1);
     g.fillCircle(c, c, 2.5);
+    // v3-M11 colorblind marks: mines are hue-critical (only a matching
+    // shot pops them), so the marked variant bakes the hue's sigil glyph
+    // over the body — hue is never colour-only while marks are on.
+    if (marked) {
+      g.lineStyle(2, 0x05010f, 1);
+      const sigil = sigilForHue(hue);
+      if (sigil === SIGIL_DOT) {
+        g.fillStyle(0xffffff, 1);
+        g.fillCircle(c, c, 3.4);
+        g.strokeCircle(c, c, 3.4);
+      } else {
+        g.fillStyle(0xffffff, 1);
+        g.fillTriangle(c, c - 3.8, c - 3.4, c + 2.6, c + 3.4, c + 2.6);
+        g.strokeTriangle(c, c - 3.8, c - 3.4, c + 2.6, c + 3.4, c + 2.6);
+      }
+    }
     g.generateTexture(key, s, s);
     g.destroy();
   }
@@ -57,7 +84,7 @@ export default class Mines {
    *        Game injects the seeded ?seed=N mine channel so drifts replay
    */
   constructor(scene, opts = {}) {
-    buildMineTextures(scene);
+    buildMineTextures(scene, { colorblind: scene.colorblind });
     this.scene = scene;
     this.rng = opts.rng ?? Math.random;
     /** @type {Phaser.Physics.Arcade.Group} */
@@ -73,7 +100,11 @@ export default class Mines {
    * @returns {Phaser.Physics.Arcade.Sprite} the mine
    */
   spawn(x, y, hue) {
-    const mine = this.group.get(x, y, mineTextureKey(hue));
+    // Colorblind marks on (v3-M11): mines get the sigil variant so their
+    // hue is never colour-only (the texture is built by the constructor).
+    const marked = this.scene.colorblind === true
+      && this.scene.textures.exists(mineTextureKey(hue, true));
+    const mine = this.group.get(x, y, mineTextureKey(hue, marked));
     this.totalSpawned += 1;
     /** The mine's hue — a matching-hue shot is the ONLY thing that pops it. */
     mine.hue = hue;

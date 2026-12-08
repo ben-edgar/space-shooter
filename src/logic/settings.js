@@ -1,8 +1,11 @@
-// Settings helpers (v2 M10) — pure, Node-testable. The save's settings block
-// (src/logic/save.js) holds { volume, screenShake }; this module owns the
-// arithmetic around them: clamping, the stepper for keyboard adjustment, the
-// slider-fraction mapping for taps, and immutable save updaters. Nothing here
-// touches Phaser, the DOM or localStorage.
+// Settings helpers (v2 M10, v3-M11 accessibility) — pure, Node-testable.
+// The save's settings block (src/logic/save.js) holds { volume,
+// musicVolume, shakeStrength, colorblind, reducedFlash } plus the top-level
+// tutorialDone flag; this module owns the arithmetic around them: clamping,
+// the steppers for keyboard adjustment, the slider-fraction mapping for
+// taps, the legacy screenShake→shakeStrength migration mapping and the
+// immutable save updaters. Nothing here touches Phaser, the DOM or
+// localStorage.
 
 /** The default sound volume a fresh save is born with (0..1). */
 export const DEFAULT_VOLUME = 0.8;
@@ -125,14 +128,133 @@ export function setMusicVolumeInSave(save, volume) {
   return next;
 }
 
+// --- v3-M11 accessibility ---------------------------------------------------
+
+/** The default shake strength a fresh save is born with (0..100 percent). */
+export const DEFAULT_SHAKE_STRENGTH = 80;
+
+/** One ←/→ press on the SHAKE STRENGTH row moves it by this many points. */
+export const SHAKE_STEP = 10;
+
+/** Reduced Flashing clamps every shake to at most this percent. */
+export const REDUCED_FLASH_SHAKE_CAP = 30;
+
 /**
- * A copy of the save with the screen-shake flag set (immutable updater).
+ * Clamp any value into a valid shake strength: finite numbers clamp to
+ * 0..100 (rounded to whole percent), anything hostile (NaN, strings,
+ * undefined) falls back to DEFAULT_SHAKE_STRENGTH.
+ * @param {*} strength
+ * @returns {number} 0..100
+ */
+export function clampShakeStrength(strength) {
+  const n = typeof strength === 'number' && Number.isFinite(strength)
+    ? Math.round(strength) : DEFAULT_SHAKE_STRENGTH;
+  return Math.min(Math.max(n, 0), 100);
+}
+
+/**
+ * The shake strength a save asks for: its settings.shakeStrength clamped,
+ * or the default when the save (or its settings) is missing/hostile.
+ * @param {{settings?: {shakeStrength?: unknown}}|null|undefined} save
+ * @returns {number} 0..100
+ */
+export function shakeStrengthFor(save) {
+  const settings = save && typeof save === 'object' ? save.settings : null;
+  return settings ? clampShakeStrength(settings.shakeStrength)
+    : DEFAULT_SHAKE_STRENGTH;
+}
+
+/**
+ * The shake strength after the Reduced Flashing clamp: at most
+ * REDUCED_FLASH_SHAKE_CAP percent while the flag is on.
+ * @param {object|null|undefined} save
+ * @returns {number} 0..100
+ */
+export function effectiveShakeStrength(save) {
+  const strength = shakeStrengthFor(save);
+  const reduced = Boolean(save?.settings?.reducedFlash);
+  return reduced ? Math.min(strength, REDUCED_FLASH_SHAKE_CAP) : strength;
+}
+
+/**
+ * The v2 → v3 migration mapping for the old SCREEN SHAKE toggle: false
+ * becomes 0, anything else (true, missing, hostile) becomes the 80% default.
+ * @param {*} screenShake the v2 settings.screenShake value
+ * @returns {number} 0 or DEFAULT_SHAKE_STRENGTH
+ */
+export function shakeStrengthFromLegacyScreenShake(screenShake) {
+  return screenShake === false ? 0 : DEFAULT_SHAKE_STRENGTH;
+}
+
+/**
+ * Step the shake strength by delta (percent points), clamped 0..100.
+ * @param {number} strength current 0..100
+ * @param {number} delta signed step (typically ±SHAKE_STEP)
+ * @returns {number} the new 0..100 strength
+ */
+export function adjustShakeStrength(strength, delta) {
+  const step = Number.isFinite(delta) ? delta : 0;
+  return clampShakeStrength(clampShakeStrength(strength) + step);
+}
+
+/**
+ * Map a tap on the shake slider track to a strength: the 0..1 fraction
+ * across the track becomes whole percents.
+ * @param {number} fraction 0 = track left, 1 = track right (clamped)
+ * @returns {number} the new 0..100 strength
+ */
+export function shakeFromFraction(fraction) {
+  const f = typeof fraction === 'number' && Number.isFinite(fraction)
+    ? Math.min(Math.max(fraction, 0), 1) : 0;
+  return clampShakeStrength(Math.round(f * 100));
+}
+
+/**
+ * A copy of the save with the shake strength set (immutable updater).
+ * @param {object} save
+ * @param {number} strength 0..100 (clamped)
+ * @returns {object} a new save
+ */
+export function setShakeStrengthInSave(save, strength) {
+  const next = { ...save, settings: { ...save.settings } };
+  next.settings.shakeStrength = clampShakeStrength(strength);
+  return next;
+}
+
+/**
+ * A copy of the save with the COLORBLIND MARKS flag set (immutable updater).
  * @param {object} save
  * @param {boolean} on
  * @returns {object} a new save
  */
-export function setScreenShake(save, on) {
+export function setColorblindInSave(save, on) {
   const next = { ...save, settings: { ...save.settings } };
-  next.settings.screenShake = Boolean(on);
+  next.settings.colorblind = Boolean(on);
   return next;
+}
+
+/**
+ * A copy of the save with the REDUCED FLASHING flag set (immutable updater).
+ * @param {object} save
+ * @param {boolean} on
+ * @returns {object} a new save
+ */
+export function setReducedFlashInSave(save, on) {
+  const next = { ...save, settings: { ...save.settings } };
+  next.settings.reducedFlash = Boolean(on);
+  return next;
+}
+
+/**
+ * A copy of the save with tutorialDone set (immutable updater, v3-M11):
+ * the first-run tutorial never shows again once this is true. A fresh save
+ * carries false; the v2 → v3 migration sets it true (v2 players already
+ * played before the tutorial existed) and the HowTo TUTORIAL button resets
+ * it to false to replay.
+ * @param {object} save
+ * @param {boolean} done
+ * @returns {object} a new save
+ */
+export function setTutorialDoneInSave(save, done) {
+  return { ...save, tutorialDone: Boolean(done) };
 }

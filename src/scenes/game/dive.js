@@ -15,6 +15,12 @@ import { pickDiveCandidates, DIVE_PATTERNS,
  * @param {import('../Game.js').default} scene
  */
 export function maybeStartDive(scene, time) {
+  // v3-M11 first-run tutorial: the dive scheduler is GATED while a hint is
+  // active (no new dives during slow-mo — the world's threats pause for
+  // the lesson). The scheduler's own clocks are untouched: diveNextAt
+  // stays where it was, so the first dive after the tutorial starts on the
+  // normal schedule.
+  if (scene.tutorial && scene.tutorial.active) return;
   const alive = scene.enemies.group.getChildren().filter((e) => e.active);
   const result = pickDiveCandidates(
     alive.map((e, i) => ({

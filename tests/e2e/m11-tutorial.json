@@ -1,0 +1,280 @@
+[
+ {
+  "name": "m11: first-run tutorial — slow-mo starts, MOVE hint's own key advances it, FIRE and HUE gates complete it, tutorialDone persists at save v3",
+  "viewport": "small",
+  "query": "scene=Game&seed=3&god=1",
+  "steps": [
+   {
+    "waitFor": "window.game.scene.getScene('Game').tutorial !== undefined && window.game.scene.getScene('Game').tutorial.active === true",
+    "timeout": 6000
+   },
+   {
+    "name": "world physics run at 0.4x while a hint waits",
+    "eval": "window.game.scene.getScene('Game').physics.world.timeScale",
+    "expect": {
+     "equals": 0.4
+    }
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').tutorialBar.text.text",
+    "expect": {
+     "contains": "MOVE"
+    }
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').tutorialBar.skip.text.length > 0",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "shot": "shots/m11-tutorial-desktop.png"
+   },
+   {
+    "name": "ArrowRight is the MOVE hint's own input: it advances the gate, it does NOT skip",
+    "hold": "ArrowRight",
+    "ms": 900
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').tutorial.hintIndex >= 1",
+    "timeout": 6000
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').tutorial.active",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').tutorialBar.text.text",
+    "expect": {
+     "contains": "FIRE"
+    }
+   },
+   {
+    "name": "Space fires: the FIRE gate opens the HUE hint",
+    "press": "Space",
+    "ms": 200
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').tutorial.hintIndex >= 2",
+    "timeout": 6000
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').tutorialBar.text.text",
+    "expect": {
+     "contains": "HUE"
+    }
+   },
+   {
+    "name": "X flips the hue: the last gate completes the tutorial",
+    "press": "X"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').tutorialSaved === true",
+    "timeout": 4000
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.tutorial.active, g.tutorial.done, g.tutorial.skipped, g.tutorialBar === null, g.physics.world.timeScale]; })()",
+    "expect": {
+     "equals": [
+      false,
+      true,
+      false,
+      true,
+      1
+     ]
+    }
+   },
+   {
+    "name": "the flag persists on the v3 save",
+    "eval": "(() => { const s = JSON.parse(localStorage.getItem('huebreaker.save.v2')); return [s.version, s.tutorialDone]; })()",
+    "expect": {
+     "equals": [
+      3,
+      true
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "m11: a key that is NOT the hint's input skips every hint and still persists tutorialDone",
+  "viewport": "small",
+  "query": "scene=Game&seed=3&god=1",
+  "steps": [
+   {
+    "waitFor": "window.game.scene.getScene('Game').tutorial !== undefined && window.game.scene.getScene('Game').tutorial.active === true",
+    "timeout": 6000
+   },
+   {
+    "press": "Q"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').tutorialSaved === true",
+    "timeout": 4000
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.tutorial.skipped, g.tutorial.active, g.tutorialBar === null, g.physics.world.timeScale]; })()",
+    "expect": {
+     "equals": [
+      true,
+      false,
+      true,
+      1
+     ]
+    }
+   },
+   {
+    "eval": "JSON.parse(localStorage.getItem('huebreaker.save.v2')).tutorialDone",
+    "expect": {
+     "equals": true
+    }
+   }
+  ]
+ },
+ {
+  "name": "m11: tapping the SKIP affordance on a phone ends the tutorial (screenshot of the phone hint bar)",
+  "viewport": "phone",
+  "mobile": true,
+  "query": "scene=Game&seed=3&god=1&touch=1",
+  "steps": [
+   {
+    "waitFor": "window.game.scene.getScene('Game').tutorial !== undefined && window.game.scene.getScene('Game').tutorial.active === true",
+    "timeout": 6000
+   },
+   {
+    "wait": 400
+   },
+   {
+    "shot": "shots/m11-tutorial-phone.png"
+   },
+   {
+    "name": "the caption bar sits ABOVE the ship's row",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return g.tutorialBar.panel.y < g.player.sprite.y; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "tapObject": "window.game.scene.getScene('Game').tutorialBar.skip"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').tutorialSaved === true",
+    "timeout": 4000
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.tutorial.skipped, g.physics.world.timeScale]; })()",
+    "expect": {
+     "equals": [
+      true,
+      1
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "m11: TUTORIAL on How to Play (T key) replays the hints even when tutorialDone is already true",
+  "viewport": "small",
+  "query": "scene=HowTo",
+  "storage": {
+   "huebreaker.save.v2": "{\"version\":3,\"shards\":50,\"highScore\":100,\"equippedShip\":\"whisper\",\"unlockedShips\":[\"whisper\"],\"perm\":{\"hull\":0,\"precision\":0,\"magnetism\":0,\"scavenger\":0,\"coolant\":0},\"ownedCosmetics\":[\"color.neon\",\"trail.dot\",\"boom.burst\"],\"equippedCosmetics\":{\"color\":\"color.neon\",\"trail\":\"trail.dot\",\"boom\":\"boom.burst\"},\"settings\":{\"volume\":0.8,\"musicVolume\":0.6,\"shakeStrength\":80,\"colorblind\":false,\"reducedFlash\":false},\"tutorialDone\":true}"
+  },
+  "steps": [
+   {
+    "wait": 500
+   },
+   {
+    "expectScene": "HowTo"
+   },
+   {
+    "press": "T"
+   },
+   {
+    "waitForScene": "Game",
+    "timeout": 4000
+   },
+   {
+    "name": "replay cleared the flag and the tutorial runs again",
+    "eval": "JSON.parse(localStorage.getItem('huebreaker.save.v2')).tutorialDone",
+    "expect": {
+     "equals": false
+    }
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').tutorial !== undefined && window.game.scene.getScene('Game').tutorial.active === true",
+    "timeout": 6000
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').physics.world.timeScale",
+    "expect": {
+     "equals": 0.4
+    }
+   }
+  ]
+ },
+ {
+  "name": "m11: v2 → v3 migration end to end — screenShake false folds to a 0% slider, the next write stamps version 3",
+  "viewport": "small",
+  "query": "scene=Settings",
+  "storage": {
+   "huebreaker.save.v2": "{\"version\":2,\"shards\":10,\"highScore\":20,\"equippedShip\":\"whisper\",\"unlockedShips\":[\"whisper\"],\"perm\":{\"hull\":0,\"precision\":0,\"magnetism\":0,\"scavenger\":0},\"ownedCosmetics\":[\"color.neon\",\"trail.dot\",\"boom.burst\"],\"equippedCosmetics\":{\"color\":\"color.neon\",\"trail\":\"trail.dot\",\"boom\":\"boom.burst\"},\"settings\":{\"volume\":0.5,\"screenShake\":false}}"
+  },
+  "steps": [
+   {
+    "wait": 600
+   },
+   {
+    "expectScene": "Settings"
+   },
+   {
+    "name": "screenShake:false shows as 0% on the SHAKE STRENGTH row",
+    "eval": "window.game.scene.getScene('Settings').shakeText.text",
+    "expect": {
+     "equals": "0%"
+    }
+   },
+   {
+    "name": "stepping the slider up rewrites the save as v3 with no legacy field",
+    "press": "ArrowDown"
+   },
+   {
+    "press": "ArrowDown"
+   },
+   {
+    "press": "ArrowRight"
+   },
+   {
+    "eval": "(() => { const s = JSON.parse(localStorage.getItem('huebreaker.save.v2')); return [s.version, s.settings.shakeStrength, s.settings.screenShake === undefined ? 'gone' : s.settings.screenShake, s.tutorialDone]; })()",
+    "expect": {
+     "equals": [
+      3,
+      10,
+      "gone",
+      true
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "m11: v2 screenShake true folds to the 80% default strength",
+  "viewport": "small",
+  "query": "scene=Settings",
+  "storage": {
+   "huebreaker.save.v2": "{\"version\":2,\"shards\":0,\"highScore\":0,\"equippedShip\":\"whisper\",\"unlockedShips\":[\"whisper\"],\"perm\":{\"hull\":0,\"precision\":0,\"magnetism\":0,\"scavenger\":0},\"ownedCosmetics\":[\"color.neon\",\"trail.dot\",\"boom.burst\"],\"equippedCosmetics\":{\"color\":\"color.neon\",\"trail\":\"trail.dot\",\"boom\":\"boom.burst\"},\"settings\":{\"volume\":0.8,\"screenShake\":true}}"
+  },
+  "steps": [
+   {
+    "wait": 600
+   },
+   {
+    "eval": "window.game.scene.getScene('Settings').shakeText.text",
+    "expect": {
+     "equals": "80%"
+    }
+   }
+  ]
+ }
+]

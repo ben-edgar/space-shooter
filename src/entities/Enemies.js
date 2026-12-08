@@ -19,9 +19,11 @@ import { columnSpacing } from '../logic/playfield.js';
 import { playSfxInScene } from '../audio/Sfx.js';
 import { killPitchSemisOf } from '../scenes/game/chain.js';
 import {
-  buildEnemyTexture, buildSparkTexture, buildShardLineTexture,
-  buildDiamondShardTexture,
+  enemyTextureKey, buildEnemyTexture, buildSparkTexture,
+  buildShardLineTexture, buildDiamondShardTexture, buildMarkedEnemyTextures,
+  buildMarkedEnemyBulletTextures,
 } from './enemies/textures.js';
+import { markedEnemyTextureKey } from '../logic/sigils.js';
 import { buildKillEmitters } from './enemies/emitters.js';
 import { spawnFormation, updateFormation } from './enemies/behavior.js';
 import {
@@ -67,6 +69,16 @@ export default class Enemies {
     this.boomStyle = opts.boomStyle ?? 'boom.burst';
     /** Gameplay randomness (seeded via ?seed=N, else Math.random). */
     this.rng = opts.rng ?? Math.random;
+    /**
+     * v3-M11 colorblind marks: when true every enemy is spawned with its
+     * hue's sigil baked into the body texture (marked variants, built once
+     * here). Purely visual — hue rules, stats and drops are untouched.
+     */
+    this.colorblind = opts.colorblind === true;
+    if (this.colorblind) {
+      buildMarkedEnemyTextures(this.scene);
+      buildMarkedEnemyBulletTextures(this.scene);
+    }
     /** @type {Phaser.Physics.Arcade.Group} */
     this.group = scene.physics.add.group();
     // True while any enemy is still flying IN (state 'entering', i.e. its
@@ -92,6 +104,19 @@ export default class Enemies {
     // Sector accent under-glow (v3-M8): faint dots under the formation on a
     // layer BELOW the enemies (the hue-locked sprites stay untinted).
     this.accentFx = scene.add.graphics().setDepth(-5);
+  }
+
+  /**
+   * Texture key for one type+hue pair, honouring the colorblind setting:
+   * the marked variant (sigil on the body) when marks are on, the classic
+   * texture otherwise. Spawn code calls THIS, never enemyTextureKey.
+   * @param {string} type enemy type id
+   * @param {number} hue
+   * @returns {string}
+   */
+  textureKeyFor(type, hue) {
+    return this.colorblind ? markedEnemyTextureKey(type, hue)
+      : enemyTextureKey(type, hue);
   }
 
   /**

@@ -2,7 +2,7 @@
  {
   "name": "variety: wave 11 opens SECTOR 3 — the card says so, the palette (camera + stars + accent) changed",
   "viewport": "small",
-  "query": "scene=Game&wave=11&seed=3&holdcard=1&god=1",
+  "query": "scene=Game&wave=11&seed=3&holdcard=1&god=1&tutorial=0",
   "steps": [
    { "wait": 800 },
    { "expectScene": "Game" },
@@ -29,7 +29,7 @@
  {
   "name": "variety: wave 12 shows a seeded NON-RECTANGULAR formation (wedge, pillars, stagger — detected by geometry) and waveConfig(12) matches the growth formula",
   "viewport": "small",
-  "query": "scene=Game&wave=12&seed=12&god=1",
+  "query": "scene=Game&wave=12&seed=12&god=1&tutorial=0",
   "steps": [
    { "wait": 500 },
    { "expectScene": "Game" },
@@ -66,7 +66,7 @@
  {
   "name": "variety: from wave 6 the dive scheduler rolls NEW patterns — a window of dives shows several (diveLog patterns)",
   "viewport": "small",
-  "query": "scene=Game&wave=12&seed=19&god=1",
+  "query": "scene=Game&wave=12&seed=19&god=1&tutorial=0",
   "steps": [
    { "wait": 500 },
    { "expectScene": "Game" },
@@ -95,7 +95,7 @@
  {
   "name": "variety: Swift Winds shrinks dive durations — same seed with a neutral modifier vs the natural swiftWinds roll (seed 19)",
   "viewport": "small",
-  "query": "scene=Game&wave=12&seed=19&god=1",
+  "query": "scene=Game&wave=12&seed=19&god=1&tutorial=0",
   "steps": [
    { "name": "seed 19 naturally rolls swiftWinds at wave 12 (unit-tested; verified here)",
      "waitFor": "window.game.scene.getScene('Game').waveModifier === 'swiftWinds'",
@@ -131,7 +131,7 @@
  {
   "name": "variety: Iron Rain (natural roll, seed 3) is announced on the card and the fire schedule tightens 1.5x",
   "viewport": "small",
-  "query": "scene=Game&wave=12&seed=3&god=1&holdcard=1",
+  "query": "scene=Game&wave=12&seed=3&god=1&holdcard=1&tutorial=0",
   "steps": [
    { "name": "seed 3 naturally rolls ironRain at wave 12",
      "waitFor": "window.game.scene.getScene('Game').waveModifier === 'ironRain'",
@@ -150,7 +150,7 @@
  {
   "name": "variety: the ?modifier= force works and boss waves never carry modifiers or sector announcements",
   "viewport": "small",
-  "query": "scene=Game&wave=12&seed=1&holdcard=1&modifier=swiftWinds&god=1",
+  "query": "scene=Game&wave=12&seed=1&holdcard=1&modifier=swiftWinds&god=1&tutorial=0",
   "steps": [
    { "wait": 600 },
    { "name": "the forced modifier is up and announced",
@@ -169,7 +169,7 @@
  {
   "name": "variety regression: waves 1-5 are untouched — grid shape, no modifier, pre-M8 numbers, sector-1 palette",
   "viewport": "small",
-  "query": "scene=Game&wave=3&seed=19&god=1",
+  "query": "scene=Game&wave=3&seed=19&god=1&tutorial=0",
   "steps": [
    { "wait": 500 },
    { "name": "wave 3: grid shape even though seed 19 would roll a modifier later, pre-M8 dive/fire numbers, bullet mul 1",

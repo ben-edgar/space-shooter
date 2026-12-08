@@ -1,11 +1,12 @@
-// Settings screen (v2 M10, v3-M9 music row). An OVERLAY scene: the Title
-// launches it over the attract backdrop, the Game's pause menu launches it
-// over the frozen run (the dim below stays interactive so no tap leaks
-// through). BACK (Esc/H or the button) stops this scene and reveals whatever
-// launched it; booted standalone (?scene=Settings) BACK falls through to the
-// Title so there are no dead ends.
+// Settings screen (v2 M10, v3-M9 music row, v3-M11 accessibility rows). An
+// OVERLAY scene: the Title launches it over the attract backdrop, the Game's
+// pause menu launches it over the frozen run (the dim below stays
+// interactive so no tap leaks through). BACK (Esc/H or the button) stops
+// this scene and reveals whatever launched it; booted standalone
+// (?scene=Settings) BACK falls through to the Title so there are no dead
+// ends.
 //
-// Three rows, all keyboard- and touch-operable, every target ≥44px:
+// Five rows, all keyboard- and touch-operable, every target ≥44px:
 // - SFX VOLUME 0..100%: ←/→ steps by 10%, or TAP the slider track to set
 //   it; a test chime plays on every change so the level is audible. Persists
 //   to save.settings.volume and applies IMMEDIATELY — Sfx.setVolume re-scales
@@ -13,13 +14,21 @@
 // - MUSIC VOLUME 0..100% (v3-M9): same controls; persists to
 //   save.settings.musicVolume and applies IMMEDIATELY to the Web Audio music
 //   bus (see src/audio/Music.js).
-// - SCREEN SHAKE ON/OFF: ←/→/Space or tap toggles; persists to
-//   save.settings.screenShake. The Game reads the flag when a run is created,
-//   so a change applies to the NEXT run (noted on screen).
+// - SHAKE STRENGTH 0..100% (v3-M11, replaces the old SCREEN SHAKE on/off
+//   toggle — the v2→v3 migration folds true→80 / false→0): ←/→ steps by
+//   10%, tap the track to set. Persists to save.settings.shakeStrength; the
+//   Game scales EVERY camera shake by it when a run is created (change
+//   applies to the NEXT run — noted on screen).
+// - COLORBLIND MARKS ON/OFF (v3-M11): sigils (▲ magenta / ● cyan) on enemy
+//   bodies, enemy bullets, the player hull and the HUD swatch — hue is
+//   never colour-only. save.settings.colorblind, next run.
+// - REDUCED FLASHING ON/OFF (v3-M11): no camera flashes and shakes clamped
+//   to ≤30%. save.settings.reducedFlash, next run.
 //
 // e2e seams: this.save, this.cursor, this.volumePercentText,
-// this.musicPercentText, this.shakeText, this.rows (with .hit zones),
-// volumeHit, musicHit, shakeHit, backHit.
+// this.musicPercentText, this.shakeText, this.colorblindText,
+// this.reducedFlashText, this.rows (with .hit zones), volumeHit, musicHit,
+// shakeHit, colorblindHit, reducedFlashHit, backHit.
 /* global Phaser */
 import { initSfx, playSfx } from '../audio/Sfx.js';
 import { setVolume } from '../audio/Sfx.js';
@@ -31,13 +40,16 @@ import { neonText } from '../ui/neonText.js';
 import { loadSave, saveGame } from '../logic/save.js';
 import {
   volumeFor, volumePercent, adjustVolume, volumeFromFraction,
-  setVolumeInSave, setScreenShake, VOLUME_STEP,
+  setVolumeInSave, VOLUME_STEP,
   musicVolumeFor, setMusicVolumeInSave,
+  shakeStrengthFor, shakeFromFraction, adjustShakeStrength, SHAKE_STEP,
+  setShakeStrengthInSave, setColorblindInSave, setReducedFlashInSave,
 } from '../logic/settings.js';
 import Starfield from '../entities/Starfield.js';
 
 const DEPTH = 40; // overlay scenes paint above every other scene
 const TRACK_WIDTH = 320;
+const ROW_COUNT = 5;
 
 /** window.localStorage when usable, else null (headless, private mode). */
 function browserStorage() {
@@ -124,27 +136,65 @@ export default class Settings extends Phaser.Scene {
       this.setMusicFromPointer(pointer);
     });
 
-    // Row 3: SCREEN SHAKE — label + ON/OFF value; tap toggles.
-    this.shakeLabel = this.add.text(0, 0, 'SCREEN SHAKE', {
+    // Row 3: SHAKE STRENGTH (v3-M11) — slider 0..100%, replaces the old
+    // SCREEN SHAKE on/off toggle (the save migration folds true→80/false→0).
+    this.shakeLabel = this.add.text(0, 0, 'SHAKE STRENGTH', {
       fontFamily: 'monospace', fontSize: '17px', fontStyle: 'bold',
       color: '#ffffff',
     }).setOrigin(0.5).setDepth(DEPTH + 2);
+    this.shakeTrack = this.add.rectangle(0, 0, TRACK_WIDTH, 12, 0x2a2a3e)
+      .setDepth(DEPTH + 2);
+    this.shakeFill = this.add.rectangle(0, 0, 0, 12, 0x9d7bff)
+      .setOrigin(0, 0.5).setDepth(DEPTH + 3);
     this.shakeText = this.add.text(0, 0, '', {
       fontFamily: 'monospace', fontSize: '17px', fontStyle: 'bold',
-      color: '#22e6ff',
+      color: '#9d7bff',
     }).setOrigin(0.5).setDepth(DEPTH + 2);
     this.shakeHit = this.add.zone(0, 0, TRACK_WIDTH, 52)
       .setDepth(DEPTH + 4).setInteractive({ useHandCursor: true });
-    this.shakeHit.on('pointerdown', () => {
+    this.shakeHit.on('pointerdown', (pointer) => {
       this.cursor = 2;
-      this.toggleShake();
+      this.setShakeFromPointer(pointer);
     });
-    this.shakeNote = this.add.text(0, 0, 'CHANGES APPLY TO THE NEXT RUN', {
+
+    // Rows 4+5 (v3-M11): the two accessibility toggles — label + ON/OFF
+    // value; ←/→/Space/tap flips. Both default OFF.
+    this.colorblindLabel = this.add.text(0, 0, 'COLORBLIND MARKS', {
+      fontFamily: 'monospace', fontSize: '17px', fontStyle: 'bold',
+      color: '#ffffff',
+    }).setOrigin(0.5).setDepth(DEPTH + 2);
+    this.colorblindText = this.add.text(0, 0, '', {
+      fontFamily: 'monospace', fontSize: '17px', fontStyle: 'bold',
+      color: '#22e6ff',
+    }).setOrigin(0.5).setDepth(DEPTH + 2);
+    this.colorblindHit = this.add.zone(0, 0, TRACK_WIDTH, 52)
+      .setDepth(DEPTH + 4).setInteractive({ useHandCursor: true });
+    this.colorblindHit.on('pointerdown', () => {
+      this.cursor = 3;
+      this.toggleColorblind();
+    });
+
+    this.flashLabel = this.add.text(0, 0, 'REDUCED FLASHING', {
+      fontFamily: 'monospace', fontSize: '17px', fontStyle: 'bold',
+      color: '#ffffff',
+    }).setOrigin(0.5).setDepth(DEPTH + 2);
+    this.reducedFlashText = this.add.text(0, 0, '', {
+      fontFamily: 'monospace', fontSize: '17px', fontStyle: 'bold',
+      color: '#22e6ff',
+    }).setOrigin(0.5).setDepth(DEPTH + 2);
+    this.reducedFlashHit = this.add.zone(0, 0, TRACK_WIDTH, 52)
+      .setDepth(DEPTH + 4).setInteractive({ useHandCursor: true });
+    this.reducedFlashHit.on('pointerdown', () => {
+      this.cursor = 4;
+      this.toggleReducedFlash();
+    });
+
+    this.note = this.add.text(0, 0, 'SHAKE + MARKS + FLASHING APPLY TO THE NEXT RUN', {
       fontFamily: 'monospace', fontSize: '11px', color: '#9aa0b4',
     }).setOrigin(0.5).setDepth(DEPTH + 2);
 
     // Cursor highlight behind the active row (tall enough to wrap the row's
-    // label AND its control: ~311..423 SFX, ~443..555 music, ~577..689 shake).
+    // label AND its control: ~112px for the slider rows, ~76px for toggles).
     this.cursorRing = this.add.rectangle(0, 0, TRACK_WIDTH + 56, 112)
       .setFillStyle(0x22e6ff, 0.08)
       .setStrokeStyle(2, 0x22e6ff, 0.9)
@@ -161,8 +211,8 @@ export default class Settings extends Phaser.Scene {
     this.backHit.on('pointerdown', () => this.goBack());
 
     this.prompt = this.add.text(0, 0, this.touch
-      ? 'TAP A SLIDER  ·  TAP SHAKE TO TOGGLE'
-      : '↑↓ ROW   ←→ ADJUST / TOGGLE   SPACE ACT', {
+      ? 'TAP A SLIDER  ·  TAP A ROW TO TOGGLE'
+      : '\u2191\u2193 ROW   \u2190\u2192 ADJUST / TOGGLE   SPACE ACT', {
       fontFamily: 'monospace', fontSize: '12px', color: '#9aa0b4',
     }).setOrigin(0.5).setDepth(DEPTH + 2);
 
@@ -193,6 +243,13 @@ export default class Settings extends Phaser.Scene {
     this.applyMusicVolume(volumeFromFraction(fraction));
   }
 
+  /** Tap on the shake slider (v3-M11): the fraction becomes whole percents. */
+  setShakeFromPointer(pointer) {
+    const fraction = (pointer.x - (this.shakeTrack.x - TRACK_WIDTH / 2))
+      / TRACK_WIDTH;
+    this.applyShakeStrength(shakeFromFraction(fraction));
+  }
+
   /**
    * Persist + apply a new volume and re-render. Audible feedback: a test
    * chime plays at the new level (Sfx re-renders the bank inside setVolume).
@@ -217,9 +274,29 @@ export default class Settings extends Phaser.Scene {
     this.refresh();
   }
 
-  /** Toggle the screen-shake flag: persist, re-render (next run applies). */
-  toggleShake() {
-    this.save = setScreenShake(this.save, !this.save.settings.screenShake);
+  /**
+   * Persist + apply a new SHAKE STRENGTH (v3-M11) and re-render (the next
+   * run scales every camera shake by it).
+   */
+  applyShakeStrength(strength) {
+    this.save = setShakeStrengthInSave(this.save, strength);
+    saveGame(this.storage, this.save);
+    playSfx('waveStart');
+    this.refresh();
+  }
+
+  /** Flip the COLORBLIND MARKS flag (v3-M11): persist, re-render. */
+  toggleColorblind() {
+    this.save = setColorblindInSave(this.save, !this.save.settings.colorblind);
+    saveGame(this.storage, this.save);
+    playSfx('waveStart');
+    this.refresh();
+  }
+
+  /** Flip the REDUCED FLASHING flag (v3-M11): persist, re-render. */
+  toggleReducedFlash() {
+    this.save = setReducedFlashInSave(this.save,
+      !this.save.settings.reducedFlash);
     saveGame(this.storage, this.save);
     playSfx('waveStart');
     this.refresh();
@@ -246,7 +323,7 @@ export default class Settings extends Phaser.Scene {
 
   // --- render ------------------------------------------------------------------
 
-  /** Repaint all three rows + the cursor ring from the save. */
+  /** Repaint all five rows + the cursor ring from the save. */
   refresh() {
     const volume = this.save.settings.volume;
     this.volumePercentText.setText(`${volumePercent(volume)}%`);
@@ -254,53 +331,75 @@ export default class Settings extends Phaser.Scene {
     const musicVolume = this.save.settings.musicVolume;
     this.musicPercentText.setText(`${volumePercent(musicVolume)}%`);
     this.musicFill.width = Math.round(TRACK_WIDTH * musicVolume);
-    const on = Boolean(this.save.settings.screenShake);
-    this.shakeText.setText(on ? 'ON' : 'OFF');
-    this.shakeText.setColor(on ? '#22e6ff' : '#9aa0b4');
+    // v3-M11: the shake slider reads whole percents (0..100).
+    const strength = shakeStrengthFor(this.save);
+    this.shakeText.setText(`${strength}%`);
+    this.shakeFill.width = Math.round(TRACK_WIDTH * strength / 100);
+    // The two toggles read ON/OFF like the old screen-shake row did.
+    const cb = Boolean(this.save.settings.colorblind);
+    this.colorblindText.setText(cb ? 'ON' : 'OFF');
+    this.colorblindText.setColor(cb ? '#22e6ff' : '#9aa0b4');
+    const rf = Boolean(this.save.settings.reducedFlash);
+    this.reducedFlashText.setText(rf ? 'ON' : 'OFF');
+    this.reducedFlashText.setColor(rf ? '#22e6ff' : '#9aa0b4');
     // The active row's label lights up.
     this.volLabel.setColor(this.cursor === 0 ? '#22e6ff' : '#ffffff');
     this.musicLabel.setColor(this.cursor === 1 ? '#22e6ff' : '#ffffff');
     this.shakeLabel.setColor(this.cursor === 2 ? '#22e6ff' : '#ffffff');
+    this.colorblindLabel.setColor(this.cursor === 3 ? '#22e6ff' : '#ffffff');
+    this.flashLabel.setColor(this.cursor === 4 ? '#22e6ff' : '#ffffff');
     this.placeCursorRing();
   }
 
   /** Ride the cursor ring onto the active row. */
   placeCursorRing() {
-    // Slider rows: centre between the label and the percent readout so the
-    // ring wraps BOTH without slicing through the text (M11 QA). The shake
-    // row is label + value only, so it hugs the label.
-    const sliderRow = this.cursor <= 1;
-    const label = this.cursor === 0 ? this.volLabel
-      : this.cursor === 1 ? this.musicLabel : this.shakeLabel;
+    // Slider rows (SFX / MUSIC / SHAKE): centre between the label and the
+    // percent readout so the ring wraps BOTH without slicing through the
+    // text (M11 QA). The toggle rows are label + value only, so they hug.
+    const sliderRow = this.cursor <= 2;
+    const labels = [this.volLabel, this.musicLabel, this.shakeLabel,
+      this.colorblindLabel, this.flashLabel];
+    const label = labels[this.cursor] ?? this.volLabel;
     const y = sliderRow ? label.y + 41 : label.y + 20;
     this.cursorRing.setPosition(label.x, y);
+    this.cursorRing.setSize(TRACK_WIDTH + 56, sliderRow ? 112 : 76);
   }
 
   /** Place everything against the base rect; re-run on every resize. */
   layoutViewport() {
     const base = baseOf(this);
     this.dim.setPosition(0, 0).setSize(this.scale.width, this.scale.height);
-    for (const layer of this.title) layer.setPosition(base.cx, base.y + 250);
+    for (const layer of this.title) layer.setPosition(base.cx, base.y + 224);
     // Row 1: SFX VOLUME.
-    this.volLabel.setPosition(base.cx, base.y + 326);
-    this.volTrack.setPosition(base.cx, base.y + 370);
-    this.volFill.setPosition(base.cx - TRACK_WIDTH / 2, base.y + 370);
-    this.volumePercentText.setPosition(base.cx, base.y + 408);
-    this.volumeHit.setPosition(base.cx, base.y + 370);
+    this.volLabel.setPosition(base.cx, base.y + 272);
+    this.volTrack.setPosition(base.cx, base.y + 306);
+    this.volFill.setPosition(base.cx - TRACK_WIDTH / 2, base.y + 306);
+    this.volumePercentText.setPosition(base.cx, base.y + 336);
+    this.volumeHit.setPosition(base.cx, base.y + 306);
     // Row 2: MUSIC VOLUME (v3-M9).
-    this.musicLabel.setPosition(base.cx, base.y + 458);
-    this.musicTrack.setPosition(base.cx, base.y + 502);
-    this.musicFill.setPosition(base.cx - TRACK_WIDTH / 2, base.y + 502);
-    this.musicPercentText.setPosition(base.cx, base.y + 540);
-    this.musicHit.setPosition(base.cx, base.y + 502);
-    // Row 3: SCREEN SHAKE.
-    this.shakeLabel.setPosition(base.cx, base.y + 592);
-    this.shakeText.setPosition(base.cx, base.y + 630);
-    this.shakeHit.setPosition(base.cx, base.y + 618);
-    this.shakeNote.setPosition(base.cx, base.y + 664);
-    this.backLabel.setPosition(base.cx, base.y + 730);
-    this.backHit.setPosition(base.cx, base.y + 730);
-    this.prompt.setPosition(base.cx, base.y + 776);
+    this.musicLabel.setPosition(base.cx, base.y + 372);
+    this.musicTrack.setPosition(base.cx, base.y + 406);
+    this.musicFill.setPosition(base.cx - TRACK_WIDTH / 2, base.y + 406);
+    this.musicPercentText.setPosition(base.cx, base.y + 436);
+    this.musicHit.setPosition(base.cx, base.y + 406);
+    // Row 3: SHAKE STRENGTH (v3-M11).
+    this.shakeLabel.setPosition(base.cx, base.y + 472);
+    this.shakeTrack.setPosition(base.cx, base.y + 506);
+    this.shakeFill.setPosition(base.cx - TRACK_WIDTH / 2, base.y + 506);
+    this.shakeText.setPosition(base.cx, base.y + 536);
+    this.shakeHit.setPosition(base.cx, base.y + 506);
+    // Row 4: COLORBLIND MARKS (v3-M11).
+    this.colorblindLabel.setPosition(base.cx, base.y + 578);
+    this.colorblindText.setPosition(base.cx, base.y + 606);
+    this.colorblindHit.setPosition(base.cx, base.y + 592);
+    // Row 5: REDUCED FLASHING (v3-M11).
+    this.flashLabel.setPosition(base.cx, base.y + 646);
+    this.reducedFlashText.setPosition(base.cx, base.y + 674);
+    this.reducedFlashHit.setPosition(base.cx, base.y + 660);
+    this.note.setPosition(base.cx, base.y + 712);
+    this.backLabel.setPosition(base.cx, base.y + 750);
+    this.backHit.setPosition(base.cx, base.y + 750);
+    this.prompt.setPosition(base.cx, base.y + 790);
     this.placeCursorRing();
   }
 
@@ -310,13 +409,13 @@ export default class Settings extends Phaser.Scene {
     const JD = Phaser.Input.Keyboard.JustDown;
     if (JD(k.esc) || JD(k.h)) { this.goBack(); return; }
     if (JD(k.up)) {
-      this.cursor = (this.cursor + 2) % 3;
+      this.cursor = (this.cursor + ROW_COUNT - 1) % ROW_COUNT;
       playSfx('waveStart');
       this.refresh();
       return;
     }
     if (JD(k.down)) {
-      this.cursor = (this.cursor + 1) % 3;
+      this.cursor = (this.cursor + 1) % ROW_COUNT;
       playSfx('waveStart');
       this.refresh();
       return;
@@ -326,22 +425,29 @@ export default class Settings extends Phaser.Scene {
     const left = JD(k.left);
     const right = JD(k.right);
     if (left || right) {
-      const delta = right ? VOLUME_STEP : -VOLUME_STEP;
+      const delta = right ? 1 : -1;
       if (this.cursor === 0) {
-        this.applyVolume(adjustVolume(this.save.settings.volume, delta));
+        this.applyVolume(adjustVolume(this.save.settings.volume,
+          delta * VOLUME_STEP));
       } else if (this.cursor === 1) {
-        this.applyMusicVolume(
-          adjustVolume(this.save.settings.musicVolume, delta));
+        this.applyMusicVolume(adjustVolume(this.save.settings.musicVolume,
+          delta * VOLUME_STEP));
+      } else if (this.cursor === 2) {
+        this.applyShakeStrength(adjustShakeStrength(
+          shakeStrengthFor(this.save), delta * SHAKE_STEP));
       } else {
-        this.toggleShake();
+        // Toggle rows: ← and → both flip (the old shake row's behavior).
+        if (this.cursor === 3) this.toggleColorblind();
+        else this.toggleReducedFlash();
       }
       return;
     }
     if (JD(k.space) || JD(k.enter)) {
-      // Space on a slider = test chime; on shake = toggle (Enter on a slider
-      // is the chime too — consistent "act on the row").
+      // Space on the volume rows = test chime; on the toggles = flip.
+      // (The shake slider has no "act" — ←/→ and taps own it.)
       if (this.cursor <= 1) this.playTestSound();
-      else this.toggleShake();
+      else if (this.cursor === 3) this.toggleColorblind();
+      else if (this.cursor === 4) this.toggleReducedFlash();
     }
   }
 }

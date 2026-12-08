@@ -2,7 +2,7 @@
  {
   "name": "m3fix: bloodOath caps lives at 1 — a LATER extraLife pick must not lift the cap (re-applied after every pick)",
   "viewport": "small",
-  "query": "scene=Game&seed=1&god=1&upgrade=bloodOath:1&offer=extraLife",
+  "query": "scene=Game&seed=1&god=1&upgrade=bloodOath:1&offer=extraLife&tutorial=0",
   "steps": [
    {
     "wait": 800

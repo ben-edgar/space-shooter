@@ -2,7 +2,7 @@
   {
     "name": "fullscreen: F key toggles fullscreen intent (Game scene)",
     "viewport": "small",
-    "query": "scene=Game",
+    "query": "scene=Game&tutorial=0",
     "steps": [
       {"wait": 800},
       {"expectScene": "Game"},
@@ -18,7 +18,7 @@
   {
     "name": "fullscreen: on-screen button taps toggle too (mouse and touch)",
     "viewport": "small",
-    "query": "scene=Game",
+    "query": "scene=Game&tutorial=0",
     "steps": [
       {"wait": 800},
       {"eval": "window.__fullscreen.toggles", "expect": {"equals": 0}},
@@ -30,7 +30,7 @@
   {
     "name": "fullscreen: phone touch on the button works as well",
     "viewport": "phone",
-    "query": "scene=Game",
+    "query": "scene=Game&tutorial=0",
     "steps": [
       {"wait": 800},
       {"eval": "window.__fullscreen.toggles", "expect": {"equals": 0}},
@@ -41,7 +41,7 @@
   {
     "name": "fullscreen: F works on the Title too, and ?scene= boot is untouched",
     "viewport": "small",
-    "query": "scene=Title",
+    "query": "scene=Title&tutorial=0",
     "steps": [
       {"wait": 800},
       {"expectScene": "Title"},

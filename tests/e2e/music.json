@@ -2,7 +2,7 @@
  {
   "name": "music: menus play the menu track, switching never stacks two tracks",
   "viewport": "small",
-  "query": "scene=Title",
+  "query": "scene=Title&tutorial=0",
   "steps": [
    {
     "waitFor": "window.__musicState && window.__musicState().track === 'menu'",
@@ -79,7 +79,7 @@
  {
   "name": "music: Game plays the game track, boss waves the boss track, back to game after",
   "viewport": "small",
-  "query": "scene=Game&seed=1&god=1",
+  "query": "scene=Game&seed=1&god=1&tutorial=0",
   "steps": [
    {
     "waitFor": "window.game.scene.getScene('Game').waveCardStart === null",
@@ -139,7 +139,7 @@
  {
   "name": "music: chain layers \u2014 >=5 layer A, >=10 layer B (via ?chain=)",
   "viewport": "small",
-  "query": "scene=Game&seed=1&god=1&chain=5",
+  "query": "scene=Game&seed=1&god=1&chain=5&tutorial=0",
   "steps": [
    {
     "waitFor": "window.game.scene.getScene('Game').waveCardStart === null",
@@ -201,7 +201,7 @@
  {
   "name": "music: the SETTINGS music slider sets, applies and persists across a reload",
   "viewport": "small",
-  "query": "scene=Settings",
+  "query": "scene=Settings&tutorial=0",
   "steps": [
    {
     "waitFor": "Boolean(window.game.scene.getScene('Settings') && window.game.scene.getScene('Settings').musicHit)",
@@ -266,7 +266,7 @@
  {
   "name": "music: M mutes BOTH buses (sfx seam + music state), and back",
   "viewport": "small",
-  "query": "scene=Title",
+  "query": "scene=Title&tutorial=0",
   "steps": [
    {
     "waitFor": "window.__musicState && window.__musicState().track === 'menu'",

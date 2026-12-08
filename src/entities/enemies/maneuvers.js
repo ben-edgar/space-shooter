@@ -16,7 +16,6 @@ import {
   DIVE_SWING_MIN, DIVE_SWING_JITTER, DIVE_MARGIN,
   RETURN_SPEED, TANK_SWING_FACTOR,
 } from './constants.js';
-import { enemyTextureKey } from './textures.js';
 import { clamp } from '../../logic/layout.js';
 
 /**
@@ -135,9 +134,10 @@ export function fireSniperShot(mgr, enemy, player, timeMs, fireMul = 1) {
     enemy.x, fromY, player.x, player.y, SNIPER_BULLET_SPEED);
   if (!v) return;
   // Aimed shot: the fire() chokepoint (v3 M1b) clamps the origin up to
-  // the fire line and the direction into the fair-aim cone.
+  // the fire line and the direction into the fair-aim cone. sigilHue:
+  // v3-M11 colorblind marks (ignored when marks are off).
   const bullet = mgr.enemyBullets.fire(
-    enemy.x, fromY, v.vx, v.vy, { aimed: true });
+    enemy.x, fromY, v.vx, v.vy, { aimed: true, sigilHue: enemy.hue });
   if (bullet) {
     enemy.nextShotAt = timeMs + SNIPER_COOLDOWN_MS / Math.max(0.1, fireMul);
   }
@@ -154,7 +154,7 @@ export function fireSniperShot(mgr, enemy, player, timeMs, fireMul = 1) {
 export function spawnSplitlings(mgr, x, y, hue) {
   const field = playfieldOf(mgr.scene);
   for (let i = 0; i < SPLITTER_CHILD_COUNT; i++) {
-    const e = mgr.group.create(x, y, enemyTextureKey(SPLITTER_CHILD, hue));
+    const e = mgr.group.create(x, y, mgr.textureKeyFor(SPLITTER_CHILD, hue));
     e.setCollideWorldBounds(false);
     e.hue = hue;
     e.type = SPLITTER_CHILD;

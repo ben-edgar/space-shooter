@@ -2,7 +2,7 @@
  {
   "name": "roster: wave 1 is the untouched v1 opener \u2014 8 enemies, all divers, all magenta",
   "viewport": "small",
-  "query": "scene=Game",
+  "query": "scene=Game&tutorial=0",
   "steps": [
    {
     "wait": 800
@@ -37,7 +37,7 @@
  {
   "name": "roster: ?wave=6&seed=4 fields all five types; kamikaze dives fast and dead straight; keyboard works",
   "viewport": "small",
-  "query": "scene=Game&wave=6&seed=4&god=1",
+  "query": "scene=Game&wave=6&seed=4&god=1&tutorial=0",
   "steps": [
    {
     "wait": 800
@@ -113,7 +113,7 @@
  {
   "name": "roster: snipers (only enemies left) fire bullets aimed at the stationary player",
   "viewport": "small",
-  "query": "scene=Game&wave=2&seed=1&god=1",
+  "query": "scene=Game&wave=2&seed=1&god=1&tutorial=0",
   "steps": [
    {
     "wait": 800
@@ -183,7 +183,7 @@
  {
   "name": "roster: tank has 4 hp, survives non-fatal hits (flash path), dies on the 4th and scores 40x chain mul",
   "viewport": "small",
-  "query": "scene=Game&wave=6&seed=5&god=1",
+  "query": "scene=Game&wave=6&seed=5&god=1&tutorial=0",
   "steps": [
    {
     "wait": 800
@@ -244,7 +244,7 @@
  {
   "name": "roster: killing a splitter spawns 2 splitlings per splitter (splitlings 5 pts, wave keeps going)",
   "viewport": "small",
-  "query": "scene=Game&wave=6&seed=42&god=1",
+  "query": "scene=Game&wave=6&seed=42&god=1&tutorial=0",
   "steps": [
    {
     "wait": 800

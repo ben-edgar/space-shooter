@@ -2,7 +2,7 @@
  {
   "name": "m3b: ?upgrade=id:level seeds stacks + ?offer= pins the cards \u2014 a level-up offer shows Lv II and the next-level stat; picking it lands level 2",
   "viewport": "small",
-  "query": "scene=Game&seed=1&god=1&upgrade=spread:1&offer=spread,midasTouch,thornBurst",
+  "query": "scene=Game&seed=1&god=1&upgrade=spread:1&offer=spread,midasTouch,thornBurst&tutorial=0",
   "steps": [
    {
     "wait": 800
@@ -48,7 +48,7 @@
  {
   "name": "m3b: ?offer= with three cursed cards \u2014 cursed flags and downside lines carry to the screen",
   "viewport": "small",
-  "query": "scene=Game&seed=1&god=1&offer=midasTouch,bloodOath,feverDream",
+  "query": "scene=Game&seed=1&god=1&offer=midasTouch,bloodOath,feverDream&tutorial=0",
   "steps": [
    {
     "wait": 800
@@ -94,7 +94,7 @@
  {
   "name": "m3b: R rerolls for shards \u2014 10 then 20 (doubled, seeded runShards), and rerolls stop when unaffordable",
   "viewport": "small",
-  "query": "scene=Game&seed=3&god=1&runShards=55",
+  "query": "scene=Game&seed=3&god=1&runShards=55&tutorial=0",
   "steps": [
    {
     "wait": 800
@@ -174,7 +174,7 @@
  {
   "name": "m3b: reroll is blocked when the balance cannot pay the next price",
   "viewport": "small",
-  "query": "scene=Game&seed=3&god=1&runShards=15",
+  "query": "scene=Game&seed=3&god=1&runShards=15&tutorial=0",
   "steps": [
    {
     "wait": 800
@@ -239,7 +239,7 @@
  {
   "name": "m3b: L locks the highlighted card (10 shards); the locked card rides to the NEXT pick screen pinned in slot 1",
   "viewport": "small",
-  "query": "scene=Game&seed=2&god=1&runShards=50",
+  "query": "scene=Game&seed=2&god=1&runShards=50&tutorial=0",
   "steps": [
    {
     "wait": 800
@@ -304,7 +304,7 @@
  {
   "name": "m3b: locked card pinned through a REROLL too \u2014 the reroll refills around it in slot 1",
   "viewport": "small",
-  "query": "scene=Game&seed=5&god=1&runShards=50",
+  "query": "scene=Game&seed=5&god=1&runShards=50&tutorial=0",
   "steps": [
    {
     "wait": 800
@@ -340,7 +340,7 @@
  {
   "name": "m3b: ?upgrade=spread:3,piercing:3 seeds both halves at III \u2014 the evolution card is guaranteed first and its pick wires Prism Lance",
   "viewport": "small",
-  "query": "scene=Game&seed=1&god=1&upgrade=spread:3,piercing:3",
+  "query": "scene=Game&seed=1&god=1&upgrade=spread:3,piercing:3&tutorial=0",
   "steps": [
    {
     "wait": 800
@@ -381,7 +381,7 @@
  {
   "name": "m3b: the pause BUILD panel lists owned upgrades as Name II lines (seeded stacks)",
   "viewport": "small",
-  "query": "scene=Game&seed=1&god=1&upgrade=rapidFire:2,spread:1",
+  "query": "scene=Game&seed=1&god=1&upgrade=rapidFire:2,spread:1&tutorial=0",
   "steps": [
    {
     "wait": 800
@@ -420,7 +420,7 @@
  {
   "name": "m3b: quickDraw shrinks the hitbox and luckyCharm exists as a crit seam; ricochet + twinEvery land on live bullets",
   "viewport": "small",
-  "query": "scene=Game&seed=1&god=1&upgrade=quickDraw:1,twinCannon:1,ricochet:1&offer=quickDraw,twinCannon,ricochet",
+  "query": "scene=Game&seed=1&god=1&upgrade=quickDraw:1,twinCannon:1,ricochet:1&offer=quickDraw,twinCannon,ricochet&tutorial=0",
   "steps": [
    {
     "wait": 800
@@ -489,7 +489,7 @@
  {
   "name": "m3b shot: card screen with a Lv II level-up, a cursed card and an EVOLVED card \u2014 desktop",
   "viewport": "desktop",
-  "query": "scene=Game&seed=1&runShards=50&god=1&upgrade=spread:1&offer=spread,midasTouch,prismLance",
+  "query": "scene=Game&seed=1&runShards=50&god=1&upgrade=spread:1&offer=spread,midasTouch,prismLance&tutorial=0",
   "steps": [
    {
     "wait": 800
@@ -520,7 +520,7 @@
  {
   "name": "m3b shot: the same screen on a phone (touch)",
   "viewport": "phone",
-  "query": "scene=Game&seed=1&god=1&upgrade=spread:1&offer=spread,midasTouch,prismLance&touch=1",
+  "query": "scene=Game&seed=1&god=1&upgrade=spread:1&offer=spread,midasTouch,prismLance&touch=1&tutorial=0",
   "steps": [
    {
     "wait": 800

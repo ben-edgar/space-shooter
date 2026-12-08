@@ -243,6 +243,17 @@ export function holdCardMs() {
 }
 
 /**
+ * True when ?tutorial=0 (or false) is present (v3-M11): the first-run
+ * tutorial never starts this boot — the bare wave 1 runs instead. Used by
+ * e2e specs and screenshots that exercise gameplay on a fresh save.
+ * @returns {boolean}
+ */
+export function tutorialDisabled() {
+  const t = getParams().get('tutorial');
+  return t === '0' || t === 'false';
+}
+
+/**
  * The raw ?ship=<id> value, or null when absent. Debug seam for the M7 ship
  * flow: the Game boots with that ship instead of the save's equipped one
  * (only when it names a real ship — unknown ids fall back to the equipped

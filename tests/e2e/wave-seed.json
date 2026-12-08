@@ -2,7 +2,7 @@
  {
   "name": "wave: ?wave=5 starts the Game at wave 5 \u2014 a BOSS wave since v3-M6 (HUD and state agree, the boss spawns instead of a formation)",
   "viewport": "small",
-  "query": "scene=Game&wave=5",
+  "query": "scene=Game&wave=5&tutorial=0",
   "steps": [
    {
     "wait": 800
@@ -55,7 +55,7 @@
  {
   "name": "wave: ?wave=0 and garbage clamp to wave 1",
   "viewport": "small",
-  "query": "scene=Game&wave=0",
+  "query": "scene=Game&wave=0&tutorial=0",
   "steps": [
    {
     "wait": 800
@@ -77,7 +77,7 @@
  {
   "name": "wave: ?wave=999999 clamps to 999",
   "viewport": "small",
-  "query": "scene=Game&wave=999999",
+  "query": "scene=Game&wave=999999&tutorial=0",
   "steps": [
    {
     "wait": 800
@@ -99,7 +99,7 @@
  {
   "name": "seed: ?seed=123 two boots produce identical enemy hue sequences",
   "viewport": "small",
-  "query": "scene=Game&wave=3&seed=123",
+  "query": "scene=Game&wave=3&seed=123&tutorial=0",
   "steps": [
    {
     "wait": 500
@@ -144,7 +144,7 @@
  {
   "name": "seed: same seed replays identical dive schedule (gaps + durations); different seed differs",
   "viewport": "small",
-  "query": "scene=Game&wave=2&seed=777",
+  "query": "scene=Game&wave=2&seed=777&tutorial=0",
   "steps": [
    {
     "waitFor": "window.game.scene.getScene('Game').diveLog.length >= 4",

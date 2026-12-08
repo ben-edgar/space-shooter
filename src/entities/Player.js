@@ -27,6 +27,8 @@ import { playfieldOf } from '../ui/viewport.js';
 import { PLAYFIELD_MARGIN, speedScale } from '../logic/playfield.js';
 import { clamp } from '../logic/layout.js';
 import { buildShipTextures, buildAccentTexture, SHIP_DRAW } from './shipTextures.js';
+import { buildShipSigilTextures } from './enemies/textures.js';
+import { sigilForHue, shipSigilTextureKey } from '../logic/sigils.js';
 
 // Minimum gap between hue flips for the autopilot (ms): enough to settle on
 // a hue so the demo never flickers between colors frame to frame.
@@ -132,6 +134,16 @@ export default class Player {
         .setTint(opts.accent).setDepth(2);
     }
 
+    // v3-M11 colorblind marks: the hull carries its CURRENT hue's sigil
+    // (▲ magenta / ● cyan — white glyph, dark edge) so the player's own hue
+    // is never colour-only. Off (the default) adds nothing at all.
+    this.sigil = null;
+    if (scene.colorblind === true) {
+      buildShipSigilTextures(scene);
+      this.sigil = scene.add.image(x, y - 2, shipSigilTextureKey(this.hue))
+        .setDepth(3);
+    }
+
     if (opts.attract) {
       // No keyboard registration at all: the autopilot never reads keys, and
       // keeping the ship's keys off the Title's keyboard plugin guarantees
@@ -167,10 +179,12 @@ export default class Player {
 
   /** Recolor the ship (and remember the hue for bullets/damage checks).
    * Prism keeps its two-tone hull: the hue still flips for the HUD/nova
-   * rules, but the sprite is never tinted. */
+   * rules, but the sprite is never tinted. The colorblind hull sigil
+   * (v3-M11) swaps to the new hue's glyph. */
   setHue(hue) {
     this.hue = hue;
     if (this.tintable) this.sprite.setTint(hue);
+    if (this.sigil) this.sigil.setTexture(shipSigilTextureKey(hue));
   }
 
   /** Flip magenta ⇄ cyan, recolor, pulse a tinted ring and blip. */
@@ -210,10 +224,14 @@ export default class Player {
     return this.hue;
   }
 
-  /** Place the cosmetic accent stripe under the ship (no-op without one). */
+  /** Place the cosmetic accent stripe under the ship (no-op without one)
+   * and ride the colorblind hull sigil on it (no-op without marks). */
   placeAccent() {
     if (this.accent) {
       this.accent.setPosition(this.sprite.x, this.sprite.y + this.accentY);
+    }
+    if (this.sigil) {
+      this.sigil.setPosition(this.sprite.x, this.sprite.y - 2);
     }
   }
 
@@ -313,6 +331,7 @@ export default class Player {
     this.sprite.body.enable = false;
     this.sprite.setVisible(false);
     if (this.accent) this.accent.setVisible(false);
+    if (this.sigil) this.sigil.setVisible(false);
   }
 
   /** Put the ship back at its start position after a respawn delay. */
@@ -326,5 +345,6 @@ export default class Player {
     this.sprite.body.enable = true;
     this.placeAccent();
     if (this.accent) this.accent.setVisible(true);
+    if (this.sigil) this.sigil.setVisible(true);
   }
 }

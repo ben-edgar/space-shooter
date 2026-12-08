@@ -10,7 +10,7 @@
       { "expectStorage": { "key": "huebreaker.save.v2", "exists": true } },
       {
         "eval": "(() => { const s = JSON.parse(localStorage.getItem('huebreaker.save.v2')); return [s.version, s.highScore, s.shards]; })()",
-        "expect": { "equals": [2, 1500, 0] }
+        "expect": { "equals": [3, 1500, 0] }
       },
       {
         "eval": "window.game.scene.getScene('GameOver').highText.text",
@@ -40,7 +40,7 @@
   {
     "name": "save: a run's score and shards persist into the save and are readable after reload",
     "viewport": "small",
-    "query": "scene=Game",
+    "query": "scene=Game&tutorial=0",
     "steps": [
       { "wait": 800 },
       { "expectScene": "Game" },
@@ -51,7 +51,7 @@
       { "waitForScene": "GameOver", "timeout": 3000 },
       {
         "eval": "(() => { const s = JSON.parse(localStorage.getItem('huebreaker.save.v2')); return [s.version, s.highScore, s.shards]; })()",
-        "expect": { "equals": [2, 777, 5] }
+        "expect": { "equals": [3, 777, 5] }
       },
       {
         "eval": "window.game.scene.getScene('GameOver').highText.text",
@@ -112,7 +112,7 @@
       },
       {
         "eval": "(() => { const s = JSON.parse(localStorage.getItem('huebreaker.save.v2')); return [s.version, s.highScore, s.equippedShip]; })()",
-        "expect": { "equals": [2, 999, "whisper"] }
+        "expect": { "equals": [3, 999, "whisper"] }
       },
       { "reload": true },
       { "wait": 600 },

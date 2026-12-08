@@ -2,7 +2,7 @@
  {
   "name": "m3fix: Warp Drive dodge — a dodged enemy shot passes through (lives unchanged, no Aegis burn) and a NOT-dodged shot still hits; fire() resets the roll flags",
   "viewport": "small",
-  "query": "scene=Game&seed=1&upgrade=warpDrive:3",
+  "query": "scene=Game&seed=1&upgrade=warpDrive:3&tutorial=0",
   "steps": [
    {
     "wait": 800

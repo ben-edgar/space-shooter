@@ -76,7 +76,7 @@
   {
     "name": "hangar: Game Over routes to it with H, and H/Escape leaves back to the Title",
     "viewport": "small",
-    "query": "scene=GameOver",
+    "query": "scene=GameOver&tutorial=0",
     "steps": [
       {"wait": 600},
       {"expectScene": "GameOver"},
@@ -141,7 +141,7 @@
   {
     "name": "hangar cosmetics in-game: equipped color accent, plasma trail and supernova boom render",
     "viewport": "small",
-    "query": "scene=Game&god=1",
+    "query": "scene=Game&god=1&tutorial=0",
     "storage": {
       "huebreaker.save.v2": "{\"version\":2,\"shards\":0,\"highScore\":0,\"equippedShip\":\"whisper\",\"unlockedShips\":[\"whisper\"],\"perm\":{\"hull\":0,\"precision\":0,\"magnetism\":0,\"scavenger\":0},\"ownedCosmetics\":[\"color.neon\",\"trail.dot\",\"boom.burst\",\"color.amber\",\"trail.plasma\",\"boom.supernova\"],\"equippedCosmetics\":{\"color\":\"color.amber\",\"trail\":\"trail.plasma\",\"boom\":\"boom.supernova\"},\"settings\":{\"volume\":0.8,\"screenShake\":true}}"
     },
@@ -162,7 +162,7 @@
   {
     "name": "hangar cosmetics: the ring boom kills a wave without errors",
     "viewport": "small",
-    "query": "scene=Game&god=1",
+    "query": "scene=Game&god=1&tutorial=0",
     "steps": [
       {"wait": 800},
       {"expectScene": "Game"},
@@ -175,7 +175,7 @@
   {
     "name": "hangar cosmetics: the shatter boom kills a wave without errors",
     "viewport": "small",
-    "query": "scene=Game&god=1",
+    "query": "scene=Game&god=1&tutorial=0",
     "steps": [
       {"wait": 800},
       {"expectScene": "Game"},

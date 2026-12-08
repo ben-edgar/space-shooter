@@ -6,6 +6,7 @@
 import { buildShardTexture } from '../../entities/ShardPickups.js';
 import { abilityFor } from '../../logic/abilities.js';
 import { CHAIN_HUD_AT } from '../../logic/chain.js';
+import { sigilGlyphForHue } from '../../logic/sigils.js';
 
 /**
  * Create every HUD object (score, shard counter, lives, wave, hue swatch)
@@ -71,6 +72,17 @@ export function buildHud(scene, field) {
     field.cx - 10, hudY, 18, 18, 0xffffff)
     .setStrokeStyle(1, 0xffffff, 0.7)
     .setDepth(10);
+  // v3-M11 colorblind marks: the SAME ▲/● glyph system as the enemy sigils
+  // rides the swatch — with marks on, the player's hue is never colour-only.
+  // Off (the default) the swatch stays exactly as it was.
+  scene.hueMarkText = scene.colorblind === true && !scene.attract
+    ? scene.add.text(field.cx - 10, hudY,
+        scene.player ? sigilGlyphForHue(scene.player.hue) : '', {
+      fontFamily: 'monospace',
+      fontSize: '13px',
+      color: '#05010f',
+    }).setOrigin(0.5).setDepth(11)
+    : null;
   // Prism's HUD marker (M7): a small "ALT" tag next to the swatch says
   // the gun alternates hues on its own, whatever the swatch shows.
   scene.altHueTag = scene.ship.special === 'altHue'
@@ -129,6 +141,9 @@ export function layoutHud(scene, field) {
   scene.chainText.setPosition(field.x + 16, field.y + 32);
   scene.hueLabel.setPosition(field.cx - 22, field.y + 16);
   scene.hueSwatch.setPosition(field.cx - 10, field.y + 16);
+  if (scene.hueMarkText) {
+    scene.hueMarkText.setPosition(field.cx - 10, field.y + 16);
+  }
   if (scene.altHueTag) scene.altHueTag.setPosition(field.cx + 8, field.y + 16);
   // Ability indicator under the fullscreen button (v3 M4); the ring's
   // centre is redrawn around abilityHudPos every frame by updateAbilityHud.
@@ -138,9 +153,13 @@ export function layoutHud(scene, field) {
   }
 }
 
-/** Repaint the HUD hue swatch from the player's current hue. */
+/** Repaint the HUD hue swatch from the player's current hue (and the
+ * colorblind ▲/● mark when marks are on). */
 export function updateHueHud(scene) {
   scene.hueSwatch.setFillStyle(scene.player.hue);
+  if (scene.hueMarkText) {
+    scene.hueMarkText.setText(sigilGlyphForHue(scene.player.hue));
+  }
 }
 
 /**

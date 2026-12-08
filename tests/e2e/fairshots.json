@@ -2,7 +2,7 @@
  {
   "name": "fairshots (seed 7, wave 6->7->8): every enemy shot is fired at or above the 90% fire line, and every aimed shot is within 60 degrees of straight down",
   "viewport": "small",
-  "query": "scene=Game&wave=6&seed=7&god=1",
+  "query": "scene=Game&wave=6&seed=7&god=1&tutorial=0",
   "steps": [
    {
     "wait": 800
@@ -167,7 +167,7 @@
  {
   "name": "fairshots (seed 13, wave 6->7, tablet 820x1180): fire line and aim cone hold on a second screen size with the field-relative rule",
   "viewport": "tablet",
-  "query": "scene=Game&wave=6&seed=13&god=1",
+  "query": "scene=Game&wave=6&seed=13&god=1&tutorial=0",
   "steps": [
    {
     "wait": 800

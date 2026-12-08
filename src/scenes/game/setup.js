@@ -24,7 +24,7 @@ import { createChainState } from '../../logic/chain.js';
 import { waveConfig, WAVE_CARD_MS } from '../../logic/waves.js';
 import { paletteForSector } from '../../logic/sectors.js';
 import { setVolume } from '../../audio/Sfx.js';
-import { volumeFor } from '../../logic/settings.js';
+import { volumeFor, effectiveShakeStrength } from '../../logic/settings.js';
 import { deriveEffects } from '../../logic/runEffects.js';
 import { playfieldOf } from '../../ui/viewport.js';
 import { createPlayerFx } from './fx.js';
@@ -224,7 +224,7 @@ export function installRngChannels(scene) {
 
 /**
  * Load the run's save and install the derived run state: perm drop/magnet
- * mods, the screenShake gate, the volume, the perm stat block, the ship
+ * mods, the shake-strength gate, the volume, the perm stat block, the ship
  * (priority: attract Whisper → launcher shipId → ?ship= → save's equipped)
  * and the equipped cosmetics.
  * @param {import('../Game.js').default} scene
@@ -239,11 +239,17 @@ export function installRunState(scene, data) {
   const runSave = loadSave(browserStorage());
   scene.permDropMods = permDropMods(runSave.perm);
   scene.permMagnetismTier = runSave.perm.magnetism;
-  // M9: settings.screenShake gates EVERY camera shake in the game (player
-  // hit, near kills, tank kills, supernova, wave clear). The M10 settings
-  // screen writes the flag; this read at create means a change applies to
-  // the NEXT run (noted on the settings screen itself).
-  scene.screenShakeEnabled = runSave.settings.screenShake;
+  // M9/v3-M11: the save's accessibility settings gate EVERY camera shake
+  // and flash in the game (player hit, near kills, tank kills, supernova,
+  // wave clears): shakeStrength (0..100%) scales the magnitude everywhere,
+  // reducedFlash suppresses camera flashes and clamps the shake to ≤30%.
+  // colorblind (v3-M11) turns the sigil system on for the whole run. The
+  // settings screen writes the fields; this read at create means a change
+  // applies to the NEXT run (noted on the settings screen itself).
+  scene.shakeStrength = effectiveShakeStrength(runSave);
+  scene.screenShakeEnabled = scene.shakeStrength > 0;
+  scene.reducedFlash = runSave.settings.reducedFlash === true;
+  scene.colorblind = runSave.settings.colorblind === true;
   // M10: the saved volume scales the jsfxr-generated sound bank (Sfx
   // re-renders it on the next play if the level changed elsewhere).
   setVolume(volumeFor(runSave));
@@ -313,6 +319,8 @@ export function setupWorld(scene, rngs, runSave) {
     rng: rngs.enemyRng,
     eliteRng: rngs.eliteRng,
     boomStyle: scene.boomStyle,
+    // v3-M11: colorblind marks build the sigil-marked texture variants.
+    colorblind: scene.colorblind,
   });
   // Mines (v3 M5): dropped by miners, hue-colored and destructible — their
   // own manager, not EnemyBullets (documented in src/entities/Mines.js).

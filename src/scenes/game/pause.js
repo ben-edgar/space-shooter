@@ -10,6 +10,7 @@ import { baseOf } from '../../ui/viewport.js';
 import { neonText } from '../../ui/neonText.js';
 import { loadSave, saveGame, recordRunResult } from '../../logic/save.js';
 import { runStatsSnapshot } from './runstats.js';
+import { runShardBalance } from './hud.js';
 import { shiftTimestamps } from '../../logic/pause.js';
 import { UPGRADE_POOL } from '../../logic/upgrades.js';
 import { romanNumeral } from '../../logic/cards.js';
@@ -84,6 +85,16 @@ export function buildPauseOverlay(scene) {
     });
     return { item, text, hit };
   });
+  // v3-M11 pause polish: the run's numbers at a glance — score, shards,
+  // wave and lives — in one line under PAUSED (the HUD underneath is dimmed
+  // away by the overlay, so the pause menu carries the state itself).
+  const status = scene.add.text(0, 0,
+    `SCORE ${scene.score}  \u00B7  \u25C6 ${runShardBalance(scene)}`
+    + `  \u00B7  WAVE ${scene.waveNumber}  \u00B7  LIVES ${scene.lives.lives}`, {
+      fontFamily: 'monospace',
+      fontSize: '15px',
+      color: '#9aa0b4',
+    }).setOrigin(0.5).setDepth(31);
   const hint = scene.add.text(0, 0,
     isTouchDevice() ? 'TAP THE PAUSE BUTTON TO RESUME' : 'PRESS P TO RESUME', {
       fontFamily: 'monospace',
@@ -94,7 +105,7 @@ export function buildPauseOverlay(scene) {
   // under the menu (e2e seam: pauseOverlay.build.rows). Scroll-free by
   // design — >10 entries split into two columns.
   const build = buildBuildPanel(scene);
-  scene.pauseOverlay = { dim, label, hint, rows, highlight, build };
+  scene.pauseOverlay = { dim, label, hint, rows, highlight, build, status };
   scene.pauseMenuIndex = 0;
   // Menu keys live only while the menu is up (removed on resume): up/down
   // move, Space/Enter confirm, R/Q act directly (src/logic/pauseMenu.js).
@@ -251,6 +262,10 @@ export function layoutPauseOverlay(scene) {
   for (const layer of label) {
     layer.setPosition(base.cx, cy - 150);
   }
+  // v3-M11: the at-a-glance run stats ride between PAUSED and the rows.
+  if (scene.pauseOverlay.status) {
+    scene.pauseOverlay.status.setPosition(base.cx, cy - 106);
+  }
   rows.forEach((row, i) => {
     const y = cy - 70 + i * 56;
     row.text.setPosition(base.cx, y);
@@ -354,6 +369,7 @@ export function resumeFromPause(scene) {
   }
   scene.pauseOverlay.highlight.destroy();
   scene.pauseOverlay.hint.destroy();
+  if (scene.pauseOverlay.status) scene.pauseOverlay.status.destroy();
   if (scene.pauseOverlay.build) {
     scene.pauseOverlay.build.label.destroy();
     for (const text of scene.pauseOverlay.build.rows) text.destroy();

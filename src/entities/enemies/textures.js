@@ -3,6 +3,8 @@
 // size cell, hue-filled with a bright outline. All shapes are drawn
 // point/face DOWN where it matters — enemies come at the player from above.
 import { HUE_MAGENTA, HUE_CYAN } from '../../logic/hues.js';
+import { SIGIL_TRI, SIGIL_DOT, markedEnemyTextureKey,
+  markedEnemyBulletTextureKey, shipSigilTextureKey } from '../../logic/sigils.js';
 
 // Per-hue outline styles: each hue gets its own generated textures with a
 // matching bright outline, so no tint multiplication muddies the colors.
@@ -158,8 +160,9 @@ const SHAPES = {
   },
 };
 
-function buildEnemyTypeTexture(scene, type, hue) {
-  const key = enemyTextureKey(type, hue);
+function buildEnemyTypeTexture(scene, type, hue, marked = false) {
+  const key = marked ? markedEnemyTextureKey(type, hue)
+    : enemyTextureKey(type, hue);
   if (scene.textures.exists(key)) return;
   const s = TYPE_SIZES[type];
   const g = scene.make.graphics({ x: 0, y: 0, add: false });
@@ -167,14 +170,131 @@ function buildEnemyTypeTexture(scene, type, hue) {
   g.fillStyle(hue, 0.16);
   g.fillCircle(s / 2, s / 2, s / 2);
   SHAPES[type](g, s, hue, HUE_STYLES[hue].stroke);
+  // v3-M11 colorblind marks: the hue's sigil baked onto the body — white
+  // glyph with a dark edge, big enough to read at every type's size.
+  if (marked) drawBodySigil(g, s, hue === HUE_CYAN ? SIGIL_DOT : SIGIL_TRI);
   g.generateTexture(key, s, s);
   g.destroy();
+}
+
+/**
+ * Draw the colorblind sigil (white glyph, dark edge) at the centre of a
+ * type's texture cell. Scales with the type so even 14px splitlings carry a
+ * readable mark without swallowing the shape.
+ */
+function drawBodySigil(g, s, sigil) {
+  const cx = s / 2;
+  const cy = s / 2;
+  const r = Math.max(2.2, s * 0.14); // glyph radius
+  g.fillStyle(0x05010f, 0.9);
+  if (sigil === SIGIL_DOT) {
+    g.fillCircle(cx, cy, r + 1.4);
+    g.fillStyle(0xffffff, 1);
+    g.fillCircle(cx, cy, r);
+  } else {
+    const h = r * 1.15;
+    const tri = [
+      { x: cx, y: cy - h }, { x: cx - h, y: cy + h * 0.7 },
+      { x: cx + h, y: cy + h * 0.7 },
+    ];
+    // Dark edge: the same triangle inflated a touch under the white one.
+    const e = 1.4;
+    const dark = [
+      { x: cx, y: cy - h - e }, { x: cx - h - e, y: cy + h * 0.7 + e },
+      { x: cx + h + e, y: cy + h * 0.7 + e },
+    ];
+    g.fillPoints(dark, true);
+    g.fillStyle(0xffffff, 1);
+    g.fillPoints(tri, true);
+  }
 }
 
 export function buildEnemyTexture(scene) {
   for (const type of Object.keys(TYPE_SIZES)) {
     buildEnemyTypeTexture(scene, type, HUE_MAGENTA);
     buildEnemyTypeTexture(scene, type, HUE_CYAN);
+  }
+}
+
+/**
+ * v3-M11 colorblind marks: build the marked variant of EVERY type+hue pair
+ * (the sigil baked onto the body). Idempotent; only called when the run's
+ * settings.colorblind is on, so marks-off mode keeps the old texture set.
+ * @param {Phaser.Scene} scene
+ */
+export function buildMarkedEnemyTextures(scene) {
+  for (const type of Object.keys(TYPE_SIZES)) {
+    buildEnemyTypeTexture(scene, type, HUE_MAGENTA, true);
+    buildEnemyTypeTexture(scene, type, HUE_CYAN, true);
+  }
+}
+
+/**
+ * v3-M11 colorblind marks: the enemy-bullet variants — the white dot with
+ * the shooter hue's small sigil tinted on it. Idempotent.
+ * @param {Phaser.Scene} scene
+ */
+export function buildMarkedEnemyBulletTextures(scene) {
+  for (const [hue, sigil] of [[HUE_MAGENTA, SIGIL_TRI], [HUE_CYAN, SIGIL_DOT]]) {
+    const key = markedEnemyBulletTextureKey(hue);
+    if (scene.textures.exists(key)) continue;
+    const r = 4; // BULLET_R, as in EnemyBullets
+    const size = r * 2 + 6;
+    const c = size / 2;
+    const g = scene.make.graphics({ x: 0, y: 0, add: false });
+    g.fillStyle(0xffffff, 0.25);
+    g.fillCircle(c, c, r + 2);
+    g.fillStyle(0xffffff, 1);
+    g.fillCircle(c, c, r - 1);
+    // The sigil, tinted with the shooter's hue, on top of the dot.
+    const gr = 2.6;
+    g.fillStyle(hue, 1);
+    if (sigil === SIGIL_DOT) {
+      g.fillCircle(c, c, gr);
+    } else {
+      const h = gr * 1.2;
+      g.fillPoints([
+        { x: c, y: c - h }, { x: c - h, y: c + h * 0.7 },
+        { x: c + h, y: c + h * 0.7 },
+      ], true);
+    }
+    g.generateTexture(key, size, size);
+    g.destroy();
+  }
+}
+
+/**
+ * v3-M11 colorblind marks: the hull sigil images for the player — one per
+ * glyph, WHITE with a dark edge so it reads on any tinted hull (magenta or
+ * cyan) without tinting. Idempotent; Player builds them on demand.
+ * @param {Phaser.Scene} scene
+ */
+export function buildShipSigilTextures(scene) {
+  for (const [sigil, hue] of [[SIGIL_TRI, HUE_MAGENTA], [SIGIL_DOT, HUE_CYAN]]) {
+    const key = shipSigilTextureKey(hue);
+    if (scene.textures.exists(key)) continue;
+    const g = scene.make.graphics({ x: 0, y: 0, add: false });
+    const c = 7;
+    g.fillStyle(0x05010f, 0.95);
+    if (sigil === SIGIL_DOT) {
+      g.fillCircle(c, c, 5.4);
+      g.fillStyle(0xffffff, 1);
+      g.fillCircle(c, c, 4);
+    } else {
+      const h = 5;
+      const dark = [
+        { x: c, y: c - h - 1.4 }, { x: c - h - 1.4, y: c + h * 0.7 + 1.4 },
+        { x: c + h + 1.4, y: c + h * 0.7 + 1.4 },
+      ];
+      g.fillPoints(dark, true);
+      g.fillStyle(0xffffff, 1);
+      g.fillPoints([
+        { x: c, y: c - h }, { x: c - h, y: c + h * 0.7 },
+        { x: c + h, y: c + h * 0.7 },
+      ], true);
+    }
+    g.generateTexture(key, 14, 14);
+    g.destroy();
   }
 }
 

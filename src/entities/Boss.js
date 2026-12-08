@@ -580,7 +580,7 @@ export default class Boss {
       // Aimed shot: the EnemyBullets chokepoint clamps it into the fair-aim
       // cone; the boss sits far above the fire line, so the origin is legal.
       this.enemyBullets.fire(v.part.x, v.part.y + 26, vel.vx, vel.vy,
-        { aimed: true });
+        { aimed: true, sigilHue: v.part.hue ?? this.core.hue });
       v.shotIndex += 1;
       if (v.shotIndex >= a.pylonVolley.shots) this.volleyQueue.splice(i, 1);
     }
@@ -602,10 +602,15 @@ export default class Boss {
           const rad = (deg * Math.PI) / 180;
           // 0° = straight down; the ring passes `aimed: false` (radial
           // patterns are exempt from the aim cone — only their origin obeys
-          // the fire line, and the core sits high above it).
+          // the fire line, and the core sits high above it). When the Warden
+          // core is hue-less (its opening phase, core.hue === null) the
+          // radials keep the plain dot even with colorblind marks ON — those
+          // shots are not hue-critical; in later phases the core gains a
+          // hue and sigilHue carries the sigil onto these bullets.
           this.enemyBullets.fire(this.core.x, this.core.y + 10,
             Math.sin(rad) * a.coreRadial.speed,
-            Math.cos(rad) * a.coreRadial.speed);
+            Math.cos(rad) * a.coreRadial.speed,
+            { sigilHue: this.core.hue });
         }
         playSfxInScene(this.scene, 'explosion');
       }
@@ -639,7 +644,8 @@ export default class Boss {
       for (const x of xs) {
         // Straight down, unaimed: the wall is a pattern, and its gap is
         // the fair-fire contract (stand in it, or step out of the wall).
-        this.enemyBullets.fire(x, this.core.y + 30, 0, a.sweep.bulletSpeed);
+        this.enemyBullets.fire(x, this.core.y + 30, 0, a.sweep.bulletSpeed,
+          { sigilHue: this.core.hue });
       }
       this.sweepIndex += 1;
       this.nextSweepAt = sAt + a.sweep.intervalMs;
@@ -662,7 +668,8 @@ export default class Boss {
       for (const x of this.columnEvent.xs) {
         // Spawned above the field: the columns rain in from off-screen at
         // the telegraphed x positions.
-        this.enemyBullets.fire(x, field.y - 12, 0, c.bulletSpeed);
+        this.enemyBullets.fire(x, field.y - 12, 0, c.bulletSpeed,
+          { sigilHue: this.core.hue });
       }
       this.columnEvent = null;
       this.columnIndex += 1;
@@ -714,7 +721,7 @@ export default class Boss {
       for (const vel of vels) {
         // Aimed: the chokepoint clamps the fan into the 60° fair-aim cone.
         this.enemyBullets.fire(this.core.x, this.core.y + 20, vel.vx, vel.vy,
-          { aimed: true });
+          { aimed: true, sigilHue: this.core.hue });
       }
       playSfxInScene(this.scene, 'shoot');
     }
@@ -994,7 +1001,8 @@ export default class Boss {
       targets: ring, scale: 9, alpha: 0, duration: 420,
       ease: 'Cubic.easeOut', onComplete: () => ring.destroy(),
     });
-    this.scene.cameras.main.flash(180, 255, 255, 255);
+    // v3-M11: the ONE flashing door — Reduced Flashing suppresses it.
+    this.scene.flash(180, 255, 255, 255);
     if (this.core.active) this.core.destroy();
     // Any part still standing (an unbroken Warden shield, leftover Queen
     // segments) falls with the boss.

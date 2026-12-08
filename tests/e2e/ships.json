@@ -48,7 +48,7 @@
   {
     "name": "ships: ?ship=wasp boots Game with wasp stats (fast, 2 lives, tiny hitbox body)",
     "viewport": "small",
-    "query": "scene=Game&ship=wasp&god=1",
+    "query": "scene=Game&ship=wasp&god=1&tutorial=0",
     "steps": [
       {"wait": 800},
       {"expectScene": "Game"},
@@ -60,7 +60,7 @@
   {
     "name": "ships: ?ship=bulwark starts with an Aegis charge (ring visible, one hit blocked)",
     "viewport": "small",
-    "query": "scene=Game&ship=bulwark&god=1",
+    "query": "scene=Game&ship=bulwark&god=1&tutorial=0",
     "steps": [
       {"wait": 800},
       {"expectScene": "Game"},
@@ -73,7 +73,7 @@
   {
     "name": "ships: ?ship=prism bullets alternate magenta/cyan regardless of the player's hue flips",
     "viewport": "small",
-    "query": "scene=Game&ship=prism&seed=1&god=1",
+    "query": "scene=Game&ship=prism&seed=1&god=1&tutorial=0",
     "steps": [
       {"wait": 800},
       {"expectScene": "Game"},

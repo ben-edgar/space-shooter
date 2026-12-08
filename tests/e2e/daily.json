@@ -2,7 +2,7 @@
   {
     "name": "daily: ?daily=1 boots the Game directly with today's fixed ship, banks dailyBests and never touches the global high score",
     "viewport": "small",
-    "query": "daily=1",
+    "query": "daily=1&tutorial=0",
     "steps": [
       { "wait": 800 },
       { "name": "Game is the first scene — ShipSelect and Title were bypassed",
@@ -26,7 +26,7 @@
   {
     "name": "daily: a second, worse daily run keeps today's record and still counts as a play",
     "viewport": "small",
-    "query": "daily=1",
+    "query": "daily=1&tutorial=0",
     "steps": [
       { "wait": 800 },
       { "eval": "(() => { const g = window.game.scene.getScene('Game'); g.score = 300; return g.debugEndRun(); })()",
@@ -55,7 +55,7 @@
   {
     "name": "daily: two loads of ?daily=1 with NO ?seed= produce the IDENTICAL run — the date seeds it (same hues, same first dive draws)",
     "viewport": "small",
-    "query": "daily=1&wave=3",
+    "query": "daily=1&wave=3&tutorial=0",
     "steps": [
       { "wait": 500 },
       { "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) > 0", "timeout": 6000 },
@@ -82,7 +82,7 @@
   {
     "name": "daily: ?seed=7 OVERRIDES the date seed — a seeded daily differs from the unseeded one, and seeds still replay identically",
     "viewport": "small",
-    "query": "daily=1&seed=7&wave=3",
+    "query": "daily=1&seed=7&wave=3&tutorial=0",
     "steps": [
       { "wait": 500 },
       { "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) > 0", "timeout": 6000 },
@@ -113,7 +113,7 @@
   {
     "name": "daily: the Title's D key launches today's daily (fixed ship, ShipSelect bypassed)",
     "viewport": "small",
-    "query": "scene=Title",
+    "query": "scene=Title&tutorial=0",
     "steps": [
       { "wait": 700 },
       { "expectScene": "Title" },
@@ -140,7 +140,7 @@
   {
     "name": "daily: tapping DAILY RUN on the Title launches the daily (phone)",
     "viewport": "phone",
-    "query": "scene=Title",
+    "query": "scene=Title&tutorial=0",
     "steps": [
       { "wait": 700 },
       { "expectScene": "Title" },

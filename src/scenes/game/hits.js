@@ -130,7 +130,9 @@ export function hitPlayer(scene) {
   scene.playerFx.explode(24, scene.player.sprite.x, scene.player.sprite.y);
   scene.deathFx.explode(22, scene.player.sprite.x, scene.player.sprite.y);
   scene.shake(SHAKE_HIT_MS, SHAKE_HIT_INTENSITY);
-  scene.cameras.main.flash(150, 255, 70, 90);
+  // v3-M11: the ONE flashing door — Reduced Flashing suppresses it (the
+  // shake above still applies, scaled by the shake-strength slider).
+  scene.flash(150, 255, 70, 90);
   if (!scene.attract) playSfx('playerDeath');
   // Thorn Burst (v3 M3): the hit itself bursts a shockwave that damages
   // everything around the wreck — a last-word trade, fired after the

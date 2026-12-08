@@ -2,7 +2,7 @@
  {
   "name": "M6: wave 5 is a BOSS wave — the ⚠ WARNING card holds (?holdcard=1), freezes the world, then clears and Twin Gate flies in with its health bar",
   "viewport": "small",
-  "query": "scene=Game&wave=5&seed=7&god=1&holdcard=1",
+  "query": "scene=Game&wave=5&seed=7&god=1&holdcard=1&tutorial=0",
   "steps": [
    {
     "name": "the WARNING card is up and the world is frozen by it",
@@ -87,7 +87,7 @@
  {
   "name": "M6: every boss shot obeys the fair-fire constants — volleys are aimed inside the 60-degree cone, radial rings pass unclamped, and every origin is at or above the fire line",
   "viewport": "small",
-  "query": "scene=Game&wave=5&seed=7&god=1",
+  "query": "scene=Game&wave=5&seed=7&god=1&tutorial=0",
   "steps": [
    {
     "name": "the fight begins; start recording every fired shot",
@@ -135,7 +135,7 @@
  {
   "name": "M6: the hue rule and the locked core — wrong-hue shots pass through, matching shots damage, the core only sparks gray until BOTH pylons die, and its hue is the last pylon killed",
   "viewport": "small",
-  "query": "scene=Game&wave=5&seed=7&god=1",
+  "query": "scene=Game&wave=5&seed=7&god=1&tutorial=0",
   "steps": [
    {
     "name": "wait for the fight (freeze the ship against stray hits first)",
@@ -285,7 +285,7 @@
  {
   "name": "M6: non-boss waves 6 and 7 are unaffected (no boss, no warning card duration change, formations spawn)",
   "viewport": "small",
-  "query": "scene=Game&wave=6&seed=1&god=1",
+  "query": "scene=Game&wave=6&seed=1&god=1&tutorial=0",
   "steps": [
    {
     "name": "wave 6: normal card duration, no boss flag",
@@ -372,7 +372,7 @@
  {
   "name": "M6B: wave 10 is THE WARDEN — the shield cycles hue, only the matching hue hurts it while it is up, breaking it exposes the hue-less core for a 2 s window, then the shield resumes",
   "viewport": "small",
-  "query": "scene=Game&wave=10&seed=3&god=1",
+  "query": "scene=Game&wave=10&seed=3&god=1&tutorial=0",
   "steps": [
    {
     "name": "the fight begins; freeze the ship and start recording shots",
@@ -572,7 +572,7 @@
  {
   "name": "M6B: wave 15 is the HIVE QUEEN — 4 alternating-hue segments lock the core, the core swaps hue every 3 s with a 700 ms warning flash, splitlings brood every 6 s",
   "viewport": "small",
-  "query": "scene=Game&wave=15&seed=5&god=1",
+  "query": "scene=Game&wave=15&seed=5&god=1&tutorial=0",
   "steps": [
    {
     "name": "the fight begins; freeze the ship and start recording shots",
@@ -730,7 +730,7 @@
  {
   "name": "M6B: wave 20 loops the rotation back to Twin Gate at +30% hp (floor(index/3) scaling)",
   "viewport": "small",
-  "query": "scene=Game&wave=20&seed=9&god=1",
+  "query": "scene=Game&wave=20&seed=9&god=1&tutorial=0",
   "steps": [
    {
     "name": "the fight begins with the loop-scaled stats",

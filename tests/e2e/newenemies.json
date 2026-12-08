@@ -2,7 +2,7 @@
  {
   "name": "M5: ?wave=8&seed=1 fields flinkers, guardians and miners; guardians carry shield 2 + a linked ally; no elites before wave 10",
   "viewport": "small",
-  "query": "scene=Game&wave=8&seed=1&god=1",
+  "query": "scene=Game&wave=8&seed=1&god=1&tutorial=0",
   "steps": [
    {
     "wait": 800
@@ -57,7 +57,7 @@
  {
   "name": "M5: flinker flips hue every 2.5s with a glow telegraph before the flip",
   "viewport": "small",
-  "query": "scene=Game&wave=8&seed=1&god=1",
+  "query": "scene=Game&wave=8&seed=1&god=1&tutorial=0",
   "steps": [
    {
     "wait": 800
@@ -99,7 +99,7 @@
  {
   "name": "M5: guardian link blocks ALL damage to its ally until the guardian dies",
   "viewport": "small",
-  "query": "scene=Game&wave=8&seed=1&god=1",
+  "query": "scene=Game&wave=8&seed=1&god=1&tutorial=0",
   "steps": [
    {
     "wait": 800
@@ -153,7 +153,7 @@
  {
   "name": "M5: a body slam still hits the player but a LINKED ally survives the contact; once its guardian dies the same contact kills it",
   "viewport": "small",
-  "query": "scene=Game&wave=8&seed=1",
+  "query": "scene=Game&wave=8&seed=1&tutorial=0",
   "steps": [
    {
     "wait": 800
@@ -226,7 +226,7 @@
  {
   "name": "M5: a miner hovers high and drops mines that drift down at ~70 px/s",
   "viewport": "small",
-  "query": "scene=Game&wave=8&seed=1&god=1",
+  "query": "scene=Game&wave=8&seed=1&god=1&tutorial=0",
   "steps": [
    {
     "wait": 800
@@ -281,7 +281,7 @@
  {
   "name": "M5: wrong-hue shots pass through a mine; a MATCHING-hue shot destroys it",
   "viewport": "small",
-  "query": "scene=Game&wave=8&seed=1&god=1",
+  "query": "scene=Game&wave=8&seed=1&god=1&tutorial=0",
   "steps": [
    {
     "wait": 800
@@ -327,7 +327,7 @@
  {
   "name": "M5: elites exist at wave 12 — flagged, ringed, with doubled hp",
   "viewport": "small",
-  "query": "scene=Game&wave=12&seed=1&god=1",
+  "query": "scene=Game&wave=12&seed=1&god=1&tutorial=0",
   "steps": [
    {
     "wait": 800

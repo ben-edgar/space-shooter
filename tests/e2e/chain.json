@@ -2,7 +2,7 @@
  {
   "name": "chain: kills build the chain, the score multiplier rides the score, a bare wrong-hue touch breaks it",
   "viewport": "small",
-  "query": "scene=Game&seed=1&god=1",
+  "query": "scene=Game&seed=1&god=1&tutorial=0",
   "steps": [
    {
     "waitFor": "window.game.scene.getScene('Game').waveCardStart === null",
@@ -82,7 +82,7 @@
  {
   "name": "chain: a fully-missed volley that passed the rows fizzles (-2); drone shots and drone kills are exempt/building",
   "viewport": "small",
-  "query": "scene=Game&seed=1&god=1",
+  "query": "scene=Game&seed=1&god=1&tutorial=0",
   "steps": [
    {
     "waitFor": "window.game.scene.getScene('Game').waveCardStart === null",
@@ -163,7 +163,7 @@
  {
   "name": "chain: a Phase Rounds chip on a wrong-hue touch does NOT break (a bare touch does \u2014 first spec)",
   "viewport": "small",
-  "query": "scene=Game&wave=8&seed=5&god=1&upgrade=phaseRounds:1",
+  "query": "scene=Game&wave=8&seed=5&god=1&upgrade=phaseRounds:1&tutorial=0",
   "steps": [
    {
     "waitFor": "window.game.scene.getScene('Game').waveCardStart === null",
@@ -208,7 +208,7 @@
  {
   "name": "chain: ?chain=N seeds the HUD, GameOver shows BEST CHAIN and the save persists bestChain",
   "viewport": "small",
-  "query": "scene=Game&seed=2&god=1&chain=6",
+  "query": "scene=Game&seed=2&god=1&chain=6&tutorial=0",
   "steps": [
    {
     "waitFor": "window.game.scene.getScene('Game').waveCardStart === null",

@@ -22,7 +22,7 @@
   {
     "name": "arrow keys move the ship",
     "viewport": "small",
-    "query": "scene=Game",
+    "query": "scene=Game&tutorial=0",
     "steps": [
       {"wait": 800},
       {"expectScene": "Game"},
@@ -40,7 +40,7 @@
   {
     "name": "P pauses and resumes",
     "viewport": "small",
-    "query": "scene=Game",
+    "query": "scene=Game&tutorial=0",
     "steps": [
       {"wait": 800},
       {"eval": "window.game.scene.getScene('Game').gamePaused", "expect": {"truthy": false}},
@@ -57,7 +57,7 @@
   {
     "name": "game over to retry",
     "viewport": "small",
-    "query": "scene=GameOver",
+    "query": "scene=GameOver&tutorial=0",
     "steps": [
       {"wait": 800},
       {"expectScene": "GameOver"},
@@ -71,7 +71,7 @@
   {
     "name": "keyboard unchanged on non-touch: Space fires, X flips, no touch UI",
     "viewport": "small",
-    "query": "scene=Game",
+    "query": "scene=Game&tutorial=0",
     "steps": [
       {"wait": 800},
       {"expectScene": "Game"},
@@ -92,7 +92,7 @@
   {
     "name": "high score persists in localStorage",
     "viewport": "small",
-    "query": "scene=GameOver",
+    "query": "scene=GameOver&tutorial=0",
     "storage": {"huebreaker.highscore": "1234"},
     "steps": [
       {"wait": 500},

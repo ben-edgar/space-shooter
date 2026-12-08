@@ -1,4 +1,4 @@
-// Save data shape AND persistence (v2, milestone 3). This file owns the
+// Save data shape AND persistence (format v3, v3-M11). This file owns the
 // FORMAT: the localStorage key, the version number, a defensive default save,
 // and the load/save/migrate logic. Storage is injected (like highscore.js) so
 // every read and write is wrapped and Node tests never need localStorage:
@@ -6,6 +6,21 @@
 // degrade to sane defaults, never a crash. The v1 'huebreaker.highscore' key
 // is read once (via parseHighScore) and folded into the save's highScore; the
 // old key is never written to or deleted.
+//
+// v3-M11 format notes:
+// - The localStorage KEY keeps its historical 'huebreaker.save.v2' name on
+//   purpose: saves already on disk under that key are exactly what the v2→v3
+//   migration folds, and every tool/test that plants a save uses that key.
+//   The FORMAT VERSION inside the payload ({ version: 3 }) is authoritative.
+// - v2→v3 migration (migrateV2): settings.screenShake (boolean) folds into
+//   settings.shakeStrength (false → 0, anything else → 80); the new
+//   accessibility fields (colorblind, reducedFlash) take their defaults; and
+//   tutorialDone is set TRUE (a v2 save is a player who already played — the
+//   first-run tutorial must not ambush them). Everything else (stats,
+//   missions, dailyBests, highScore, ships, shards, settings) survives the
+//   fold through the same per-field sanitize as a native v3 save.
+// - Writes always stamp version 3 (saveGame) and still refuse to clobber a
+//   NEWER-version save.
 
 import { STARTER_SHIP_ID, normalizeUnlocked, SHIPS } from './ships.js';
 import { PERM_TRACKS, COSMETICS, DEFAULT_COSMETICS } from './shop.js';
@@ -17,15 +32,21 @@ import {
 import {
   dailyKey, isValidDateKey, sanitizeDailyBests, recordDailyBest,
 } from './daily.js';
+import {
+  DEFAULT_SHAKE_STRENGTH, clampShakeStrength,
+  shakeStrengthFromLegacyScreenShake,
+} from './settings.js';
 
-/** localStorage key for the v2 save. */
+/** localStorage key for the save. Historical v2 name, kept on purpose:
+ *  v2 saves already on disk under this key are what the v3 migration folds
+ *  (the version inside the payload is authoritative — see the header). */
 export const SAVE_KEY = 'huebreaker.save.v2';
 
 /** v1's high-score key (re-exported from highscore.js; fold-in reads it). */
 export const V1_HIGH_SCORE_KEY = HIGH_SCORE_KEY;
 
-/** Current save format version. */
-export const SAVE_VERSION = 2;
+/** Current save format version (v3-M11: accessibility + tutorial fields). */
+export const SAVE_VERSION = 3;
 
 /**
  * A brand-new save: starter ship unlocked and equipped, nothing else.
@@ -41,7 +62,20 @@ export function defaultSave() {
     perm: { hull: 0, precision: 0, magnetism: 0, scavenger: 0, coolant: 0 },
     ownedCosmetics: [...DEFAULT_COSMETICS],
     equippedCosmetics: { color: 'color.neon', trail: 'trail.dot', boom: 'boom.burst' },
-    settings: { volume: 0.8, musicVolume: 0.6, screenShake: true },
+    settings: {
+      volume: 0.8,
+      musicVolume: 0.6,
+      // v3-M11 accessibility: shake STRENGTH replaces the v2 screenShake
+      // boolean (true → 80, false → 0 in the migration), plus the colorblind
+      // sigils and reduced-flashing toggles (both default off).
+      shakeStrength: DEFAULT_SHAKE_STRENGTH,
+      colorblind: false,
+      reducedFlash: false,
+    },
+    // v3-M11 first-run tutorial: false on a fresh save (the first Game runs
+    // the three gated hints); v2 saves migrate to true, and the HowTo
+    // TUTORIAL button resets it to replay.
+    tutorialDone: false,
     // Best hue chain ever (v3-M7): rides the v2 format (no version bump —
     // older saves simply sanitize to 0).
     bestChain: 0,
@@ -68,6 +102,37 @@ export function defaultStats() {
   const ships = {};
   for (const s of SHIPS) ships[s.id] = 0;
   return { runs: 0, bestWave: 0, bosses, ships };
+}
+
+// --- v2 → v3 migration ---------------------------------------------------------
+
+/**
+ * Fold a v2 save object into the v3 shape BEFORE sanitising (pure): the
+ * screenShake boolean becomes shakeStrength (false → 0, otherwise the 80%
+ * default — see shakeStrengthFromLegacyScreenShake), the legacy field is
+ * dropped, the new accessibility fields take their defaults through
+ * sanitize, and tutorialDone becomes TRUE unless the v2 save somehow already
+ * carries it (a v2 player already played — the tutorial must not ambush
+ * them). Every other field rides through untouched.
+ * @param {object} raw a parsed v2 save (version-checked by the caller)
+ * @returns {object} a v3-shaped object ready for sanitize
+ */
+export function migrateV2(raw) {
+  const settings = isPlainObject(raw.settings) ? { ...raw.settings } : {};
+  if (typeof settings.shakeStrength !== 'number'
+    || !Number.isFinite(settings.shakeStrength)) {
+    settings.shakeStrength = shakeStrengthFromLegacyScreenShake(
+      settings.screenShake);
+  }
+  delete settings.screenShake;
+  return {
+    ...raw,
+    version: SAVE_VERSION,
+    settings,
+    tutorialDone: typeof raw.tutorialDone === 'boolean'
+      ? raw.tutorialDone
+      : true,
+  };
 }
 
 // --- internal helpers --------------------------------------------------------
@@ -155,9 +220,11 @@ function sanitize(raw) {
   }
   save.equippedCosmetics = equipped;
 
-  // Settings: volume and musicVolume real numbers clamped to 0..1;
-  // screenShake a real boolean. musicVolume (v3-M9) rides the v2 format
-  // (no version bump): saves without the field sanitise to the default.
+  // Settings (v3-M11): volume and musicVolume real numbers clamped to 0..1;
+  // shakeStrength a whole percent 0..100; colorblind and reducedFlash real
+  // booleans. The v2 screenShake boolean is NOT read here — the v2→v3
+  // migration (migrateV2) already folded it into shakeStrength before this
+  // runs, so a v3 save carrying a stray screenShake field simply drops it.
   const rawSettings = isPlainObject(raw.settings) ? raw.settings : {};
   const volume = typeof rawSettings.volume === 'number' && Number.isFinite(rawSettings.volume)
     ? Math.min(Math.max(rawSettings.volume, 0), 1)
@@ -169,10 +236,19 @@ function sanitize(raw) {
   save.settings = {
     volume,
     musicVolume,
-    screenShake: typeof rawSettings.screenShake === 'boolean'
-      ? rawSettings.screenShake
-      : fresh.settings.screenShake,
+    shakeStrength: clampShakeStrength(rawSettings.shakeStrength),
+    colorblind: typeof rawSettings.colorblind === 'boolean'
+      ? rawSettings.colorblind
+      : fresh.settings.colorblind,
+    reducedFlash: typeof rawSettings.reducedFlash === 'boolean'
+      ? rawSettings.reducedFlash
+      : fresh.settings.reducedFlash,
   };
+
+  // v3-M11 first-run tutorial flag: a real boolean or the fresh default.
+  save.tutorialDone = typeof raw.tutorialDone === 'boolean'
+    ? raw.tutorialDone
+    : fresh.tutorialDone;
 
   // highScore is folded in by the caller (it depends on the v1 key).
   save.highScore = toCount(raw.highScore);
@@ -261,6 +337,9 @@ function v1HighScore(storage) {
  * - missing/broken storage → the same default, in memory, no crash;
  * - version 1 or older/unknown-low → treated as fresh, with v1's
  *   'huebreaker.highscore' folded into highScore (whichever is higher);
+ * - version 2 → migrated to v3 in memory (migrateV2: screenShake folds into
+ *   shakeStrength, tutorialDone becomes true) then sanitised — nothing is
+ *   lost; the stored key is only rewritten when the game saves next;
  * - current version → every field sanitised independently, then the v1 key
  *   folded in if it holds a HIGHER high score than the save (the fold can
  *   only raise it; the old key is never rewritten or deleted);
@@ -296,6 +375,13 @@ export function loadSave(storage) {
   // Unknown FUTURE version: hand back a fresh save but do not touch the key.
   if (typeof parsed.version === 'number' && parsed.version > SAVE_VERSION) {
     return defaultSave();
+  }
+
+  // Version 2: fold the legacy shape into v3 in memory, then sanitise.
+  if (parsed.version === 2) {
+    const save = sanitize(migrateV2(parsed));
+    save.highScore = Math.max(save.highScore, v1HighScore(storage));
+    return save;
   }
 
   // Version 1 / missing / non-numeric: v1 never wrote a save object, so

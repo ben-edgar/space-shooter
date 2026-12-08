@@ -55,6 +55,9 @@ import {
   updateAbilityHud, maybeAutoUseAbility, debugAbilityRecharge,
   tryUseAbility,
 } from './game/ability.js';
+import {
+  maybeStartTutorial, tutorialTick,
+} from './game/tutorial.js';
 
 // Beat between a cleared formation and the next wave's card (ms).
 const PRE_CARD_DELAY_MS = 300;
@@ -103,6 +106,9 @@ export default class Game extends Phaser.Scene {
     const runSave = installRunState(this, data);
     /** e2e seam: count of camera shakes ACTUALLY applied (0 while disabled). */
     this.shakeCount = 0;
+    /** e2e seam: count of camera flashes ACTUALLY applied (0 under
+     * Reduced Flashing — v3-M11). */
+    this.flashCount = 0;
     /** e2e seam: live score popups (bounded by SCORE_POPUP_MAX). */
     this.activePopups = 0;
     /** Shards collected this run (the HUD counter; handed to GameOver). */
@@ -158,6 +164,12 @@ export default class Game extends Phaser.Scene {
     scatterDebugShards(this, field);
 
     this.startWave(requestedWave(), this.time.now);
+
+    // v3-M11 first-run tutorial: a fresh save (tutorialDone false) runs the
+    // three gated hints during wave 1 — the pure state machine and the bar
+    // live in src/scenes/game/tutorial.js; ?tutorial=0 opts out for tests
+    // and screenshots.
+    maybeStartTutorial(this, runSave);
   }
 
   /**
@@ -253,15 +265,34 @@ export default class Game extends Phaser.Scene {
   }
 
   /**
-   * M9: the ONE door to camera shake. settings.screenShake=false (the save)
-   * suppresses every shake in the game — player hits, near kills, tank kills,
-   * supernova booms and wave clears — while `shakeCount` (an e2e seam) only
-   * counts shakes actually applied.
+   * M9/v3-M11: the ONE door to camera shake. The save's shakeStrength
+   * (0..100%, Reduced-Flashing-clamped to ≤30% at run start) scales EVERY
+   * shake's magnitude — player hits, near kills, tank kills, supernova
+   * booms and wave clears — and 0% (or an unreadable save) suppresses it
+   * entirely, while `shakeCount` (an e2e seam) only counts shakes actually
+   * applied.
    */
   shake(durationMs, intensity) {
-    if (!this.screenShakeEnabled) return;
+    const factor = (this.shakeStrength ?? 80) / 100;
+    if (factor <= 0) return;
     this.shakeCount += 1;
-    this.cameras.main.shake(durationMs, intensity);
+    this.cameras.main.shake(durationMs, intensity * factor);
+  }
+
+  /**
+   * v3-M11: the ONE door to full-screen camera flashes. Reduced Flashing
+   * suppresses every camera flash (player hit, boss death) — small
+   * enemy-local flashes (tint pops, sparks) are unaffected. `flashCount`
+   * (an e2e seam) only counts flashes actually applied.
+   * @param {number} durationMs
+   * @param {number} r 0..255
+   * @param {number} g 0..255
+   * @param {number} b 0..255
+   */
+  flash(durationMs, r, g, b) {
+    if (this.reducedFlash) return;
+    this.flashCount += 1;
+    this.cameras.main.flash(durationMs, r, g, b);
   }
 
   /**
@@ -285,6 +316,10 @@ export default class Game extends Phaser.Scene {
     // The starfield keeps drifting through cards, freezes and respawns —
     // scroll it before any early return.
     this.starfield.update(time);
+
+    // v3-M11 first-run tutorial: advance the current hint's gate against
+    // the ship's live state (move distance / shots / hue) every frame.
+    tutorialTick(this);
 
     if (this.upgradeScreen) return;
 
@@ -534,7 +569,7 @@ export default class Game extends Phaser.Scene {
   }
 
   /** Lose a life: explode the ship, shake, flash, respawn or end (hits.js;
-   * called directly by the m9 screenShake e2e specs). */
+   * called directly by the m9 shake-strength e2e specs). */
   hitPlayer() { hitPlayer(this); }
 
   /** Debug seam: end the run immediately (hits.js; e2e seam). */
