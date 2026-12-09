@@ -956,8 +956,10 @@ export default class Boss {
       }
     }
     // Slow-mo beat: physics time scale only — the loop clock (and every
-    // timestamp) keeps normal time, so nothing else shifts.
-    this.scene.physics.world.timeScale = BOSS_SLOWMO_SCALE;
+    // timestamp) keeps normal time, so nothing else shifts. Arcade's
+    // world.timeScale is INVERTED (1 normal, 2 half speed) and
+    // BOSS_SLOWMO_SCALE is a fraction of normal speed, so apply 1/fraction.
+    this.scene.physics.world.timeScale = 1 / BOSS_SLOWMO_SCALE;
     this.later(BOSS_SLOWMO_MS, () => {
       if (this.scene.sys.isActive()) this.scene.physics.world.timeScale = 1;
     });
@@ -995,8 +997,9 @@ export default class Boss {
     // later) restores timeScale, so the two beats never overlap. A live
     // hit-stop composes fine: hit-stop pauses the physics world, this only
     // scales its time, and no hit-stop can arm while 'dying' (damagePart
-    // refuses hits in that state).
-    this.scene.physics.world.timeScale = BOSS_SLOWMO_SCALE;
+    // refuses hits in that state). world.timeScale is INVERTED (1 normal,
+    // 2 half speed): apply 1 / BOSS_SLOWMO_SCALE.
+    this.scene.physics.world.timeScale = 1 / BOSS_SLOWMO_SCALE;
     const { shards, score } = this.def.payout;
     const cx = this.core.x;
     const cy = this.core.y;

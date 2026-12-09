@@ -187,8 +187,15 @@ export function updateChainHud(scene) {
   if (!text || scene.attract) return;
   const chain = scene.chain ? scene.chain.chain : 0;
   if (chain >= CHAIN_HUD_AT) {
+    // v4-M2: a break flash fades the text to alpha 0; whenever the chain is
+    // at/above the threshold again the text must be FULLY visible — kill any
+    // break tween still in flight and restore alpha 1 (otherwise a rebuilt
+    // chain shows an invisible counter for good).
+    scene.tweens.killTweensOf(text);
+    scene.chainBreakFlash = false;
     text.setText(`CHAIN ×${chain}`);
     text.setVisible(true);
+    text.setAlpha(1);
   } else if (!scene.chainBreakFlash) {
     text.setVisible(false);
   }

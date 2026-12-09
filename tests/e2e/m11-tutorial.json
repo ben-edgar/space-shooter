@@ -9,11 +9,16 @@
     "timeout": 6000
    },
    {
-    "name": "world physics run at 0.4x while a hint waits",
-    "eval": "window.game.scene.getScene('Game').physics.world.timeScale",
+    "name": "let the WAVE card (physics freeze) clear so bullets can fly",
+    "wait": 1700
+   },
+   {
+    "name": "the world REALLY runs slower while a hint waits (a bullet covers less distance per second than at normal time — measured into window.__slowSpeed)",
+    "eval": "(async () => { const g = window.game.scene.getScene('Game'); const f = g.playfield; window.__slowSpeed = 0; for (let i = 0; i < 6; i++) { const x = f.x + 40 + ((i * 137) % Math.max(1, f.width - 80)); const b = g.bullets.fire(x, f.bottom - 70, g.player.hue); if (!b) continue; const y0 = b.y; const t0 = performance.now(); await new Promise((r) => setTimeout(r, 400)); const alive = b.active; const sp = alive ? Math.abs(b.y - y0) / Math.max(1, performance.now() - t0) * 1000 : 0; if (alive) b.destroy(); if (sp > 0) { window.__slowSpeed = sp; return true; } } return false; })()",
     "expect": {
-     "equals": 0.4
-    }
+     "equals": true
+    },
+    "_comment": "v4-M2: Arcade world.timeScale is inverted (1 normal, 2 half speed); the spec measures real bullet distance, not the raw knob"
    },
    {
     "eval": "window.game.scene.getScene('Game').tutorialBar.text.text",
@@ -85,6 +90,17 @@
       1
      ]
     }
+   },
+   {
+    "name": "v4-M2: outside the tutorial the same bullet is FASTER than during slow-mo (the world was slowed, not sped up)",
+    "eval": "(async () => { const g = window.game.scene.getScene('Game'); const f = g.playfield; window.__fastSpeed = 0; for (let i = 0; i < 6; i++) { const x = f.x + 40 + ((i * 137) % Math.max(1, f.width - 80)); const b = g.bullets.fire(x, f.bottom - 70, g.player.hue); if (!b) continue; const y0 = b.y; const t0 = performance.now(); await new Promise((r) => setTimeout(r, 400)); const alive = b.active; const sp = alive ? Math.abs(b.y - y0) / Math.max(1, performance.now() - t0) * 1000 : 0; if (alive) b.destroy(); if (sp > 0) { window.__fastSpeed = sp; return [window.__fastSpeed > 0, window.__slowSpeed < window.__fastSpeed * 0.7]; } } return [false, false]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    },
+    "_comment": "0.4x means the tutorial bullet travels under 70% of the normal-speed distance; pre-fix (world sped up ~2.5x) this fails"
    },
    {
     "name": "the flag persists on the v3 save",
@@ -207,9 +223,29 @@
     "timeout": 6000
    },
    {
-    "eval": "window.game.scene.getScene('Game').physics.world.timeScale",
+    "name": "let the WAVE card (physics freeze) clear so bullets can fly",
+    "wait": 1700
+   },
+   {
+    "name": "v4-M2: the replay really runs slower — the hint bullet crawls, then speeds up after the skip",
+    "eval": "(async () => { const g = window.game.scene.getScene('Game'); const f = g.playfield; window.__slowSpeed = 0; for (let i = 0; i < 6; i++) { const x = f.x + 40 + ((i * 137) % Math.max(1, f.width - 80)); const b = g.bullets.fire(x, f.bottom - 70, g.player.hue); if (!b) continue; const y0 = b.y; const t0 = performance.now(); await new Promise((r) => setTimeout(r, 400)); const alive = b.active; const sp = alive ? Math.abs(b.y - y0) / Math.max(1, performance.now() - t0) * 1000 : 0; if (alive) b.destroy(); if (sp > 0) { window.__slowSpeed = sp; return true; } } return false; })()",
     "expect": {
-     "equals": 0.4
+     "equals": true
+    }
+   },
+   {
+    "name": "Q skips every hint",
+    "press": "Q"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').tutorialSaved === true",
+    "timeout": 4000
+   },
+   {
+    "name": "after the skip the same bullet is FASTER (slow-mo really slowed the world)",
+    "eval": "(async () => { const g = window.game.scene.getScene('Game'); const f = g.playfield; for (let i = 0; i < 6; i++) { const x = f.x + 40 + ((i * 137) % Math.max(1, f.width - 80)); const b = g.bullets.fire(x, f.bottom - 70, g.player.hue); if (!b) continue; const y0 = b.y; const t0 = performance.now(); await new Promise((r) => setTimeout(r, 400)); const alive = b.active; const sp = alive ? Math.abs(b.y - y0) / Math.max(1, performance.now() - t0) * 1000 : 0; if (alive) b.destroy(); if (sp > 0) return sp > window.__slowSpeed; } return false; })()",
+    "expect": {
+     "equals": true
     }
    }
   ]

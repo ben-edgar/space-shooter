@@ -53,6 +53,11 @@ export default class GameOver extends Phaser.Scene {
     const runStats = data && typeof data.runStats === 'object'
       && data.runStats !== null ? data.runStats : undefined;
     const daily = Boolean(data && data.daily);
+    // v4-M2: GameOver is a REUSED scene object — the flag must be set from
+    // this run's result EVERY time (true OR false). Only ever setting it to
+    // true once left a later normal run's retry launching a daily.
+    this.isDaily = daily;
+
     // v3-M10 defensive: a daily started WITHOUT a key ({daily:true} only) would
     // otherwise read dailyBestKey as undefined below and display "DAILY BEST 0"
     // while foldRun banks the score under TODAY's dailyKey() — default the key
@@ -166,7 +171,6 @@ export default class GameOver extends Phaser.Scene {
     // v3-M10 daily: the HIGH SCORE line becomes TODAY'S per-date record.
     if (daily) {
       this.highText.setText(`DAILY BEST ${newDailyBest}`);
-      this.isDaily = true;
     }
 
     // v3-M7: the best hue chain ever (the save's stat AFTER this run's

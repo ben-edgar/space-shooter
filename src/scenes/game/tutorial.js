@@ -5,7 +5,8 @@
 // Phaser.
 //
 // Time scaling, the safe way (documented decision): while a hint is ACTIVE
-// the PHYSICS world runs at 0.4× (scene.physics.world.timeScale) — every
+// the PHYSICS world runs at 0.4× — Arcade's world.timeScale is INVERTED
+// (1 normal, 2 half speed), so the applied value is 1 / 0.4 = 2.5 — every
 // physics-driven body (player shots, enemy shots, the ship's velocity moves)
 // slows with it — and the DIVE SCHEDULER is gated entirely (maybeStartDive
 // returns early), so no new threat starts during slow-mo. Timers/deadlines
@@ -49,6 +50,32 @@ function observe(scene) {
 }
 
 /**
+ * v4-M2: wipe ALL tutorial leftovers from the (reused) Game scene object —
+ * the state, the caption bar and the keydown handler. Called at the TOP of
+ * every Game.create, BEFORE maybeStartTutorial decides whether to show the
+ * tutorial: a run that ended or was quit mid-hint (finishTutorial never ran)
+ * must not leak its active state into the next run or into the Title's
+ * attract backdrop (a stale active state blocks the dive scheduler and the
+ * bar's text objects were destroyed with the previous run's shutdown).
+ * @param {import('../Game.js').default} scene
+ */
+export function resetTutorial(scene) {
+  if (scene.onTutorialKey && scene.input?.keyboard) {
+    scene.input.keyboard.off('keydown', scene.onTutorialKey);
+  }
+  scene.onTutorialKey = null;
+  if (scene.tutorialBar) {
+    // The objects usually died with the previous run's shutdown already;
+    // destroy() only what is somehow still alive.
+    for (const obj of Object.values(scene.tutorialBar)) {
+      if (obj && !obj.destroyed) obj.destroy();
+    }
+    scene.tutorialBar = null;
+  }
+  scene.tutorial = null;
+}
+
+/**
  * Start the first-run tutorial when this run qualifies: not the attract
  * backdrop, not the demo, ?tutorial=0 absent and the save's tutorialDone
  * false. Called once from Game.create (after the first wave starts).
@@ -67,7 +94,10 @@ export function maybeStartTutorial(scene, runSave) {
   scene.tutorial = state;
   buildTutorialBar(scene);
   // Slow-mo: physics bodies crawl while the hint waits for its input.
-  scene.physics.world.timeScale = TUTORIAL_TIME_SCALE;
+  // Arcade's world.timeScale is INVERTED: 1 is normal, 2 is HALF speed.
+  // TUTORIAL_TIME_SCALE is a fraction of normal speed (0.4 = 40%), so the
+  // applied value is 1 / fraction (0.4 -> 2.5).
+  scene.physics.world.timeScale = 1 / TUTORIAL_TIME_SCALE;
   // Skip rule: ANY key that is not the current hint's own input skips ALL
   // hints (the hint's inputs advance their own gates instead — see the
   // pure module). The SKIP affordance under the caption is tappable too;

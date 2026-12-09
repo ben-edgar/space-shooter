@@ -1,0 +1,110 @@
+[
+ {
+  "name": "v4-M2: quitting mid-tutorial leaves NO tutorial state on the reused Game scene — the Title attract backdrop has dives again and the next run is clean",
+  "viewport": "small",
+  "query": "scene=Game&seed=4&god=1",
+  "steps": [
+   {
+    "waitFor": "window.game.scene.getScene('Game').tutorial !== undefined && window.game.scene.getScene('Game').tutorial.active === true",
+    "timeout": 6000
+   },
+   {
+    "name": "the tutorial run is in slow-mo (sanity: we quit WITH a hint up)",
+    "eval": "window.game.scene.getScene('Game').physics.world.timeScale > 1",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "pause via the same path the P key takes (any plain key would be the tutorial's SKIP rule — P is the pause key, called directly)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); g.togglePause(); return [g.gamePaused === true, g.pauseOverlay !== null, g.tutorial.active === true]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "Q on the pause menu quits to the Hangar mid-tutorial",
+    "press": "Q"
+   },
+   {
+    "waitForScene": "Hangar",
+    "timeout": 4000
+   },
+   {
+    "name": "H/Escape back to the Title",
+    "press": "Escape"
+   },
+   {
+    "waitForScene": "Title",
+    "timeout": 4000
+   },
+   {
+    "name": "wait for the attract backdrop run to boot",
+    "waitFor": "window.game.scene.getScene('Game').attract === true",
+    "timeout": 4000
+   },
+   {
+    "name": "the Title's attract backdrop run carries NO tutorial leftovers (state, bar, key handler)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.attract === true, g.tutorial === null || g.tutorial === undefined || g.tutorial.active === false, g.tutorialBar === null || g.tutorialBar === undefined, g.onTutorialKey === null || g.onTutorialKey === undefined]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true,
+      true
+     ]
+    },
+    "_comment": "v4-M2 bug b: pre-fix the stale active state (and the destroyed bar refs) survived the quit on the reused scene object"
+   },
+   {
+    "name": "the backdrop's dive scheduler runs again (dives were gated by the stale state)",
+    "eval": "(() => { window.__dive0 = window.game.scene.getScene('Game').diveLog.length; return true; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').diveLog.length > window.__dive0",
+    "timeout": 30000
+   },
+   {
+    "name": "start a NORMAL run from the Title (Space -> ShipSelect -> confirm)",
+    "press": "Space"
+   },
+   {
+    "waitForScene": "ShipSelect",
+    "timeout": 4000
+   },
+   {
+    "press": "Space"
+   },
+   {
+    "waitForScene": "Game",
+    "timeout": 4000
+   },
+   {
+    "wait": 600
+   },
+   {
+    "name": "the fresh run boots its OWN tutorial cleanly (tutorialDone was never set: a fresh bar with live text, not the destroyed leftovers)",
+    "waitFor": "window.game.scene.getScene('Game').tutorial !== undefined && window.game.scene.getScene('Game').tutorial.active === true",
+    "timeout": 6000
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.attract === false, g.physics.world.timeScale > 1, Boolean(g.tutorialBar && g.tutorialBar.text && !g.tutorialBar.text.destroyed), g.tutorialBar.text.text.length > 0]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   }
+  ]
+ }
+]

@@ -281,5 +281,74 @@
     "_comment": "the saved bestChain re-renders on a fresh GameOver from the save"
    }
   ]
+ },
+ {
+  "name": "v4-M2 chain: after the break flash the CHAIN text is back at alpha 1, and a rebuilt chain past the HUD threshold is VISIBLE again (not stuck at the fade's alpha 0)",
+  "viewport": "small",
+  "query": "scene=Game&seed=1&god=1&chain=6&tutorial=0",
+  "steps": [
+   {
+    "waitFor": "window.game.scene.getScene('Game').waveCardStart === null",
+    "timeout": 10000
+   },
+   {
+    "wait": 300
+   },
+   {
+    "name": "the seeded chain shows the counter fully visible",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.chainText.visible, g.chainText.alpha]; })()",
+    "expect": {
+     "equals": [
+      true,
+      1
+     ]
+    }
+   },
+   {
+    "name": "break it with a bare wrong-hue touch",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); g.diveNextAt = Number.MAX_SAFE_INTEGER; return g.debugWrongHueTouch(); })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "wait": 600,
+    "_comment": "the 350 ms grey fade has finished"
+   },
+   {
+    "name": "the break hid the counter BUT handed it back at alpha 1 (the fade must not leave it at 0)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.chain.chain, g.chainText.visible, g.chainText.alpha]; })()",
+    "expect": {
+     "equals": [
+      0,
+      false,
+      1
+     ]
+    },
+    "_comment": "pre-fix: alpha stayed 0 after the fade — nothing ever restored it"
+   },
+   {
+    "name": "build the chain back up past the HUD threshold (5 kills)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); for (let k = 0; k < 5; k++) { const e = g.enemies.group.getChildren().find((x) => x.active && x.hp > 0); if (!e) break; g.debugHitType(e.type, 99, (x) => x === e); } return g.chain.chain; })()",
+    "expect": {
+     "equals": 5
+    }
+   },
+   {
+    "wait": 100
+   },
+   {
+    "name": "the counter is VISIBLE at alpha 1 again with the rebuilt count",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.chainText.visible, g.chainText.alpha, g.chainText.text]; })()",
+    "expect": {
+     "equals": [
+      true,
+      1,
+      "CHAIN \u00d75"
+     ]
+    },
+    "_comment": "pre-fix: visible true but alpha 0 — an invisible counter for good"
+   }
+  ]
  }
 ]

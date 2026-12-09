@@ -58,7 +58,7 @@ import {
   tryUseAbility,
 } from './game/ability.js';
 import {
-  maybeStartTutorial, tutorialTick,
+  maybeStartTutorial, tutorialTick, resetTutorial,
 } from './game/tutorial.js';
 import {
   hitStopGate, noteFrameTime, tickFpsOverlay, buildFpsOverlay,
@@ -174,7 +174,10 @@ export default class Game extends Phaser.Scene {
     // v3-M11 first-run tutorial: a fresh save (tutorialDone false) runs the
     // three gated hints during wave 1 — the pure state machine and the bar
     // live in src/scenes/game/tutorial.js; ?tutorial=0 opts out for tests
-    // and screenshots.
+    // and screenshots. v4-M2: EVERY run first wipes any tutorial leftovers
+    // (a run quit mid-hint must not leak state into this one or the Title's
+    // attract backdrop) before the show/skip decision.
+    resetTutorial(this);
     maybeStartTutorial(this, runSave);
 
     // v3-M12: the ?fps=1 frame-time overlay (top-right under the HUD,

@@ -228,15 +228,23 @@
     "shot": "shots/e2e-m6-core-open.png"
    },
    {
-    "name": "the fatal core hit starts the staged death (slow-mo + explosions)",
-    "eval": "(() => { const g = window.game.scene.getScene('Game'); const applied = g.debugHitType('bossCore', 20); return [applied === 15, g.boss.state === 'dying', g.physics.world.timeScale < 1]; })()",
+    "name": "v4-M2 baseline: bullet speed at normal time (the slow-mo check compares against this)",
+    "eval": "(async () => { const g = window.game.scene.getScene('Game'); const f = g.playfield; window.__baseSpeed = 0; for (let i = 0; i < 6; i++) { const x = f.x + 40 + ((i * 137) % Math.max(1, f.width - 80)); const b = g.bullets.fire(x, f.bottom - 70, g.player.hue); if (!b) continue; const y0 = b.y; const t0 = performance.now(); await new Promise((r) => setTimeout(r, 350)); const alive = b.active; const sp = alive ? Math.abs(b.y - y0) / Math.max(1, performance.now() - t0) * 1000 : 0; if (alive) b.destroy(); if (sp > 0) { window.__baseSpeed = sp; return true; } } return false; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "the fatal core hit starts the staged death (explosions, and the world REALLY runs slower during slow-mo)",
+    "eval": "(async () => { const g = window.game.scene.getScene('Game'); const applied = g.debugHitType('bossCore', 20); const dying = g.boss.state === 'dying'; const f = g.playfield; let slow = 0; for (let i = 0; i < 4; i++) { const b = g.bullets.fire(f.x + 60 + i * 90, f.bottom - 70, g.player.hue); if (!b) continue; const y0 = b.y; const t0 = performance.now(); await new Promise((r) => setTimeout(r, 300)); if (b.active) { slow = Math.abs(b.y - y0) / Math.max(1, performance.now() - t0) * 1000; b.destroy(); break; } } return [applied === 15, dying, slow > 0 && slow < window.__baseSpeed * 0.7]; })()",
     "expect": {
      "equals": [
       true,
       true,
       true
      ]
-    }
+    },
+    "_comment": "v4-M2: 0.35x fraction = world.timeScale 1/0.35 (inverted knob); the check measures real bullet distance vs the normal-time baseline, pre-fix (world sped up ~2.9x) it fails"
    },
    {
     "shot": "shots/e2e-m6-boss-death.png"
@@ -524,8 +532,15 @@
     }
    },
    {
-    "name": "kill it: shield down, then the fatal core hits start the staged death",
-    "eval": "(() => { const g = window.game.scene.getScene('Game'); g.debugHitType('bossShield', 16); g.debugHitType('bossCore', 40); return [g.boss.state === 'dying', g.physics.world.timeScale < 1]; })()",
+    "name": "v4-M2 baseline: bullet speed at normal time (the slow-mo check compares against this)",
+    "eval": "(async () => { const g = window.game.scene.getScene('Game'); const f = g.playfield; window.__baseSpeed = 0; for (let i = 0; i < 6; i++) { const x = f.x + 40 + ((i * 137) % Math.max(1, f.width - 80)); const b = g.bullets.fire(x, f.bottom - 70, g.player.hue); if (!b) continue; const y0 = b.y; const t0 = performance.now(); await new Promise((r) => setTimeout(r, 350)); const alive = b.active; const sp = alive ? Math.abs(b.y - y0) / Math.max(1, performance.now() - t0) * 1000 : 0; if (alive) b.destroy(); if (sp > 0) { window.__baseSpeed = sp; return true; } } return false; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "kill it: shield down, then the fatal core hits start the staged death (world REALLY slower during slow-mo)",
+    "eval": "(async () => { const g = window.game.scene.getScene('Game'); g.debugHitType('bossShield', 16); g.debugHitType('bossCore', 40); const dying = g.boss.state === 'dying'; const f = g.playfield; let slow = 0; for (let i = 0; i < 4; i++) { const b = g.bullets.fire(f.x + 60 + i * 90, f.bottom - 70, g.player.hue); if (!b) continue; const y0 = b.y; const t0 = performance.now(); await new Promise((r) => setTimeout(r, 300)); if (b.active) { slow = Math.abs(b.y - y0) / Math.max(1, performance.now() - t0) * 1000; b.destroy(); break; } } return [dying, slow > 0 && slow < window.__baseSpeed * 0.7]; })()",
     "expect": {
      "equals": [
       true,
@@ -681,8 +696,15 @@
     }
    },
    {
-    "name": "kill it: the fatal core hits start the staged death",
-    "eval": "(() => { const g = window.game.scene.getScene('Game'); const applied = g.debugHitType('bossCore', 30); return [applied >= 20, g.boss.state === 'dying', g.physics.world.timeScale < 1]; })()",
+    "name": "v4-M2 baseline: bullet speed at normal time (the slow-mo check compares against this)",
+    "eval": "(async () => { const g = window.game.scene.getScene('Game'); const f = g.playfield; window.__baseSpeed = 0; for (let i = 0; i < 6; i++) { const x = f.x + 40 + ((i * 137) % Math.max(1, f.width - 80)); const b = g.bullets.fire(x, f.bottom - 70, g.player.hue); if (!b) continue; const y0 = b.y; const t0 = performance.now(); await new Promise((r) => setTimeout(r, 350)); const alive = b.active; const sp = alive ? Math.abs(b.y - y0) / Math.max(1, performance.now() - t0) * 1000 : 0; if (alive) b.destroy(); if (sp > 0) { window.__baseSpeed = sp; return true; } } return false; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "kill it: the fatal core hits start the staged death (world REALLY slower during slow-mo)",
+    "eval": "(async () => { const g = window.game.scene.getScene('Game'); const applied = g.debugHitType('bossCore', 30); const dying = g.boss.state === 'dying'; const f = g.playfield; let slow = 0; for (let i = 0; i < 4; i++) { const b = g.bullets.fire(f.x + 60 + i * 90, f.bottom - 70, g.player.hue); if (!b) continue; const y0 = b.y; const t0 = performance.now(); await new Promise((r) => setTimeout(r, 300)); if (b.active) { slow = Math.abs(b.y - y0) / Math.max(1, performance.now() - t0) * 1000; b.destroy(); break; } } return [applied >= 20, dying, slow > 0 && slow < window.__baseSpeed * 0.7]; })()",
     "expect": {
      "equals": [
       true,
