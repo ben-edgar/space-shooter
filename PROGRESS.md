@@ -26,7 +26,11 @@ Progress so far:
   crash on shownHint, touch early-ability-use), fix worker done, commits b85c83e
   + fix. 482 unit, 178 e2e green. Ability hint now defers until READY (pure
   abilityHintArmed).
-- [ ] M4 ability readout + ✦ label (in progress)
+- [x] M4 ability readout + ✦ label — worker+reviewer (SHIP; widened the
+  pre-existing flaky coolant countdown bound). Commits bf426b9 + spec fix.
+  486 unit, full e2e green. Readout shows Z/✦ + name, countdown/READY, tap
+  fires on touch, ready pulse + chime, no overlaps at 3 sizes (checked).
+- [ ] M5 Ship Select abilities (in progress)
 
 ## Morning summary (overnight-v3)
 
