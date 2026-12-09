@@ -15,6 +15,7 @@ import { baseOf, onViewportResize } from '../ui/viewport.js';
 import { loadSave, saveGame, foldRun } from '../logic/save.js';
 import { dailyKey } from '../logic/daily.js';
 import { neonText } from '../ui/neonText.js';
+import { shareRun, layoutShare, destroyCopyBox } from '../ui/shareFlow.js';
 
 // Space-hold arming: a SPACE held during the final explosion must not skip
 // straight past this screen.
@@ -98,6 +99,10 @@ export default class GameOver extends Phaser.Scene {
     // this run (the per-date DAILY BEST — daily runs never touch the
     // global high score, so the HIGH SCORE line becomes the DAILY BEST).
     const dailyBestKey = daily ? dailyDateKey : null;
+    // v4-M10 fix: update()'s SPACE retry needs the key too (it used to
+    // reference the create() local and would throw on a daily keyboard
+    // retry) — carry it on the scene.
+    this.runDailyKey = dailyBestKey;
     const prevDailyBest = dailyBestKey
       ? (loaded.dailyBests?.[dailyBestKey] ?? 0) : 0;
     const newDailyBest = dailyBestKey
@@ -278,11 +283,41 @@ export default class GameOver extends Phaser.Scene {
     this.hangarButton.on('pointerdown', openHangar);
     this.hangarHit.on('pointerdown', openHangar);
 
+    // v4-M10 SHARE: the run's one-line brag (src/logic/share.js, pure) —
+    // S / the SHARE button copies or posts it. The result carries the ship
+    // id and the wave reached from the run's stats snapshot; a GameOver
+    // launched directly (e2e goto) simply degrades (share.js handles that).
+    this.shareResult = {
+      score: displayScore,
+      wave: runStats && typeof runStats.bestWave === 'number'
+        ? runStats.bestWave : undefined,
+      bestChain,
+      shipId: runStats && typeof runStats.shipId === 'string'
+        ? runStats.shipId : undefined,
+      daily,
+      dailyKey: dailyDateKey,
+    };
+    this.shareButton = this.add.text(0, 0,
+      this.touch ? 'TAP TO SHARE RUN' : 'S  SHARE RUN', {
+        fontFamily: 'monospace',
+        fontSize: '14px',
+        fontStyle: 'bold',
+        color: '#ffffff',
+      }).setOrigin(0.5).setDepth(2).setInteractive({ useHandCursor: true });
+    this.shareHit = this.add.zone(0, 0, 240, 48).setDepth(2)
+      .setInteractive({ useHandCursor: true });
+    const doShare = () => shareRun(this);
+    this.shareButton.on('pointerdown', doShare);
+    this.shareHit.on('pointerdown', doShare);
+
     this.layoutViewport();
     onViewportResize(this, () => this.layoutViewport());
 
     this.spaceKey = this.input.keyboard.addKey('SPACE');
     this.hangarKey = this.input.keyboard.addKey('H');
+    // v4-M10: S shares the run (S on the Title is Settings — a different
+    // scene; nothing else on this screen uses S).
+    this.shareKey = this.input.keyboard.addKey('S');
     // JustDown on the Key object avoids a second Phaser reference; the armed
     // timestamp keeps a held Space from skipping this screen.
     this.armedAt = this.time.now + ARM_DELAY_MS;
@@ -303,6 +338,9 @@ export default class GameOver extends Phaser.Scene {
         this.input.off('pointerdown', this.onTapRetry);
       });
     }
+    // The manual-copy box (if shown) is a DOM element; the scene switch
+    // away from here (retry, Hangar) must not leave it floating.
+    this.events.once('shutdown', () => destroyCopyBox(this));
   }
 
   /**
@@ -358,6 +396,8 @@ export default class GameOver extends Phaser.Scene {
     this.prompt.setPosition(base.cx, base.y + 690 + extra);
     this.hangarButton.setPosition(base.cx, base.y + 740 + extra);
     this.hangarHit.setPosition(base.cx, base.y + 740 + extra);
+    // v4-M10: SHARE row + toast + copy box (src/ui/shareFlow.js).
+    layoutShare(this, base, extra);
   }
 
   update(time) {
@@ -373,6 +413,11 @@ export default class GameOver extends Phaser.Scene {
       });
       return;
     }
+    if (time >= this.armedAt && Phaser.Input.Keyboard.JustDown(this.shareKey)) {
+      // v4-M10: S shares the run (button for touch); never retries.
+      shareRun(this);
+      return;
+    }
     if (time >= this.armedAt && Phaser.Input.Keyboard.JustDown(this.spaceKey)) {
       // Retry goes STRAIGHT back into a run with the SAME ship (M7 decision:
       // a faster loop — ship select is the Title's job, and the run's ship
@@ -380,7 +425,7 @@ export default class GameOver extends Phaser.Scene {
       // A daily retries AS a daily (fixed ship of the day again); the flag
       // is explicit so a previous start payload never lingers otherwise.
       this.scene.start('Game', this.isDaily
-        ? { daily: true, dailyKey: dailyBestKey ?? undefined } : {});
+        ? { daily: true, dailyKey: this.runDailyKey ?? undefined } : {});
     }
   }
 }

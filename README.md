@@ -76,7 +76,11 @@ Title ──Space / tap──▶ Ship Select ──START──▶ Game ──run
   equips and flies it; `Esc`/`P`/BACK returns to the Title.
 - **Game**: `P` (or the touch ▮▮ button) opens the **pause menu**.
 - **Game Over**: `Space`/tap retries with the SAME ship (straight into a
-  run — ship select is the Title's job); `H`/HANGAR spends the loot. A new
+  run — ship select is the Title's job); `H`/HANGAR spends the loot;
+  `S`/SHARE posts the run for friends — `HUEBREAKER — WAVE N — 48,210 PTS —
+  BEST CHAIN ×N — SHIP` plus the page address, via the system share sheet
+  when available, else copied to the clipboard (COPIED! toast), else shown
+  in a selectable box to copy by hand. A new
   high score **counts its score up** with a gold particle shimmer and a
   **NEW BEST!** flare (the shimmer and flourish respect Reduced Flashing).
 - **Hangar**: `Enter`/LAUNCH flies the equipped ship; `H`/`Esc`/BACK returns
@@ -369,6 +373,7 @@ chance and +2 shard value. Kills score by type (10 / 25 / 40 / 15 / 20 / 5 /
 | `M` | Mute |
 | `F` | Toggle fullscreen (or tap the corner button) |
 | `H` | Open the Hangar (from the Title and Game Over) |
+| `S` | Share the run (from Game Over; on the Title `S` is Settings) |
 | `D` | Start today's DAILY run (from the Title) |
 | `T` | Open the STATS screen (from the Title); replay the tutorial on the How-to-play screen |
 | `S` | Settings (from the Title) |
@@ -404,8 +409,9 @@ unlocked). Ship select is skipped; retry from Game Over re-flies the same
 daily. A daily's score never touches the global high score — it competes
 against its own **DAILY BEST** (shown on Game Over in place of the high
 score), and the last **seven** daily records are kept in the save
-(`dailyBests`, keyed `YYYY-MM-DD`). Dailies DO count toward the stats and
-the run count, like any other run.
+(`dailyBests`, keyed `YYYY-MM-DD`). Sharing a daily (Game Over `S`/SHARE)
+labels it `HUEBREAKER DAILY YYYY-MM-DD — …` with that date key. Dailies DO
+count toward the stats and the run count, like any other run.
 
 **Stats screen.** Press **T** (or tap **STATS**) on the Title to see the
 career readout (`src/scenes/Stats.js`): runs played, best wave reached,
