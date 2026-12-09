@@ -1,5 +1,18 @@
 # PROGRESS
 
+## Working notes (overnight-v4, in progress)
+
+Branch `overnight-v4` (pushed). v4 design committed (7afbeb1, "v4 design").
+Plan per OVERNIGHT-v4.md: M1 visible-viewport sizing (top priority), M2 four
+review bugs, M3 ability tutorial hint (E→Z), M4 ability readout, M5 Ship
+Select abilities, M6 boss name cards, M7 enemy callouts, M8 auto-pause,
+M9 haptics, M10 share, M11 Warden gap lane, M12 soundtrack overhaul. Each
+milestone: worker→reviewer→worker, full suite before commit+push, PROGRESS
+entry. Final QA, morning summary, one PR at the end.
+
+Progress so far:
+- [x] Step 0 branch, Step 1 design commit.
+
 ## Morning summary (overnight-v3)
 
 **HUEBREAKER v3 is complete.** All 12 milestones of `OVERNIGHT-v3.md` are built,
