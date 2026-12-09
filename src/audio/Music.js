@@ -48,6 +48,7 @@ const CROSSFADE_S = 0.25;
 export const DEFAULT_MUSIC_VOLUME = 0.6;
 
 let pendingId = null; // a track requested mid-bar, waiting for the flip
+let fadingFrom = null; // the track whose mix gain is ramping out (crossfade)
 let pendingSel = null; // its run selection (layers/bpm) rides along
 let runSel = null; // trackForRunWave() selection of the CURRENT track
 let chain = 0;
@@ -91,9 +92,11 @@ export function getState() {
     layerB: chainLayers.layerB,
     muted,
     musicVolume,
-    // Structurally 0 or 1 (one track, one scheduler), which is exactly what
-    // the "never stack two tracks" contract needs to prove.
+    // Structurally 0 or 1 (one track, one scheduler). During a crossfade
+    // BOTH mix gains are briefly audible by design — fadingTrack names the
+    // one ramping out, so the seam never claims more than is true.
     activeTracks: track ? [track] : [],
+    fadingTrack: fadingFrom,
     // Honesty for the e2e seam: whether the scheduler is actually running
     // and how many voices exist right now (bounded: each voice is stopped
     // within ~0.1 s of its step, so a leak would grow this monotonically).
@@ -149,6 +152,10 @@ function flipAt(t) {
   if (mixGain) {
     synth.rampMixGain(mixGain, t, 0, CROSSFADE_S);
     synth.disposeMixGain(mixGain, CROSSFADE_S);
+    // The old track is audible (fading) until the ramp finishes; the seam
+    // reports it so specs can tell a crossfade apart from a hard cut.
+    fadingFrom = track;
+    setTimeout(() => { fadingFrom = null; }, CROSSFADE_S * 1000 + 60);
   }
   track = pendingId;
   runSel = pendingSel;
@@ -253,6 +260,7 @@ function requestTrack(id, sel) {
     runSel = null;
     pendingId = null;
     pendingSel = null;
+    fadingFrom = null;
     return;
   }
   if (timer === null) {

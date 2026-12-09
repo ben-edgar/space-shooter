@@ -70,8 +70,9 @@ export default class GameOver extends Phaser.Scene {
     initMusic();
     setTrack(trackForScene('GameOver'));
     // v4-M12: the game-over sting, transposed into the key of whatever is
-    // still playing (the engine's current root — the menu key once the
-    // switch lands; recorded in the seam even without audio).
+    // still PLAYING (the menu flip is pending, so this sounds in the game
+    // theme's key — DESIGN: "in the key of what's playing"; recorded in
+    // the seam even without audio).
     playSting('gameOver');
     // Touch devices get the touch retry hint and tap-to-retry (M2).
     this.touch = isTouchDevice();

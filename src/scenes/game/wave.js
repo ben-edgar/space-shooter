@@ -131,9 +131,10 @@ export function startWave(scene, n, now) {
   scene.syncPhysicsPause();
   if (scene.attract) return; // Title backdrop: no card, no sound (M6 review)
   playSfx('waveStart');
-  // v4-M12: the ⚠ WARNING card opens with its warning sting (transposed
-  // into the key of the boss theme the engine is crossfading to); normal
-  // waves keep their blip only.
+  // v4-M12: the ⚠ WARNING card opens with its warning sting, transposed
+  // into the key of whatever is PLAYING (the flip to the boss theme is
+  // still pending at this moment — DESIGN: "in the key of what's
+  // playing"); normal waves keep their blip only.
   if (scene.waveIsBoss) playSting('warning');
   // M7: layered-stroke neon glow (same helper as PAUSED), no box artifact.
   // Boss waves warn in red ("⚠ WARNING"); normal waves keep the hue glow.
