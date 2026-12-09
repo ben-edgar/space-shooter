@@ -1,9 +1,11 @@
-// Scene input wiring: the ?pauseat debug auto-pause, the P key, the E
-// ability key (v3 M4), the fullscreen F key/button and the touch controls
-// (extracted from src/scenes/Game.js create() unchanged — M2 split).
+// Scene input wiring: the ?pauseat debug auto-pause, the P key, the Z
+// ability key (v3 M4, moved from E to Z in v4-M3), the fullscreen F key/button
+// and the touch controls (extracted from src/scenes/Game.js create() unchanged
+// — M2 split).
 import { pauseAtMs } from '../../urlOptions.js';
 import { wireFullscreen } from '../../ui/fullscreen.js';
 import { isTouchDevice } from '../../ui/touch.js';
+import { onViewportResize, playfieldOf } from '../../ui/viewport.js';
 import { wireTouchControls } from '../../ui/touchControls.js';
 import { tryUseAbility } from './ability.js';
 
@@ -21,17 +23,19 @@ export function wireSceneInput(scene) {
   if (!scene.attract) {
     scene.onPauseKey = () => scene.togglePause();
     scene.input.keyboard.on('keydown-P', scene.onPauseKey);
-    // E (v3 M4): the ship's ability. Keydown fires even while the world is
-    // frozen, so the eligibility gate inside tryUseAbility (pause, card
-    // screen, wave card, dead ship, cooldown, demo/attract) is what keeps
-    // the ability from firing at the wrong moment.
+    // Z (v3 M4, v4-M3 — was E): the ship's ability. Keydown fires even
+    // while the world is frozen, so the eligibility gate inside
+    // tryUseAbility (pause, card screen, wave card, dead ship, cooldown,
+    // demo/attract) is what keeps the ability from firing at the wrong
+    // moment. While the tutorial's ability hint is up, Z is that hint's
+    // own input key (src/logic/tutorial.js) and never triggers the skip.
     scene.onAbilityKey = () => tryUseAbility(scene, scene.time.now);
-    scene.input.keyboard.on('keydown-E', scene.onAbilityKey);
+    scene.input.keyboard.on('keydown-Z', scene.onAbilityKey);
     // The per-scene KeyboardPlugin drops listeners on shutdown anyway;
     // this explicit off is cheap insurance against a stale toggle.
     scene.events.once('shutdown', () => {
       scene.input.keyboard.off('keydown-P', scene.onPauseKey);
-      scene.input.keyboard.off('keydown-E', scene.onAbilityKey);
+      scene.input.keyboard.off('keydown-Z', scene.onAbilityKey);
     });
   }
 
@@ -57,12 +61,31 @@ export function wireSceneInput(scene) {
         scene.tryNovaFlip(scene.time.now);
       },
       onPause: () => scene.togglePause(),
-      // Ability button (v3 M4): same eligibility gate as the E key —
+      // Ability button (v3 M4): same eligibility gate as the Z key —
       // pause, cards, wave card, dead ship, cooldown all deny it.
       onAbility: () => tryUseAbility(scene, scene.time.now),
     });
     scene.flipButton = touch.flipButton;
     scene.pauseButton = touch.pauseButton;
     scene.abilityButton = touch.abilityButton;
+    // v4-M4: the top-left ability readout is a tap target too — tapping it
+    // takes the SAME path as the ✦ button (tryUseAbility's eligibility gate
+    // applies). A Zone covers ring + label + sub-line; being interactive it
+    // also keeps a steering drag from starting under it (hitTest check in
+    // touchControls.onDown). Keyboard play never sees it.
+    if (scene.abilityText && !scene.abilityText.destroyed) {
+      const hit = scene.add.zone(0, 0, 168, 64)
+        .setOrigin(0, 0).setDepth(11)
+        .setInteractive({ useHandCursor: true });
+      const placeHit = () => {
+        const f = playfieldOf(scene);
+        hit.setPosition(f.x + 20, f.y + 100);
+      };
+      placeHit();
+      onViewportResize(scene, placeHit);
+      scene.abilityReadoutHit = hit;
+      hit.on('pointerdown', () => tryUseAbility(scene, scene.time.now));
+      scene.events.once('shutdown', () => hit.off('pointerdown'));
+    }
   }
 }

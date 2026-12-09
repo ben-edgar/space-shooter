@@ -3,8 +3,13 @@
 // that replaces the formation. The rotation is bosses[(wave/5 - 1) % 3]
 // and each loop adds +30% hp. No Phaser here so it can be tested in Node.
 
-/** The "⚠ WARNING" intro card duration before a boss flies in (ms). */
-export const BOSS_WARNING_MS = 1500;
+/**
+ * The "⚠ WARNING" intro card duration before a boss flies in (ms).
+ * v4-M6: 1.5 s → 2.6 s — the card now carries the boss NAME and hint,
+ * which need a beat longer to read. The boss still does not attack (and
+ * does not even exist) until the card ends (launchWave → spawnBossWave).
+ */
+export const BOSS_WARNING_MS = 2600;
 /** Every boss attack is telegraphed with a flash this long (ms). */
 export const BOSS_TELEGRAPH_MS = 400;
 /** Boss fly-in duration after the WARNING card (ms). */
@@ -166,6 +171,83 @@ export const BOSS_DEFS = {
  * Twin Gate, wave 10 the Warden, wave 15 the Hive Queen, then the loop.
  */
 export const BOSS_ROTATION = ['twinGate', 'warden', 'hiveQueen'];
+
+/**
+ * The one-line hue-rule hint under the boss NAME on the WARNING card
+ * (DESIGN v4-M6), keyed by boss id and phrased in the game's hue language.
+ * Pure data so tests (and the scene) never hardcode it.
+ */
+export const BOSS_HINTS = {
+  twinGate: 'BREAK BOTH PYLONS — EACH HAS ITS OWN HUE',
+  warden: 'WAIT FOR THE SHIELD TO DROP — THEN MATCH AND FIRE',
+  hiveQueen: 'MATCH THE GLOW — EACH SEGMENT FLIPS ITS OWN HUE',
+};
+
+/** Standard Roman numerals (1–3999), greedy over the classic table. */
+const ROMAN_TABLE = [
+  [1000, 'M'], [900, 'CM'], [500, 'D'], [400, 'CD'],
+  [100, 'C'], [90, 'XC'], [50, 'L'], [40, 'XL'],
+  [10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I'],
+];
+
+/**
+ * The Roman numeral for n (1–3999; clamped, 0 or junk → null).
+ * @param {number} n
+ * @returns {?string}
+ */
+export function romanNumeral(n) {
+  const v = Math.floor(n);
+  if (!Number.isFinite(v) || v < 1 || v > 3999) return null;
+  let rest = v;
+  let out = '';
+  for (const [value, numeral] of ROMAN_TABLE) {
+    while (rest >= value) {
+      out += numeral;
+      rest -= value;
+    }
+  }
+  return out;
+}
+
+/**
+ * The hint line for a boss wave, or null for a non-boss wave (and
+ * defensively for a rotation id with no hint). Pure so the WARNING card
+ * and the tests read the same table.
+ * @param {number} wave
+ * @returns {?string}
+ */
+export function bossHintForWave(wave) {
+  const id = bossIdForWave(wave);
+  return id == null ? null : (BOSS_HINTS[id] ?? null);
+}
+
+/**
+ * The loop suffix for a boss wave, or null while the first rotation runs.
+ * Uses the SAME loop rule as the hp scaling (bossLoopForWave — 0 for
+ * waves 5/10/15, 1 for 20/25/30, ...), so the card name and the hp always
+ * agree: from wave 20 on the suffix is the loop number + 1 in Roman
+ * numerals ("TWIN GATE II", "HIVE QUEEN III", ...).
+ * @param {number} wave
+ * @returns {?string} null, 'II', 'III', ...
+ */
+export function bossLoopSuffix(wave) {
+  const loop = bossLoopForWave(wave);
+  return loop < 1 ? null : romanNumeral(loop + 1);
+}
+
+/**
+ * The card name for a boss wave: the def's name plus the loop suffix from
+ * the second rotation on ("TWIN GATE", then "TWIN GATE II" at wave 20),
+ * or null for a non-boss wave.
+ * @param {number} wave
+ * @returns {?string}
+ */
+export function bossNameForWave(wave) {
+  const def = bossForWave(wave);
+  if (!def) return null;
+  const suffix = bossLoopSuffix(wave);
+  return suffix == null ? def.name : `${def.name} ${suffix}`;
+}
 
 /**
  * Is this wave a boss wave? Boss waves are the multiples of 5 from wave 5
@@ -392,6 +474,34 @@ export function sweepWallXs(x0, x1, spacing, gapCenter, gapHalfWidth) {
     out.push(x);
   }
   return out;
+}
+
+/**
+ * The ACTUAL open span of a sweep wall around its gap centre: the interval
+ * between the nearest bullet left of the centre and the nearest one right
+ * of it (clamped to the wall bounds when a side has no bullet). This is the
+ * gap the player really stands in — the exclusion zone is
+ * `gapHalfWidth`, but the bullets sit on a `spacing` grid, so the real
+ * opening varies from 2*gapHalfWidth up to 2*gapHalfWidth+spacing
+ * (averaging ~96 px on the def's 52/34 numbers). v4-M11: the telegraph
+ * LANE and NOTCH are drawn at exactly this width, so the marker always
+ * matches the bullets. Pure so tests pin the geometry.
+ * @param {number} x0 wall start x
+ * @param {number} x1 wall end x
+ * @param {number} spacing px between bullets
+ * @param {number} gapCenter the gap centre for this volley
+ * @param {number} gapHalfWidth half the open span around the centre
+ * @returns {{left: number, right: number, width: number}}
+ */
+export function sweepGapSpan(x0, x1, spacing, gapCenter, gapHalfWidth) {
+  const xs = sweepWallXs(x0, x1, spacing, gapCenter, gapHalfWidth);
+  let left = x0;
+  let right = x1;
+  for (const x of xs) {
+    if (x <= gapCenter) left = x;
+    else { right = x; break; }
+  }
+  return { left, right, width: right - left };
 }
 
 /**

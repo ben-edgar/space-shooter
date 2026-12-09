@@ -1,6 +1,6 @@
 [
  {
-  "name": "music: menus play the menu track, switching never stacks two tracks",
+  "name": "M12 music: menus play the menu track, switching never stacks two tracks",
   "viewport": "small",
   "query": "scene=Title&tutorial=0",
   "steps": [
@@ -30,7 +30,7 @@
    },
    {
     "name": "live voice set is bounded (no orphan oscillators)",
-    "waitFor": "new Promise(r=>setTimeout(()=>r(window.__musicState().voices <= 48),3000))",
+    "waitFor": "new Promise(r=>setTimeout(()=>r(window.__musicState().voices <= 64),3000))",
     "timeout": 8000
    },
    {
@@ -73,55 +73,181 @@
       true
      ]
     }
+   },
+   {
+    "name": "game over fired its gameOver sting (seam, in the key of what's playing)",
+    "waitFor": "window.__musicState().stings.includes('gameOver')",
+    "timeout": 3000
    }
   ]
  },
  {
-  "name": "music: Game plays the game track, boss waves the boss track, back to game after",
+  "name": "M12 music: waves 1/6/11/16 play the four DIFFERENT sector themes (id + bpm + layers)",
   "viewport": "small",
-  "query": "scene=Game&seed=1&god=1&tutorial=0",
+  "query": "scene=Game&seed=1&god=1&tutorial=0&wave=1",
   "steps": [
    {
-    "waitFor": "window.game.scene.getScene('Game').waveCardStart === null",
+    "name": "wave 1 (sector 1): AZURE DRIFT at 112, wave-1 layers (drums+bass)",
+    "waitFor": "window.game.scene.getScene('Game') && window.game.scene.getScene('Game').waveNumber === 1",
+    "timeout": 10000
+   },
+   {
+    "wait": 400
+   },
+   {
+    "eval": "(() => { const s = window.__musicState(); return [s.track, s.bpm, s.layers.join(','), s.activeTracks.length <= 1]; })()",
+    "expect": {
+     "equals": [
+      "azure",
+      112,
+      "drums,bass",
+      true
+     ]
+    }
+   },
+   {
+    "name": "wave 3 (sector 1): SAME theme, layers grew to drums+bass+arp+hook",
+    "goto": "scene=Game&seed=1&god=1&tutorial=0&wave=3"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game') && window.game.scene.getScene('Game').waveNumber === 3",
+    "timeout": 10000
+   },
+   {
+    "wait": 400
+   },
+   {
+    "eval": "(() => { const s = window.__musicState(); return [s.track, s.layers.join(',')]; })()",
+    "expect": {
+     "equals": [
+      "azure",
+      "drums,bass,arp,hook"
+     ]
+    }
+   },
+   {
+    "name": "wave 6 (sector 2): ROSE PULSE at 124 — a DIFFERENT track",
+    "goto": "scene=Game&seed=1&god=1&tutorial=0&wave=6"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game') && window.game.scene.getScene('Game').waveNumber === 6",
+    "timeout": 10000
+   },
+   {
+    "wait": 400
+   },
+   {
+    "eval": "(() => { const s = window.__musicState(); return [s.track, s.bpm]; })()",
+    "expect": {
+     "equals": [
+      "rose",
+      124
+     ]
+    }
+   },
+   {
+    "name": "wave 11 (sector 3): EMERALD DEEP at 96 — a DIFFERENT track",
+    "goto": "scene=Game&seed=1&god=1&tutorial=0&wave=11"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game') && window.game.scene.getScene('Game').waveNumber === 11",
+    "timeout": 10000
+   },
+   {
+    "wait": 400
+   },
+   {
+    "eval": "(() => { const s = window.__musicState(); return [s.track, s.bpm]; })()",
+    "expect": {
+     "equals": [
+      "emerald",
+      96
+     ]
+    }
+   },
+   {
+    "name": "wave 16 (sector 4): AMBER GRIND at 138 — a DIFFERENT track",
+    "goto": "scene=Game&seed=1&god=1&tutorial=0&wave=16"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game') && window.game.scene.getScene('Game').waveNumber === 16",
+    "timeout": 10000
+   },
+   {
+    "wait": 400
+   },
+   {
+    "eval": "(() => { const s = window.__musicState(); return [s.track, s.bpm]; })()",
+    "expect": {
+     "equals": [
+      "amber",
+      138
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "M12 music: boss waves 5/10/15 play the three DIFFERENT boss themes, and the WARNING card fires the warning sting",
+  "viewport": "small",
+  "query": "scene=Game&seed=1&god=1&tutorial=0&wave=5",
+  "steps": [
+   {
+    "name": "the WARNING card is up and the warning sting fired with it (seam flag)",
+    "waitFor": "window.game.scene.getScene('Game') && window.game.scene.getScene('Game').waveCardStart !== null",
+    "timeout": 10000
+   },
+   {
+    "eval": "window.__musicState().stings.includes('warning')",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "wave 5 (Twin Gate): GATEKEEPER at 148, full layers",
+    "waitFor": "window.game.scene.getScene('Game') && window.game.scene.getScene('Game').waveNumber === 5 && window.game.scene.getScene('Game').waveCardStart === null",
     "timeout": 10000
    },
    {
     "wait": 300
    },
    {
-    "eval": "[window.__musicState().track, window.__musicState().activeTracks.length <= 1]",
+    "eval": "(() => { const s = window.__musicState(); return [s.track, s.bpm, s.layers.length, s.activeTracks.length <= 1]; })()",
     "expect": {
      "equals": [
-      "game",
+      "gate",
+      148,
+      5,
       true
      ]
     }
    },
    {
-    "goto": "scene=Game&wave=5"
+    "name": "wave 10 (the Warden): IRON CHOIR at 152 — a DIFFERENT boss track",
+    "goto": "scene=Game&seed=1&god=1&tutorial=0&wave=10"
    },
    {
-    "waitFor": "window.game.scene.getScene('Game') && window.game.scene.getScene('Game').waveNumber === 5",
+    "waitFor": "window.game.scene.getScene('Game') && window.game.scene.getScene('Game').waveNumber === 10",
     "timeout": 10000
    },
    {
-    "wait": 300,
-    "_comment": "the poll lands within a frame or two of the WARNING card"
+    "wait": 300
    },
    {
-    "eval": "[window.__musicState().track, window.__musicState().activeTracks.length <= 1]",
+    "eval": "(() => { const s = window.__musicState(); return [s.track, s.bpm]; })()",
     "expect": {
      "equals": [
-      "boss",
-      true
+      "warden",
+      152
      ]
     }
    },
    {
-    "goto": "scene=Game&wave=6"
+    "name": "wave 15 (Hive Queen): QUEEN'S SWARM at 156 — a DIFFERENT boss track",
+    "goto": "scene=Game&seed=1&god=1&tutorial=0&wave=15"
    },
    {
-    "waitFor": "window.game.scene.getScene('Game') && window.game.scene.getScene('Game').waveNumber === 6",
+    "waitFor": "window.game.scene.getScene('Game') && window.game.scene.getScene('Game').waveNumber === 15",
     "timeout": 10000
    },
    {
@@ -130,14 +256,72 @@
    {
     "eval": "window.__musicState().track",
     "expect": {
-     "equals": "game"
-    },
-    "_comment": "non-boss waves go back to the game track"
+     "equals": "hive"
+    }
+   },
+   {
+    "eval": "window.__musicState().bpm",
+    "expect": {
+     "equals": 156
+    }
    }
   ]
  },
  {
-  "name": "music: chain layers \u2014 >=5 layer A, >=10 layer B (via ?chain=)",
+  "name": "M12 music: a boss kill fires the victory sting and returns to the next sector's theme (bar-line crossfade, one track throughout)",
+  "viewport": "small",
+  "query": "scene=Game&seed=7&god=1&tutorial=0&wave=5",
+  "steps": [
+   {
+    "name": "the fight begins; unlock audio with a real gesture (the flip below must run through the live scheduler)",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); if (g.boss && g.boss.state === 'fighting') { g.invulnUntil = g.time.now + 600000; return true; } return false; })()",
+    "timeout": 12000
+   },
+   {
+    "press": "Space"
+   },
+   {
+    "waitFor": "window.__musicState().schedulerRunning === true",
+    "timeout": 5000
+   },
+   {
+    "name": "the boss theme is playing (Gatekeeper)",
+    "waitFor": "window.__musicState().track === 'gate'",
+    "timeout": 5000
+   },
+   {
+    "name": "kill it through the damage pipeline: both pylons, then the core",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); g.debugHitType('bossPylon', 12, (e) => e === g.boss.left); g.debugHitType('bossPylon', 12, (e) => e === g.boss.right); return g.debugHitType('bossCore', 25) >= 20; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "the core died: the VICTORY sting fired (seam flag)",
+    "waitFor": "window.__musicState().stings.includes('victory')",
+    "timeout": 5000
+   },
+   {
+    "name": "the death sequence finishes",
+    "waitFor": "window.game.scene.getScene('Game').boss.cleared === true",
+    "timeout": 8000
+   },
+   {
+    "name": "ONE track active at every sample FOR the whole change (sampled from the kill through the bar-line flip)",
+    "eval": "(async () => { let ok = true; for (let i = 0; i < 16; i++) { const s = window.__musicState(); if (s.activeTracks.length !== 1) { ok = false; break; } await new Promise((r) => setTimeout(r, 250)); } return ok; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "sector music returns: wave 6's ROSE PULSE at 124 (crossfaded at a bar line)",
+    "waitFor": "window.__musicState().track === 'rose' && window.__musicState().bpm === 124",
+    "timeout": 10000
+   }
+  ]
+ },
+ {
+  "name": "M12 music: chain layers still build on top — >=5 layer A, >=10 layer B (via ?chain=)",
   "viewport": "small",
   "query": "scene=Game&seed=1&god=1&chain=5&tutorial=0",
   "steps": [
@@ -300,6 +484,196 @@
      "equals": [
       false,
       false
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "M12 motif: the sector backdrop motif follows the palette (id, per-sector budget, depth, low alpha)",
+  "viewport": "small",
+  "query": "scene=Game&seed=1&god=1&tutorial=0&wave=1",
+  "steps": [
+   {
+    "name": "wave 1 (sector 1): AZURE DRIFT's azure-wisps, built at the run start",
+    "waitFor": "window.game.scene.getScene('Game') && window.game.scene.getScene('Game').waveNumber === 1 && window.game.scene.getScene('Game').motif !== null",
+    "timeout": 10000
+   },
+   {
+    "name": "wait out the 1s fade-in so the settled alphas are the real ones",
+    "wait": 1400
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.motifId, g.motif.items.length, g.motif.items.every((i) => i.go.depth === -13), Math.round(Math.max(...g.motif.items.map((i) => i.go.alpha)) * 1000) / 1000, g.motif.items.length <= 20]; })()",
+    "expect": {
+     "equals": [
+      "azure-wisps",
+      6,
+      true,
+      0.13,
+      true
+     ]
+    },
+    "_comment": "id, count within MOTIF_BUDGET, every object at depth -13 (below the starfield), max settled alpha 0.13 on a soft texture (readability)"
+   },
+   {
+    "name": "wave 6 (sector 2): ROSE NEBULA's rose-petals, 12 objects",
+    "goto": "scene=Game&seed=1&god=1&tutorial=0&wave=6"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game') && window.game.scene.getScene('Game').waveNumber === 6 && window.game.scene.getScene('Game').motif !== null",
+    "timeout": 10000
+   },
+   {
+    "wait": 1400
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.motifId, g.motif.items.length, Math.round(Math.max(...g.motif.items.map((i) => i.go.alpha)) * 1000) / 1000, g.motif.items.length <= 20]; })()",
+    "expect": {
+     "equals": [
+      "rose-petals",
+      12,
+      0.18,
+      true
+     ]
+    }
+   },
+   {
+    "name": "wave 11 (sector 3): EMERALD DEPTHS' emerald-depths (grid + bubbles), 8 objects",
+    "goto": "scene=Game&seed=1&god=1&tutorial=0&wave=11"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game') && window.game.scene.getScene('Game').waveNumber === 11 && window.game.scene.getScene('Game').motif !== null",
+    "timeout": 10000
+   },
+   {
+    "wait": 1400
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.motifId, g.motif.items.length, g.motif.items.some((i) => i.kind === 'grid'), g.motif.items.length <= 20]; })()",
+    "expect": {
+     "equals": [
+      "emerald-depths",
+      8,
+      true,
+      true
+     ]
+    },
+    "_comment": "the faint static grid is part of the motif"
+   },
+   {
+    "name": "wave 16 (sector 4): AMBER WASTES' amber-shimmer (bands + silhouettes), 8 objects",
+    "goto": "scene=Game&seed=1&god=1&tutorial=0&wave=16"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game') && window.game.scene.getScene('Game').waveNumber === 16 && window.game.scene.getScene('Game').motif !== null",
+    "timeout": 10000
+   },
+   {
+    "wait": 1400
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.motifId, g.motif.items.length, g.motif.items.length <= 20]; })()",
+    "expect": {
+     "equals": [
+      "amber-shimmer",
+      8,
+      true
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "M12 motif: the motif SWAPS at the sector boundary (crossfade within budget), and a boss wave keeps its sector's motif",
+  "viewport": "small",
+  "query": "scene=Game&seed=1&god=1&tutorial=0&wave=4",
+  "steps": [
+   {
+    "name": "wave 4 up and past its card",
+    "waitFor": "window.game.scene.getScene('Game') && window.game.scene.getScene('Game').waveNumber === 4 && window.game.scene.getScene('Game').waveCardStart === null",
+    "timeout": 10000
+   },
+   {
+    "name": "nuke the formation until the upgrade screen rises",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); if (!g.upgradeScreen && g.waveCardStart === null) { const ts = [...new Set(g.enemies.group.getChildren().filter((e) => e.active).map((e) => e.type))]; for (const t of ts) g.debugHitType(t, 9); } return !!g.upgradeScreen; })()",
+    "timeout": 30000
+   },
+   {
+    "name": "wait for the cards to finish fading in before picking",
+    "waitFor": "(() => { const s = window.game.scene.getScene('Game').upgradeScreen; return s !== null && s.hitAreas[0].alpha > 0.9; })()",
+    "timeout": 5000
+   },
+   {
+    "name": "pick card 1: wave 5 is the boss — still sector 1, so the motif must NOT change under the WARNING card",
+    "press": "1"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').waveNumber === 5 && window.game.scene.getScene('Game').waveCardStart !== null",
+    "timeout": 10000
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.waveIsBoss, g.motifId, g.motifOutgoing === null]; })()",
+    "expect": {
+     "equals": [
+      true,
+      "azure-wisps",
+      true
+     ]
+    },
+    "_comment": "boss waves keep the sector's motif (no swap, no outgoing fade)"
+   },
+   {
+    "name": "the boss is fighting; kill it through the damage pipeline (pylons, then the core)",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.boss && g.boss.state === 'fighting'; })()",
+    "timeout": 15000
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); g.debugHitType('bossPylon', 12, (e) => e === g.boss.left); g.debugHitType('bossPylon', 12, (e) => e === g.boss.right); return g.debugHitType('bossCore', 25) >= 20; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "the death sequence finishes and the upgrade screen comes up (still azure — the flip rides wave 6's startWave)",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.boss && g.boss.cleared === true && g.upgradeScreen !== null; })()",
+    "timeout": 15000
+   },
+   {
+    "name": "wait for the cards, then pick: wave 6 opens sector 2",
+    "waitFor": "(() => { const s = window.game.scene.getScene('Game').upgradeScreen; return s !== null && s.hitAreas[0].alpha > 0.9; })()",
+    "timeout": 5000
+   },
+   {
+    "press": "1"
+   },
+   {
+    "name": "the boundary flip: rose-petals in, azure-wisps crossfading out, together still within the 20-object budget",
+    "waitFor": "window.game.scene.getScene('Game').waveNumber === 6 && window.game.scene.getScene('Game').motifOutgoing !== null",
+    "timeout": 10000
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.motifId, g.motifOutgoing.id, g.motif.items.length + g.motifOutgoing.items.length, g.motif.items.length + g.motifOutgoing.items.length <= 20]; })()",
+    "expect": {
+     "equals": [
+      "rose-petals",
+      "azure-wisps",
+      18,
+      true
+     ]
+    }
+   },
+   {
+    "name": "1.4s later the crossfade is done: only the rose motif is left",
+    "waitFor": "window.game.scene.getScene('Game').motifOutgoing === null",
+    "timeout": 5000
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.motifId, g.motif.items.length]; })()",
+    "expect": {
+     "equals": [
+      "rose-petals",
+      12
      ]
     }
    }

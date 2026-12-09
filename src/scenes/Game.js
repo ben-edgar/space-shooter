@@ -13,8 +13,9 @@ import { isDemoMode, isDailyMode, requestedWave } from '../urlOptions.js';
 import { dailyKey } from '../logic/daily.js';
 import { startLives } from '../logic/ships.js';
 import { initSfx } from '../audio/Sfx.js';
-import { initMusic } from '../audio/Music.js';
+import { initMusic, playSting } from '../audio/Music.js';
 import { syncMusic } from './game/music.js';
+import { updateSectorMotif } from './game/backdropMotif.js';
 import { wireMuteToggle } from '../audio/muteKey.js';
 import { onViewportResize, playfieldOf } from '../ui/viewport.js';
 import { clamp } from '../logic/layout.js';
@@ -50,15 +51,16 @@ import { noteWaveCleared, runStatsSnapshot } from './game/runstats.js';
 import { bossBlocksWaveClear, onBulletHitBossPart } from './game/boss.js';
 import { showUpgradeScreen, applyForcedStacks } from './game/cards.js';
 import { updateDrone } from './game/drone.js';
+import { tickCallouts } from './game/callouts.js';
 import { maybeStartDive } from './game/dive.js';
-import { pauseGame, resumeFromPause, layoutPauseOverlay } from './game/pause.js';
+import { pauseGame, resumeFromPause, layoutPauseOverlay, wireAutoPause } from './game/pause.js';
 import { wireSceneInput } from './game/input.js';
 import {
   updateAbilityHud, maybeAutoUseAbility, debugAbilityRecharge,
   tryUseAbility,
 } from './game/ability.js';
 import {
-  maybeStartTutorial, tutorialTick,
+  maybeStartTutorial, tutorialTick, resetTutorial,
 } from './game/tutorial.js';
 import {
   hitStopGate, noteFrameTime, tickFpsOverlay, buildFpsOverlay,
@@ -100,6 +102,14 @@ export default class Game extends Phaser.Scene {
     // setup (gesture-gated; sounds render on the first play after a gesture,
     // silent no-ops before that and in headless/broken audio).
     this.starfield = new Starfield(this);
+    // v4-M12 sector backdrop motif: rebuilt from scratch on every create
+    // (scene restarts keep the instance but destroy its objects), first
+    // built by setSectorMotif via startWave -> applySectorPalette below.
+    // Seams: motifId / motif.items / motifOutgoing (e2e + screenshots).
+    this.motif = null;
+    this.motifOutgoing = null;
+    this.motifId = null;
+    this.motifLast = undefined;
     initSfx();
     // v3-M9: the music engine (gesture-gated; the track itself follows the
     // wave via syncMusic polled in update — the attract backdrop never owns
@@ -157,6 +167,11 @@ export default class Game extends Phaser.Scene {
     // P key, ?pauseat seam, fullscreen and touch controls (input.js).
     wireSceneInput(this);
 
+    // v4-M8: auto-pause when the player leaves (tab hidden / window blur)
+    // mid-run — demo/attract and the card screen are suppressed in the
+    // pure gate (src/logic/pause.js shouldAutoPause).
+    wireAutoPause(this);
+
     // Lay everything out against the playfield rect and keep it there through
     // window resizes (EXPAND mode changes the canvas size live). Clear the
     // cached rect first: this scene instance survives restarts, so a stale
@@ -174,7 +189,10 @@ export default class Game extends Phaser.Scene {
     // v3-M11 first-run tutorial: a fresh save (tutorialDone false) runs the
     // three gated hints during wave 1 — the pure state machine and the bar
     // live in src/scenes/game/tutorial.js; ?tutorial=0 opts out for tests
-    // and screenshots.
+    // and screenshots. v4-M2: EVERY run first wipes any tutorial leftovers
+    // (a run quit mid-hint must not leak state into this one or the Title's
+    // attract backdrop) before the show/skip decision.
+    resetTutorial(this);
     maybeStartTutorial(this, runSave);
 
     // v3-M12: the ?fps=1 frame-time overlay (top-right under the HUD,
@@ -240,6 +258,18 @@ export default class Game extends Phaser.Scene {
       if (this.waveCardSubText) {
         for (const layer of this.waveCardSubText) {
           layer.setPosition(cx, cy + 44);
+        }
+      }
+      // v4-M6 boss name card: name 48 px under the label, hint 78 px
+      // under it (startWave placed them at field-centre +8 / +38).
+      if (this.waveCardNameText) {
+        for (const layer of this.waveCardNameText) {
+          layer.setPosition(cx, cy + 48);
+        }
+      }
+      if (this.waveCardHintText) {
+        for (const layer of this.waveCardHintText) {
+          layer.setPosition(cx, cy + 78);
         }
       }
     }
@@ -335,20 +365,29 @@ export default class Game extends Phaser.Scene {
     // The starfield keeps drifting through cards, freezes and respawns —
     // scroll it before any early return.
     this.starfield.update(time);
+    // v4-M12: the sector backdrop motif drifts on the same clock as the
+    // starfield — through the WAVE cards and the upgrade screen, frozen
+    // only by a real pause (the early return above).
+    updateSectorMotif(this, time);
 
     // v3-M11 first-run tutorial: advance the current hint's gate against
     // the ship's live state (move distance / shots / hue) every frame.
     tutorialTick(this);
 
-    if (this.upgradeScreen) return;
-
-    // v3-M9 music: the track follows the wave (boss on the WARNING card),
-    // the key follows the sector and the chain layers follow the chain.
-    // Polled here — never from events — so the pause→Settings overlay
-    // (menu track) hands the game/boss track back on the first resumed
-    // frame, and switching can never stack two tracks (the engine stops
-    // the previous scheduler inside setTrack).
+    // v3-M9 music (v4-M12: the soundtrack follows the wave via
+    // trackForRunWave): the track follows the wave (boss theme on the ⚠
+    // WARNING card), the layers follow the wave-in-sector and the chain
+    // layers follow the chain. Polled here — never from events — so the
+    // pause→Settings overlay (menu track) hands the game track back on the
+    // first resumed frame, and switching can never stack two tracks (the
+    // engine flips pending tracks at the bar line).
     if (!this.attract) syncMusic(this);
+
+    // v4-M12: the music poll KEEPS RUNNING under the upgrade cards — a
+    // boss kill must hand the run back to the next wave's sector theme
+    // while the player is still picking (the engine crossfades at the
+    // bar line). Everything below stays frozen.
+    if (this.upgradeScreen) return;
 
     // Debug seam (?pauseat=<ms>): auto-pause once, for pause screenshots.
     if (this.autoPauseAt !== null && time >= this.autoPauseAt) {
@@ -467,6 +506,9 @@ export default class Game extends Phaser.Scene {
     }
     maybeStartDive(this, time);
     updateDrone(this, time);
+    // v4-M7 first-encounter enemy callouts: expire/follow the live label,
+    // show the next queued one when free.
+    tickCallouts(this, time);
     // Shards (M6): spin, magnet drift and collection. The pickup radius is
     // the run's (Magnet stacks) times the SAVE's permanent Magnetism track.
     this.shardPickups.update(
@@ -498,6 +540,10 @@ export default class Game extends Phaser.Scene {
       // v3-M10: the wave cleared — count it for the missions/stats (clean
       // clears, boss tallies); runs through here exactly once per clear.
       noteWaveCleared(this);
+      // v4-M12: the wave-clear sting, in the key of what's playing. Boss
+      // waves skip it — their celebration is the victory sting at death.
+      // Attract/demo backdrops stay silent.
+      if (!this.attract && !this.waveIsBoss) playSting('waveClear');
       // Soft rumble marks the wave-clear moment (not a per-kill shake).
       this.shake(SHAKE_WAVE_CLEAR_MS, SHAKE_WAVE_CLEAR_INTENSITY);
       // v3-M12: burst + "WAVE CLEAR" slide; the upgrade card below waits
@@ -652,7 +698,7 @@ export default class Game extends Phaser.Scene {
   notePlayerBulletMiss(bullet) { noteBulletMiss(this, bullet); }
 
   /**
-   * v3 M4: fire the ship's ability if it is ready (E key / touch button
+   * v3 M4: fire the ship's ability if it is ready (Z key / touch button
    * go through the same gate). Returns whether it fired.
    * @param {number} [time] scene time in ms
    */

@@ -202,6 +202,10 @@ export function flashChainBreak(scene) {
     ease: 'Quad.easeOut',
     onComplete: () => {
       scene.chainBreakFlash = false;
+      // v4-M2: hand the text back at FULL alpha — the fade is over and the
+      // next chain must show it visible (updateChainHud also restores alpha,
+      // but resetting here keeps the object's state honest while hidden).
+      text.setAlpha(1);
       text.setColor('#ffffff');
       text.setVisible(false);
     },

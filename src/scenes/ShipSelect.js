@@ -20,9 +20,12 @@ import { isTouchDevice } from '../ui/touch.js';
 import { baseOf, onViewportResize } from '../ui/viewport.js';
 import { neonText } from '../ui/neonText.js';
 import { SHIPS, shipById, normalizeUnlocked, isUnlocked } from '../logic/ships.js';
+import { abilityFor, abilityLineText, abilityOneLiner } from '../logic/abilities.js';
+import AbilityDemo from '../entities/abilityDemo.js';
 import { loadSave, saveGame } from '../logic/save.js';
 import Starfield from '../entities/Starfield.js';
 import { buildRingTexture } from '../entities/Player.js';
+import { buildBulletTexture } from '../entities/Bullets.js';
 import { buildShipTextures, SHIP_DRAW } from '../entities/shipTextures.js';
 
 // Stat-bar normalisation ranges: wide enough that every ship reads clearly
@@ -70,6 +73,7 @@ export default class ShipSelect extends Phaser.Scene {
     this.starfield = new Starfield(this);
     buildShipTextures(this);
     buildRingTexture(this);
+    buildBulletTexture(this); // for the Wasp fan in the ability demo (v4-M5)
 
     // Highlight starts on the equipped ship (so re-entering the screen
     // remembers the last choice).
@@ -127,6 +131,15 @@ export default class ShipSelect extends Phaser.Scene {
     this.descText = this.add.text(0, 0, '', {
       fontFamily: 'monospace', fontSize: '14px', color: '#9aa0b4',
     }).setOrigin(0.5).setDepth(CARD_DEPTH + 1);
+    // v4-M5: the ability line (name + cooldown) and its one-liner, both
+    // from src/logic/abilities.js. Exposed for the e2e text checks.
+    this.abilityText = this.add.text(0, 0, '', {
+      fontFamily: 'monospace', fontSize: '16px', fontStyle: 'bold',
+      color: '#22e6ff',
+    }).setOrigin(0.5).setDepth(CARD_DEPTH + 1);
+    this.abilityDescText = this.add.text(0, 0, '', {
+      fontFamily: 'monospace', fontSize: '12px', color: '#c9d2e8',
+    }).setOrigin(0.5).setDepth(CARD_DEPTH + 1);
     this.priceText = this.add.text(0, 0, '', {
       fontFamily: 'monospace', fontSize: '14px', color: '#ffd23f',
     }).setOrigin(0.5).setDepth(CARD_DEPTH + 1);
@@ -172,6 +185,10 @@ export default class ShipSelect extends Phaser.Scene {
         fontFamily: 'monospace', fontSize: '13px', color: '#9aa0b4',
       }).setOrigin(0.5).setDepth(CARD_DEPTH + 1);
 
+    // v4-M5: the looping ability demo on the big hull preview (pooled
+    // sprites/tweens, stopped on every selection change and on shutdown).
+    this.demo = new AbilityDemo(this);
+
     wireMuteToggle(this);
     wireFullscreen(this);
 
@@ -188,6 +205,7 @@ export default class ShipSelect extends Phaser.Scene {
 
     this.events.once('shutdown', () => {
       if (this.lockedFlashTimer) this.lockedFlashTimer.remove(false);
+      this.demo.stop();
     });
   }
 
@@ -284,6 +302,10 @@ export default class ShipSelect extends Phaser.Scene {
     else this.big.clearTint();
     for (const layer of this.nameText) layer.setText(ship.name.toUpperCase());
     this.descText.setText(ship.desc);
+    // v4-M5: ability name + cooldown and one-liner, straight from the table.
+    const ab = abilityFor(ship.id);
+    this.abilityText.setText(abilityLineText(ab));
+    this.abilityDescText.setText(abilityOneLiner(ab));
     this.priceText.setText(locked
       ? `LOCKED — ${ship.price} ◆ IN THE HANGAR`
       : (ship.price === 0 ? 'FREE — YOUR STARTER' : 'UNLOCKED'));
@@ -299,6 +321,9 @@ export default class ShipSelect extends Phaser.Scene {
     // Special badge in the desc line keeps Prism/Bulwark readable.
     if (ship.special === 'altHue') this.descText.setText(`${ship.desc}  [ALT HUES]`);
     else if (ship.special === 'shieldStart') this.descText.setText(`${ship.desc}  [STARTS SHIELDED]`);
+
+    // Restart the looping demo for the newly highlighted ship.
+    this.demo.setShip(ship.id, () => ({ x: this.big.x, y: this.big.y }));
   }
 
   /** Set one bar's fill fraction (bar fill widths are in layoutViewport). */
@@ -315,6 +340,9 @@ export default class ShipSelect extends Phaser.Scene {
   /** Place everything against the base rect; re-run on every resize. */
   layoutViewport() {
     const base = baseOf(this);
+    // A resize mid-demo re-lays the hull out: reset the demo's tweens and
+    // sprites, but keep the loop running (stop() would kill it for good).
+    this.demo.relayout();
     for (const layer of this.title) layer.setPosition(base.cx, base.y + 100);
 
     // Ship row: four slots across the base, arrows at the flanks.
@@ -332,17 +360,19 @@ export default class ShipSelect extends Phaser.Scene {
     this.ring.setPosition(selected.sprite.x, selected.sprite.y);
 
     // Detail panel.
-    this.big.setPosition(base.cx, base.y + 490);
+    this.big.setPosition(base.cx, base.y + 470);
     for (const layer of this.nameText) {
-      layer.setPosition(base.cx, base.y + 585);
+      layer.setPosition(base.cx, base.y + 565);
     }
-    this.descText.setPosition(base.cx, base.y + 622);
-    this.priceText.setPosition(base.cx, base.y + 650);
+    this.descText.setPosition(base.cx, base.y + 598);
+    this.abilityText.setPosition(base.cx, base.y + 630);
+    this.abilityDescText.setPosition(base.cx, base.y + 653);
+    this.priceText.setPosition(base.cx, base.y + 682);
 
     // Stat bars, stacked: label right-aligned left of a 170px track.
     const barX = base.cx - 60;
     ['speed', 'lives', 'fire'].forEach((key, i) => {
-      const y = base.y + 695 + i * 26;
+      const y = base.y + 716 + i * 26;
       const bar = this.bars[key];
       bar.label.setPosition(barX - 12, y);
       bar.track.setPosition(barX, y);
@@ -351,11 +381,11 @@ export default class ShipSelect extends Phaser.Scene {
 
     // START + BACK + prompt.
     for (const layer of this.startButton) {
-      layer.setPosition(base.cx, base.y + 830);
+      layer.setPosition(base.cx, base.y + 842);
     }
-    this.startHit.setPosition(base.cx, base.y + 830);
-    this.lockedFlash.setPosition(base.cx, base.y + 770);
-    this.backButton.setPosition(base.cx, base.y + 890);
+    this.startHit.setPosition(base.cx, base.y + 842);
+    this.lockedFlash.setPosition(base.cx, base.y + 800);
+    this.backButton.setPosition(base.cx, base.y + 898);
     this.prompt.setPosition(base.cx, base.y + 200);
   }
 

@@ -76,7 +76,11 @@ Title ──Space / tap──▶ Ship Select ──START──▶ Game ──run
   equips and flies it; `Esc`/`P`/BACK returns to the Title.
 - **Game**: `P` (or the touch ▮▮ button) opens the **pause menu**.
 - **Game Over**: `Space`/tap retries with the SAME ship (straight into a
-  run — ship select is the Title's job); `H`/HANGAR spends the loot. A new
+  run — ship select is the Title's job); `H`/HANGAR spends the loot;
+  `S`/SHARE posts the run for friends — `HUEBREAKER — WAVE N — 48,210 PTS —
+  BEST CHAIN ×N — SHIP` plus the page address, via the system share sheet
+  when available, else copied to the clipboard (COPIED! toast), else shown
+  in a selectable box to copy by hand. A new
   high score **counts its score up** with a gold particle shimmer and a
   **NEW BEST!** flare (the shimmer and flourish respect Reduced Flashing).
 - **Hangar**: `Enter`/LAUNCH flies the equipped ship; `H`/`Esc`/BACK returns
@@ -85,8 +89,11 @@ Title ──Space / tap──▶ Ship Select ──START──▶ Game ──run
 ### Boss waves
 
 Every 5th wave (5, 10, 15, 20, …) is a **boss wave**: the formation is
-replaced by a boss that appears behind a 1.5 s red "⚠ WARNING" card, flies
-in, and holds the top third of the screen while it sways side-to-side. A
+replaced by a boss that appears behind a 2.6 s red "⚠ WARNING" card — the
+card names the boss (TWIN GATE, THE WARDEN, HIVE QUEEN, with a loop number
+like "HIVE QUEEN II" from wave 20 on) and a one-line hint on how to beat it
+— which then flies in and holds the top third of the screen while it sways
+side-to-side. A
 segmented health bar pinned under the HUD shows the boss's total hp across
 its parts, each segment colored by part. Every attack is telegraphed with a
 400 ms flash before it fires, and every shot obeys the fair-fire rules
@@ -170,7 +177,10 @@ forces the wave modifier — both skip the seeded roll and work on any wave.
 ### Pause menu
 
 `P` (or the touch pause button) freezes the world and raises a menu:
-**RESUME**, **SETTINGS** and **QUIT TO HANGAR**. Keyboard: `↑`/`↓` (`W`/`S`)
+**RESUME**, **SETTINGS** and **QUIT TO HANGAR**. The game also pauses
+**itself** when you leave mid-run — tab hidden, app switch or window blur —
+so you never come back to a lost life (it never auto-resumes; you resume
+from the menu; never in demo mode or over the upgrade cards). Keyboard: `↑`/`↓` (`W`/`S`)
 move the cursor, `Space`/`Enter` confirms, or use the direct keys **`R`
 (resume)** and **`Q` (quit)**; `P` still toggles. On touch, every row is a
 ≥44 px tap target. **Quitting mid-run still banks the run**: the shards
@@ -182,7 +192,8 @@ shows the run at a glance: **SCORE · ◆ shards · WAVE · LIVES** under PAUSED
 ### Settings
 
 From the Title press **`S`** (or tap SETTINGS), or pick **SETTINGS** in the
-pause menu. Five rows, all keyboard- and touch-operable:
+pause menu. Five rows — six where the browser has the Vibration API — all
+keyboard- and touch-operable:
 
 - **SFX VOLUME (0–100 %)** — `←`/`→` steps by 10 %, or tap the slider to
   set it; a test chime plays on every change so the level is audible. The
@@ -202,6 +213,10 @@ pause menu. Five rows, all keyboard- and touch-operable:
   (player hit, boss death, the wave-start flash) while keeping small enemy-local
   flashes, and clamps shake to at most 30 %. The GameOver new-best moment
   stays calm too (count-up without the shimmer). Default off.
+- **VIBRATION ON/OFF** (phones with `navigator.vibrate` only) — short
+  buzzes on losing a life, a boss kill, using your ability and the ability
+  coming off cooldown. Default on; never in demo/attract mode or while the
+  page is hidden.
 
 All three apply to the **next run** (the volumes apply immediately) — noted
 on screen. BACK (`Esc`/`H` or the button) returns to whatever opened it.
@@ -220,35 +235,45 @@ touch-operable with ≥44 px targets.
 ### Music
 
 The soundtrack is **synthesized in code with the Web Audio API** — no audio
-files, no libraries. A lookahead scheduler (25 ms tick, 100 ms horizon) runs
-16-step sequencer patterns (pure data in `src/logic/music.js`) through
-oscillators and a noise buffer:
+files, no libraries. A lookahead scheduler runs every track's step patterns
+(pure data in `src/logic/soundtrack.js`, with the menu's in
+`src/logic/music.js`) through oscillators, filters and a noise buffer. Each
+run's track follows the journey:
 
-- **Menu** (92 bpm) — ambient pad + sparse bell; plays under the Title, ship
-  select, Hangar, How to Play, Settings and Game Over.
-- **Game** (128 bpm) — bass + arp + hats; its **key rotates with the sector**
-  (A → G → C → D with the palette cycle), so each sector sounds a little
-  different.
-- **Boss** (140 bpm) — driving bass + toms; starts the moment the boss's
-  "⚠ WARNING" card appears and gives way to the game track on the next
-  non-boss wave.
-- **Chain layers** — the game track builds with your hue chain: at **chain
-  ≥ 5** an extra octave arp joins, at **chain ≥ 10** a shimmer floats on top
-  (both drop out the instant the chain breaks).
+- **A theme per sector** — AZURE DRIFT (airy, 112 bpm, A aeolian), ROSE
+  NEBULA (warm pulse, 124, F♯ dorian), EMERALD DEPTHS (deep and dark, 96,
+  C phrygian), AMBER WASTES (driving and gritty, 138, D minor). Each has
+  its own groove, bass, lead timbre and a repeating hook, in **A → B → A′
+  sections** (8 bars each) with drum fills at phrase ends. From sector 5 on
+  the four themes cycle **+8 bpm with an extra layer**, so loops still feel
+  new. The track **builds within a sector**: wave 1 is drums+bass, later
+  waves add the arp, the lead hook and the pad. Each sector also gets a
+  quiet code-drawn background motif (wisps, petals, grid+bubbles, heat
+  bands) behind the starfield.
+- **A theme per boss** — TWIN GATE ("Gatekeeper", 148), THE WARDEN ("Iron
+  Choir", 152), HIVE QUEEN ("Queen's Swarm", 156), with a **warning sting**
+  on the ⚠ card and a **victory sting** when the boss dies.
+- **Stings** for wave clear, a new best score and game over, always in the
+  key of whatever is playing.
+- **Menu** (92 bpm) — ambient pad + bells under the Title and every menu
+  screen.
+- **Chain layers** ride on top of the run's track: at **chain ≥ 5** an extra
+  octave arp joins, at **chain ≥ 10** a shimmer floats on top (both drop out
+  the instant the chain breaks).
 
-Switching scenes **stops the previous track immediately** — two tracks can
-never stack. Audio starts only after your first key press or tap (browsers
-block sound before a user gesture), the music **suspends when the tab is
-hidden**, and **`M` mutes both** the music and the sound effects.
-`window.__musicState()` exposes the active track / layers / mute as an
-e2e seam.
+Track changes land **on a bar line with a 250 ms crossfade** — never two
+tracks stacked, never a note cut off mid-way. Audio starts only after your
+first key press or tap (browsers block sound before a user gesture), the
+music **suspends when the tab is hidden**, and **`M` mutes both** the music
+and the sound effects. `window.__musicState()` exposes the active track /
+pending track / layers / stings / mute as an e2e seam.
 
 ### How to play screen
 
 Press **`?`** (Shift + `/` — it collides with no other key) or tap **HOW TO
 PLAY** on the Title. One screen, drawn in code: the rules (hue matching
 first) plus the controls for your device — the keyboard table
-(`←→`/`AD`, `Space`, `X`/`Shift`, `E`, `P`, `M`, `F`) on non-touch devices,
+(`←→`/`AD`, `Space`, `X`/`Shift`, `Z`, `P`, `M`, `F`) on non-touch devices,
 the touch hints (drag, hold, ◆, ✦, ▮▮, tap) on touch devices (`?touch=1`
 counts as touch). `Esc`/`H` or a tap closes it. The screen also has a
 **TUTORIAL** row (or press **`T`**) that replays the first-run hints from
@@ -256,9 +281,12 @@ wave 1 (see below) without touching the rest of the save.
 
 ### First-run tutorial
 
-The first time you start a run (fresh save), wave 1 teaches the three core
+The first time you start a run (fresh save), wave 1 teaches the four core
 inputs with a caption bar under the play field: **MOVE** (until you steer
-30 px), **FIRE** (until you shoot) and **MATCH THE HUE** (until you flip).
+30 px), **FIRE** (until you shoot), **MATCH THE HUE** (until you flip) and
+**USE YOUR ABILITY** (until the ship's ability fires — `Z` on keyboard, the
+**✦** button on touch; a pulsing gold ring points at the ✦ button and the
+hint's second line explains the readiness ring).
 While a hint is waiting, the world runs at **0.4× speed** — bullets crawl
 and no new dives start — and hands back to full speed the moment the hint
 is done. **Any other key or tapping SKIP** dismisses every hint at once.
@@ -268,7 +296,7 @@ any time. `?tutorial=0` opts out entirely (used by the test suite).
 
 ### Abilities
 
-Every ship has one **active ability** on a cooldown, fired with **`E`** (or
+Every ship has one **active ability** on a cooldown, fired with **`Z`** (or
 the **✦ button** bottom-left on touch). A cooldown ring around the indicator
 under SCORE (and around the touch button) fills as it recharges — gold when
 ready. The ability never fires while the world is frozen (pause menu, upgrade
@@ -359,13 +387,14 @@ chance and +2 shard value. Kills score by type (10 / 25 / 40 / 15 / 20 / 5 /
 | `←` `→` or `A` `D` | Move |
 | `Space` | Fire (hold for auto-fire) |
 | `X` or `Shift` | Flip hue (magenta ⇄ cyan) |
-| `E` | Ship ability (see Abilities; cooldown ring under SCORE) |
+| `Z` | Ship ability (see Abilities; cooldown ring under SCORE) |
 | `P` | Pause (opens the pause menu; `P` again resumes) |
 | `R` / `Q` | While paused: resume / quit to the Hangar (banks the run) |
 | `↑` `↓` + `Space` | While paused: walk the pause menu and confirm |
 | `M` | Mute |
 | `F` | Toggle fullscreen (or tap the corner button) |
 | `H` | Open the Hangar (from the Title and Game Over) |
+| `S` | Share the run (from Game Over; on the Title `S` is Settings) |
 | `D` | Start today's DAILY run (from the Title) |
 | `T` | Open the STATS screen (from the Title); replay the tutorial on the How-to-play screen |
 | `S` | Settings (from the Title) |
@@ -401,8 +430,9 @@ unlocked). Ship select is skipped; retry from Game Over re-flies the same
 daily. A daily's score never touches the global high score — it competes
 against its own **DAILY BEST** (shown on Game Over in place of the high
 score), and the last **seven** daily records are kept in the save
-(`dailyBests`, keyed `YYYY-MM-DD`). Dailies DO count toward the stats and
-the run count, like any other run.
+(`dailyBests`, keyed `YYYY-MM-DD`). Sharing a daily (Game Over `S`/SHARE)
+labels it `HUEBREAKER DAILY YYYY-MM-DD — …` with that date key. Dailies DO
+count toward the stats and the run count, like any other run.
 
 **Stats screen.** Press **T** (or tap **STATS**) on the Title to see the
 career readout (`src/scenes/Stats.js`): runs played, best wave reached,

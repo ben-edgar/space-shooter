@@ -23,29 +23,72 @@ export const COOLANT_MAX_TIER = 2;
 
 /**
  * The ability table, one entry per ship (keyed by ship id). `key` is the
- * trigger key for documentation; the scene wires `E` for all ships.
+ * trigger key for documentation; the scene wires `Z` for all ships (v4-M3).
  */
 export const ABILITIES = [
   {
-    shipId: 'whisper', id: 'dash', name: 'DASH', key: 'E',
+    shipId: 'whisper', id: 'dash', name: 'DASH', key: 'Z',
     cdMs: 8000, distancePx: 240, iFramesMs: 250, dashMs: 110,
   },
   {
-    shipId: 'wasp', id: 'hueBurst', name: 'HUE BURST', key: 'E',
+    shipId: 'wasp', id: 'hueBurst', name: 'HUE BURST', key: 'Z',
     cdMs: 10000, shots: 12,
   },
   {
-    shipId: 'bulwark', id: 'aegisWall', name: 'AEGIS WALL', key: 'E',
+    shipId: 'bulwark', id: 'aegisWall', name: 'AEGIS WALL', key: 'Z',
     cdMs: 12000, invulnMs: 4000,
   },
   {
-    shipId: 'prism', id: 'huePulse', name: 'HUE PULSE', key: 'E',
+    shipId: 'prism', id: 'huePulse', name: 'HUE PULSE', key: 'Z',
     cdMs: 9000, damage: 2,
   },
 ];
 
 /** Hue Burst fan: total spread in degrees, symmetric around straight up. */
 export const HUE_BURST_SPREAD_DEG = 120;
+
+/**
+ * v4-M5: the one-line description shown under the ability name on Ship
+ * Select, keyed by ability id. Pure data; the scene never hardcodes these.
+ */
+export const ABILITY_ONE_LINERS = {
+  dash: 'A QUICK DODGE WITH BRIEF INVULNERABILITY',
+  hueBurst: 'A 12-SHOT FAN OF ALTERNATING HUES',
+  aegisWall: '4 SECONDS OF INVULNERABILITY',
+  huePulse: 'DAMAGES EVERY ENEMY OF YOUR HUE',
+};
+
+/**
+ * The one-line description of an ability (v4-M5), or '' for unknown ones.
+ * @param {?object} def an ABILITIES entry
+ * @returns {string}
+ */
+export function abilityOneLiner(def) {
+  if (!def) return '';
+  return ABILITY_ONE_LINERS[def.id] ?? '';
+}
+
+/**
+ * The cooldown label from the table: `CD 8s` — the number always comes from
+ * cdMs, never hardcoded.
+ * @param {?object} def an ABILITIES entry
+ * @returns {string}
+ */
+export function abilityCooldownLabel(def) {
+  if (!def) return '';
+  return `CD ${def.cdMs / 1000}s`;
+}
+
+/**
+ * The full ability line on Ship Select (v4-M5): `DASH — CD 8s` — name and
+ * cooldown from the table.
+ * @param {?object} def an ABILITIES entry
+ * @returns {string}
+ */
+export function abilityLineText(def) {
+  if (!def) return '';
+  return `${def.name} — ${abilityCooldownLabel(def)}`;
+}
 
 /**
  * The ability of a ship, or null for an unknown ship id.
@@ -171,6 +214,56 @@ export function closestDiverDistance(shipX, shipY, divers) {
     if (dist < best) best = dist;
   }
   return Number.isFinite(best) ? best : null;
+}
+
+/**
+ * v4-M4 readout label: the trigger key plus the ability name — `Z DASH` on
+ * keyboard, `✦ DASH` on touch (device-aware, like the tutorial hint text).
+ * @param {?object} def an ABILITIES entry (null -> empty label)
+ * @param {boolean} touch isTouchDevice()'s answer
+ * @returns {string}
+ */
+export function abilityReadoutLabel(def, touch) {
+  if (!def) return '';
+  return `${touch ? '✦' : def.key} ${def.name}`;
+}
+
+/**
+ * The charging countdown label: seconds left with ONE decimal ("6.4s").
+ * Negative/NaN remaining clamps to "0.0s" (the caller shows READY instead).
+ * @param {number} remainingMs ms until the ability is ready again
+ * @returns {string}
+ */
+export function abilityCountdownText(remainingMs) {
+  const seconds = Math.max(0, remainingMs) / 1000;
+  return `${seconds.toFixed(1)}s`;
+}
+
+/**
+ * The sub-line under the ability name (v4-M4): the countdown while charging,
+ * the word `READY` at full charge (and for a fresh run, where the ready
+ * timestamp is missing). The scene paints READY gold (#ffd75e).
+ * @param {number} remainingMs ms until ready (non-finite = never charged)
+ * @returns {string} "6.4s"-style countdown or "READY"
+ */
+export function abilityReadoutSub(remainingMs) {
+  if (Number.isFinite(remainingMs) && remainingMs > 0) {
+    return abilityCountdownText(remainingMs);
+  }
+  return 'READY';
+}
+
+/**
+ * v4-M4: should the off-cooldown gold pulse + chime fire this frame? True
+ * exactly once per USE, when a charging ability turns ready — never at run
+ * start (the armed flag is only set when the ability fires, and the caller
+ * disarms it here). Pure: the scene passes a bag with `abilityChargeArmed`.
+ * @param {{abilityChargeArmed?: boolean}|null} state the scene (or test bag)
+ * @param {boolean} ready is the ability ready right now
+ * @returns {boolean}
+ */
+export function abilityReadyPulseDue(state, ready) {
+  return Boolean(state && state.abilityChargeArmed === true && ready);
 }
 
 /**

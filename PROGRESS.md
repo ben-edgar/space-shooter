@@ -1,5 +1,155 @@
 # PROGRESS
 
+## Morning summary (overnight-v4)
+
+**HUEBREAKER v4 is complete.** All 12 milestones of `OVERNIGHT-v4.md` are
+built on branch `overnight-v4` with worker → reviewer → worker chains (every
+FIX-FIRST verdict enforced and re-verified) plus a Final QA pass. Final state,
+just run: **569 Node unit tests and 204 e2e specs, all passing**, zero page
+errors. ~59 QA screenshots at desktop / phone / phone-landscape taken and
+inspected; two visual issues found and fixed (ability readout back-plate,
+opaque Settings dim). v3 saves load with nothing lost (no format change —
+`metEnemies` and `settings.vibration` ride the v3 payload).
+
+**What got built:**
+- **M1 — visible-viewport sizing (the Firefox bug).** The canvas now lives in
+  a `#game-shell` sized from `window.visualViewport` (width/height/offsets,
+  never larger than the window, same-origin parent intersection, hostile
+  inputs clamped, never below 1 px) in a pure `src/logic/viewport.js`, wired
+  by `src/ui/viewportSizing.js` (vv resize/scroll, window resize, orientation,
+  fullscreen, +100/+400 ms settle re-checks, 250 ms poll). Chrome/desktop
+  look unchanged (verified by before/after shots).
+- **M2 — four review bugs.** Slow-mo inversion fixed (`world.timeScale = 1 /
+  fraction`; specs now measure real bullet px/s), tutorial state fully reset
+  on every run, CHAIN text alpha restored after breaks, GameOver daily flag
+  set from every result.
+- **M3 — the tutorial teaches the ability.** Key **E → Z** everywhere; a
+  fourth gated hint (per-ship text, pulsing gold ring on ✦ on touch, readout
+  glow, "GOLD MEANS READY" sub-line) that DEFERS until the ability is ready.
+- **M4 — obvious ability readout.** "Z DASH"/"✦ DASH", live countdown,
+  gold READY, tap-the-readout fires on touch, labelled ✦ button, ready
+  pulse + jsfxr chime; dark back-plate (Final QA) keeps it readable over
+  dense waves.
+- **M5 — Ship Select sells the ability.** Name + one-liner + CD from the
+  ability table, and a looping 2.4 s demo per ship on the hull preview.
+- **M6 — boss name cards.** The WARNING card names the boss and how to beat
+  it ("BREAK BOTH PYLONS — EACH HAS ITS OWN HUE"), loop suffixes from wave 20,
+  card 1.5 → 2.6 s.
+- **M7 — enemy introductions.** First-meeting callouts (flinker/guardian/
+  miner/elite, once per save, `metEnemies`), How to Play ENEMIES section.
+- **M8 — auto-pause.** Tab hidden / app switch / window blur opens the pause
+  menu mid-run (never auto-resume; suppressed in demo/cards); deadlines stay
+  pause-shifted. Fixed a real resume crash found on the way.
+- **M9 — haptics.** Vibration on ability use/ready, life lost, boss kill;
+  Settings VIBRATION row (feature-detected, saved, default on).
+- **M10 — share.** SHARE button + `S` on Game Over: pure `shareText()`
+  ("HUEBREAKER — WAVE 14 — 48,210 PTS — BEST CHAIN ×9 — WASP", daily dated),
+  navigator.share → clipboard "COPIED!" → selectable fallback box. Fixed a
+  pre-existing daily-retry crash.
+- **M11 — the Warden's gap, telegraphed.** A steady gold lane + wall notch
+  track the ping-pong gap through the whole telegraph (bullet-accurate width),
+  ▲ glyph with colorblind marks, Reduced-Flashing safe, wall unchanged.
+- **M12 — the soundtrack.** Four sector themes (Azure Drift 112 / Rose Pulse
+  124 / Emerald Deep 96 / Amber Grind 138 — distinct tempo, mode, groove,
+  timbre, hooks) + three boss themes + five stings, A/B/A′ sections with
+  fills, per-wave layer build, sector-5+ twist, bar-line crossfades (never
+  stacked), sector name on the wave card, per-sector background motifs.
+  "Soundtrack" section in DESIGN.md says what to listen for.
+
+**What to try first:** `python3 -m http.server 8080` → fresh save: the
+tutorial's new fourth hint (Z / ✦); wave 5's named WARNING card; a daily run
+then SHARE on Game Over; Settings → VIBRATION on a phone; `?wave=1/6/11/16`
+for the four sector themes and `?wave=5/10/15` for the three boss tracks;
+hide the tab mid-run to see auto-pause.
+
+**Still rough (known, non-blocking):**
+- The framed-parent viewport math assumes the frame FILLS the parent document
+  (documented in DESIGN v4-M1); a partially-offscreen iframe isn't handled.
+- Embedded deployments pause when the parent frame takes focus (recoverable;
+  arguably right).
+- `scripts/shot.sh` can't screenshot HowTo at 844x390 after ~3 s (headless
+  `Page.captureScreenshot` timeout — tool quirk, not the game: the loop runs
+  56 fps, no page errors, a 2 s capture works; the QA shot exists).
+- Emerald grid motif is static (a scrolling TileSprite blew a perf frame);
+  documented in code.
+- abilities.json's coolant check is timing-bound (bound widened once).
+- Stings don't duck the music (separate bus; deliberate, reviewed).
+
+**Blocked:** nothing.
+
+**3 next ideas:**
+1. Daily leaderboards-by-ghost: replay the best daily's input trace as a
+   translucent rival (the save already stores runs; the daily seed is fair).
+2. A codex screen for enemies/bosses/modifiers met so far (M7's metEnemies
+   is the seed; stats already track most of the rest).
+3. Gamepad support + remappable keys (input is centralized enough).
+
+**PR:** https://github.com/ben-edgar/space-shooter/pull/8 (opened; not merged)
+
+## Working notes (overnight-v4, in progress)
+
+Branch `overnight-v4` (pushed). v4 design committed (7afbeb1, "v4 design").
+Plan per OVERNIGHT-v4.md: M1 visible-viewport sizing (top priority), M2 four
+review bugs, M3 ability tutorial hint (E→Z), M4 ability readout, M5 Ship
+Select abilities, M6 boss name cards, M7 enemy callouts, M8 auto-pause,
+M9 haptics, M10 share, M11 Warden gap lane, M12 soundtrack overhaul. Each
+milestone: worker→reviewer→worker, full suite before commit+push, PROGRESS
+entry. Final QA, morning summary, one PR at the end.
+
+Progress so far:
+- [x] Step 0 branch, Step 1 design commit (7afbeb1).
+- [x] M1 visible-viewport sizing — worker+reviewer (verdict SHIP), commits
+  6b1799f + 6536efe (review fix: negative offsets clamp, framed-parent
+  simplification documented in DESIGN). Orchestrator also fixed an M1-introduced
+  flake in fullwidth.json (resize event sometimes unseen by the shell sizing;
+  the 250ms poll now always re-applies; 8/8 green after). 479 unit tests,
+  full e2e suite green at the time (will re-verify after M2).
+- [x] M2 four review bugs — worker+reviewer (SHIP), commits e0cfb30 + review
+  fix (tutorialSaved reset, shutdown guard). Slow-mo now measured in real px/s
+  by specs; 479 unit + 175 e2e green. Note: abilities.json flaked once in a
+  full-suite run (timing; 3/3 in isolation, green in full re-run).
+- [x] M3 ability tutorial hint + E→Z — worker+reviewer (FIX-FIRST: resetTutorial
+  crash on shownHint, touch early-ability-use), fix worker done, commits b85c83e
+  + fix. 482 unit, 178 e2e green. Ability hint now defers until READY (pure
+  abilityHintArmed).
+- [x] M4 ability readout + ✦ label — worker+reviewer (SHIP; widened the
+  pre-existing flaky coolant countdown bound). Commits bf426b9 + spec fix.
+  486 unit, full e2e green. Readout shows Z/✦ + name, countdown/READY, tap
+  fires on touch, ready pulse + chime, no overlaps at 3 sizes (checked).
+- [x] M5 Ship Select abilities — worker+reviewer (SHIP, no findings beyond
+  cosmetic). Commit 295add0. 488 unit, 179 e2e green.
+- [x] M6 boss name cards — worker+reviewer (SHIP, clean). Commit e38ddd6.
+  Card now 2.6s with name + hue-rule hint + loop suffix (rule pinned to the
+  hp loop). 492 unit, 180 e2e green.
+- [x] M7 enemy callouts — worker+reviewer (SHIP; fix: callout deadline now
+  pause-shifted). Commits 9dea02b + fix. 503 unit, 185 e2e green. metEnemies
+  rides v3 save; HowTo ENEMIES section lists met + starters (firstWave<=5).
+- [x] M8 auto-pause — worker+reviewer (SHIP; fix: waveCardSubText pause hide).
+  Commits 6aead08 + fix. Worker also fixed a real pre-existing crash (null
+  enemyCallout target in shiftTimestamps, introduced by the M7 review fix).
+  514 unit, 190 e2e green. Note for README/Final QA: embedded deployments
+  pause when the parent frame takes focus (recoverable, by design).
+- [x] M9 haptics — worker+reviewer (SHIP; comment fixes only). Commit
+  4282881 + comment fix. 528 unit, 194 e2e green. Note: headless Chrome DOES
+  expose navigator.vibrate (no-op), so the 6-row Settings is the common test
+  path; default-true is behaviorally identical to touch-default (fires are
+  feature-gated).
+- [x] M10 share a run — worker+reviewer (FIX-FIRST: clipboard toast layout
+  crash — fixed + spec strengthened; scene-shutdown guards). Commits de7607f
+  + fix. Worker also fixed a pre-existing daily-retry ReferenceError.
+  542 unit, 198 e2e green. Chain-0 omits the BEST CHAIN segment (documented).
+- [x] M11 Warden gap lane — worker+reviewer (FIX-FIRST: lane died 200ms into
+  the telegraph + churn; fixed with fired-guard + lane.at at fire + per-frame
+  re-projection of pending lanes + defer/death consistency + spec step that
+  catches it). Commits 8d706e6 + fix. 543 unit, 200 e2e green.
+- [x] M12 soundtrack overhaul — 3 workers + 2 reviewers (both SHIP after
+  fixes). M12a engine/data (40cc6d1 + cd3d70a), M12b motifs + DESIGN
+  Soundtrack section (3afe633 + review fix). 4 sector themes + 3 boss themes
+  + 5 stings, A/B/A' sections, per-wave layers, bar-line crossfade, sector
+  motifs. 569 unit, 204 e2e green.
+- [x] ALL MILESTONES DONE — Final QA next.
+
+
 ## Morning summary (overnight-v3)
 
 **HUEBREAKER v3 is complete.** All 12 milestones of `OVERNIGHT-v3.md` are built,

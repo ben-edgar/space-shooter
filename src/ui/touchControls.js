@@ -13,6 +13,7 @@
 import { playfieldOf, onViewportResize } from './viewport.js';
 import { clamp } from '../logic/layout.js';
 import { PLAYFIELD_MARGIN } from '../logic/playfield.js';
+import { abilityFor } from '../logic/abilities.js';
 import {
   flipButtonRect, pauseButtonRect, abilityButtonRect, isInDragZone,
   FLIP_BUTTON_RADIUS, ABILITY_BUTTON_RADIUS, PAUSE_BUTTON_SIZE,
@@ -121,6 +122,16 @@ export function wireTouchControls(scene, handlers) {
       hitAreaCallback: Phaser.Geom.Circle.Contains,
       useHandCursor: true,
     });
+  // v4-M4: the ability's name (9px caps, already uppercase in the table)
+  // under the ✦ glyph — INSIDE the circle (the star only reaches 15px of the
+  // 36px radius) so it never clips at the canvas's bottom edge.
+  const abilityButtonLabel = scene.add.text(0, 0,
+    abilityFor(scene.shipId)?.name ?? '', {
+    fontFamily: 'monospace',
+    fontSize: '9px',
+    color: '#ffffff',
+  }).setOrigin(0.5, 0.5).setAlpha(0.75).setDepth(BTN_DEPTH);
+  scene.abilityButtonLabel = abilityButtonLabel;
 
   const place = () => {
     // v3 M1a: the buttons pin to the CANVAS corners (the playfield spans the
@@ -133,6 +144,8 @@ export function wireTouchControls(scene, handlers) {
     // v3 M4: the ability button mirrors the flip button on the LEFT edge.
     const a = abilityButtonRect({ x: 0, bottom: height });
     abilityButton.setPosition(a.cx, a.cy);
+    // v4-M4: the name sits under the glyph, inside the button circle.
+    abilityButtonLabel.setPosition(a.cx, a.cy + 23);
     abilityButtonRing.clear(); // the arc is redrawn per frame; keep placement sane
     const p = pauseButtonRect({ right: width, y: field.y });
     pauseButton.setPosition(p.x + p.width / 2, p.y + p.height / 2);
@@ -212,6 +225,8 @@ export function wireTouchControls(scene, handlers) {
     abilityButton.off('pointerdown');
     abilityButtonRing.destroy();
     scene.abilityButtonRing = null;
+    abilityButtonLabel.destroy();
+    scene.abilityButtonLabel = null;
   });
 
   return { flipButton, pauseButton, abilityButton };

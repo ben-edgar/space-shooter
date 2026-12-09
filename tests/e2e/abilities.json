@@ -1,6 +1,6 @@
 [
  {
-  "name": "abilities whisper: E dashes 240px toward facing with i-frames, a second E within the 8s cooldown does nothing, debugAbilityRecharge flips it ready again",
+  "name": "abilities whisper: Z dashes 240px toward facing with i-frames, a second Z within the 8s cooldown does nothing, debugAbilityRecharge flips it ready again",
   "viewport": "small",
   "query": "scene=Game&ship=whisper&god=1&seed=7&tutorial=0",
   "steps": [
@@ -19,8 +19,15 @@
       0,
       0,
       0,
-      "DASH"
+      "Z DASH"
      ]
+    }
+   },
+   {
+    "name": "v4-M4: the readout label is the key + name on keyboard, and the sub-line reads READY at run start",
+    "eval": "window.game.scene.getScene('Game').abilitySubText.text",
+    "expect": {
+     "equals": "READY"
     }
    },
    {
@@ -33,7 +40,7 @@
     }
    },
    {
-    "press": "E"
+    "press": "Z"
    },
    {
     "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.player.sprite.x < window.__abx0 - 100, g.abilityReadyAt > 0, g.abilityUses === 1, g.invulnUntil > 0]; })()",
@@ -47,6 +54,16 @@
     }
    },
    {
+    "name": "v4-M4: while charging, the sub-line counts down in seconds with one decimal",
+    "wait": 300
+   },
+   {
+    "eval": "(() => { const t = window.game.scene.getScene('Game').abilitySubText.text; return /^[0-7]\\.[0-9]s$/.test(t); })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
     "wait": 250
    },
    {
@@ -56,7 +73,7 @@
     }
    },
    {
-    "press": "E"
+    "press": "Z"
    },
    {
     "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.abilityReadyAt === window.__abready1, g.abilityUses === 1]; })()",
@@ -77,6 +94,16 @@
     }
    },
    {
+    "name": "v4-M4: back at full charge the sub-line reads READY (gold)",
+    "waitFor": "window.game.scene.getScene('Game').abilitySubText.text === 'READY' && window.game.scene.getScene('Game').abilitySubText.style.color === '#ffd75e'",
+    "timeout": 3000
+   },
+   {
+    "name": "v4-M4: the mid-run ready transition fired the pulse+chime path (only fireReadyPulse disarms the charge)",
+    "waitFor": "window.game.scene.getScene('Game').abilityChargeArmed === false",
+    "timeout": 3000
+   },
+   {
     "press": "ArrowRight"
    },
    {
@@ -86,7 +113,7 @@
     }
    },
    {
-    "press": "E"
+    "press": "Z"
    },
    {
     "wait": 250
@@ -103,7 +130,7 @@
   ]
  },
  {
-  "name": "abilities wasp: E fires a 12-shot fan carrying BOTH hues through the real bullet pipeline; the cooldown blocks a second E",
+  "name": "abilities wasp: Z fires a 12-shot fan carrying BOTH hues through the real bullet pipeline; the cooldown blocks a second Z",
   "viewport": "small",
   "query": "scene=Game&ship=wasp&god=1&seed=7&tutorial=0",
   "steps": [
@@ -123,11 +150,11 @@
    {
     "eval": "window.game.scene.getScene('Game').abilityText.text",
     "expect": {
-     "equals": "HUE BURST"
+     "equals": "Z HUE BURST"
     }
    },
    {
-    "press": "E"
+    "press": "Z"
    },
    {
     "wait": 150
@@ -150,7 +177,7 @@
     "eval": "(() => { window.__abready1 = window.game.scene.getScene('Game').abilityReadyAt; return true; })()"
    },
    {
-    "press": "E"
+    "press": "Z"
    },
    {
     "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.abilityReadyAt === window.__abready1, g.abilityUses === 1]; })()",
@@ -168,7 +195,7 @@
     }
    },
    {
-    "press": "E"
+    "press": "Z"
    },
    {
     "wait": 150
@@ -185,7 +212,7 @@
   ]
  },
  {
-  "name": "abilities bulwark: E raises a 4s Aegis Wall (invulnUntil + the aegis ring), the cooldown blocks a second E, recharge re-arms it",
+  "name": "abilities bulwark: Z raises a 4s Aegis Wall (invulnUntil + the aegis ring), the cooldown blocks a second Z, recharge re-arms it",
   "viewport": "small",
   "query": "scene=Game&ship=bulwark&god=1&seed=7&tutorial=0",
   "steps": [
@@ -199,11 +226,11 @@
    {
     "eval": "window.game.scene.getScene('Game').abilityText.text",
     "expect": {
-     "equals": "AEGIS WALL"
+     "equals": "Z AEGIS WALL"
     }
    },
    {
-    "press": "E"
+    "press": "Z"
    },
    {
     "eval": "(() => { const g = window.game.scene.getScene('Game'); window.__abinv1 = g.invulnUntil; window.__abwall1 = g.aegisWallUntil; return [g.invulnUntil > g.time.now + 3000, g.aegisWallUntil > g.time.now, g.aegisRing.visible, g.abilityUses === 1]; })()",
@@ -223,7 +250,7 @@
     "shot": "shots/e2e-abilities-aegis.png"
    },
    {
-    "press": "E"
+    "press": "Z"
    },
    {
     "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.invulnUntil === window.__abinv1, g.abilityUses === 1]; })()",
@@ -241,7 +268,7 @@
     }
    },
    {
-    "press": "E"
+    "press": "Z"
    },
    {
     "wait": 150
@@ -259,7 +286,7 @@
   ]
  },
  {
-  "name": "abilities prism: E pulses 2 damage into EVERY current-hue enemy on screen; the cooldown blocks a second E",
+  "name": "abilities prism: Z pulses 2 damage into EVERY current-hue enemy on screen; the cooldown blocks a second Z",
   "viewport": "small",
   "query": "scene=Game&ship=prism&god=1&seed=7&tutorial=0",
   "steps": [
@@ -276,7 +303,7 @@
    {
     "eval": "window.game.scene.getScene('Game').abilityText.text",
     "expect": {
-     "equals": "HUE PULSE"
+     "equals": "Z HUE PULSE"
     }
    },
    {
@@ -289,7 +316,7 @@
     }
    },
    {
-    "press": "E"
+    "press": "Z"
    },
    {
     "wait": 150
@@ -307,7 +334,7 @@
     "eval": "(() => { window.__abready1 = window.game.scene.getScene('Game').abilityReadyAt; return true; })()"
    },
    {
-    "press": "E"
+    "press": "Z"
    },
    {
     "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.abilityReadyAt === window.__abready1, g.abilityUses === 1, window.__abpre.every(([e, hp]) => !e.active || e.hp <= hp - 2)]; })()",
@@ -335,17 +362,17 @@
     }
    },
    {
-    "press": "E"
+    "press": "Z"
    },
    {
-    "name": "the recharged E registers (polled \u2014 a fixed wait flaked under suite load)",
+    "name": "the recharged Z registers (polled \u2014 a fixed wait flaked under suite load)",
     "waitFor": "window.game.scene.getScene('Game').abilityUses === 2",
     "timeout": 3000
    }
   ]
  },
  {
-  "name": "abilities: E does NOTHING on the pause screen, and works again after resuming",
+  "name": "abilities: Z does NOTHING on the pause screen, and works again after resuming",
   "viewport": "small",
   "query": "scene=Game&ship=whisper&god=1&tutorial=0",
   "steps": [
@@ -373,7 +400,7 @@
     }
    },
    {
-    "press": "E"
+    "press": "Z"
    },
    {
     "wait": 200
@@ -397,7 +424,7 @@
     "timeout": 1500
    },
    {
-    "press": "E"
+    "press": "Z"
    },
    {
     "wait": 250
@@ -429,6 +456,17 @@
       true,
       true,
       true
+     ]
+    }
+   },
+   {
+    "name": "v4-M4: the ✦ button carries the ability name under the glyph, and the readout label is ✦ + name on touch",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.abilityButtonLabel !== null && g.abilityButtonLabel !== undefined, g.abilityButtonLabel.text, g.abilityText.text]; })()",
+    "expect": {
+     "equals": [
+      true,
+      "DASH",
+      "✦ DASH"
      ]
     }
    },
@@ -471,6 +509,26 @@
       true
      ]
     }
+   },
+   {
+    "name": "v4-M4: recharge, then tapping the top-left readout fires the ability through the same path as ✦",
+    "eval": "(() => { window.game.scene.getScene('Game').debugAbilityRecharge(); return true; })()"
+   },
+   {
+    "tapObject": "window.game.scene.getScene('Game').abilityReadoutHit"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').abilityUses === 2",
+    "timeout": 3000
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.abilityReadyAt > g.time.now, g.player.sprite.x > window.__abx0 + 100]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
    }
   ]
  },
@@ -496,13 +554,13 @@
     }
    },
    {
-    "press": "E"
+    "press": "Z"
    },
    {
     "wait": 100
    },
    {
-    "eval": "(() => { const g = window.game.scene.getScene('Game'); const left = g.abilityReadyAt - g.time.now; return left > 5300 && left <= 5600; })()",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const left = g.abilityReadyAt - g.time.now; return left > 4700 && left <= 5600; })()",
     "expect": {
      "equals": true
     }

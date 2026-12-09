@@ -36,6 +36,7 @@ import {
   DEFAULT_SHAKE_STRENGTH, clampShakeStrength,
   shakeStrengthFromLegacyScreenShake,
 } from './settings.js';
+import { sanitizeMetEnemies } from './callouts.js';
 
 /** localStorage key for the save. Historical v2 name, kept on purpose:
  *  v2 saves already on disk under this key are what the v3 migration folds
@@ -71,6 +72,12 @@ export function defaultSave() {
       shakeStrength: DEFAULT_SHAKE_STRENGTH,
       colorblind: false,
       reducedFlash: false,
+      // v4-M9 haptics: default ON. The "default ON for touch devices" rule
+      // needs NO device sniffing here (sanitize must stay deterministic in
+      // Node): vibration can ONLY happen where navigator.vibrate exists,
+      // and every fire site + the Settings row feature-detect it, so true
+      // is inert on desktops and means "on" on phones — the same outcome.
+      vibration: true,
     },
     // v3-M11 first-run tutorial: false on a fresh save (the first Game runs
     // the three gated hints); v2 saves migrate to true, and the HowTo
@@ -79,6 +86,10 @@ export function defaultSave() {
     // Best hue chain ever (v3-M7): rides the v2 format (no version bump —
     // older saves simply sanitize to 0).
     bestChain: 0,
+    // v4-M7 first-encounter enemy callouts: the enemy type ids (plus
+    // 'elite') this save has already met. Rides the v3 format — saves
+    // written before M7 sanitize to the empty list, no migration.
+    metEnemies: [],
     // v3-M10 blocks (all ride the v2 format — no version bump; saves from
     // before M10 simply sanitise to these defaults):
     // lifetime counters for the Stats screen (src/scenes/Stats.js),
@@ -243,6 +254,13 @@ function sanitize(raw) {
     reducedFlash: typeof rawSettings.reducedFlash === 'boolean'
       ? rawSettings.reducedFlash
       : fresh.settings.reducedFlash,
+    // v4-M9 haptics: a real boolean or the fresh default (true — see
+    // defaultSave for why the deterministic default is the touch default).
+    // Hostile values (strings, numbers, null, objects) degrade to the
+    // default; no version bump — pre-M9 saves sanitize to true.
+    vibration: typeof rawSettings.vibration === 'boolean'
+      ? rawSettings.vibration
+      : fresh.settings.vibration,
   };
 
   // v3-M11 first-run tutorial flag: a real boolean or the fresh default.
@@ -255,6 +273,9 @@ function sanitize(raw) {
   // Best hue chain (v3-M7): a non-negative integer like every other count;
   // saves without the field (all v2 saves written before M7) get 0.
   save.bestChain = toCount(raw.bestChain);
+  // v4-M7 met-enemy list (rides v3): sanitised to known ids, deduped —
+  // hostile values (string, objects, unknown ids) degrade to a clean list.
+  save.metEnemies = sanitizeMetEnemies(raw.metEnemies);
   // v3-M10 blocks: every field sanitises independently, so a save written
   // before missions/dailies/stats existed (any v2 save) sanitises to the
   // fresh defaults for all three while the rest of the save survives.

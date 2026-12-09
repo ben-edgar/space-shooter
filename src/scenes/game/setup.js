@@ -70,6 +70,9 @@ export function initRunState(scene) {
   // --- v3 M4 ship abilities (src/logic/abilities.js) ----------------------
   /** Scene time the ship's ability is ready again (pause-shifted). */
   scene.abilityReadyAt = 0;
+  /** v4-M4: one-shot flag — a USED ability is charging, so the ready
+   *  pulse + chime may fire when it turns ready again (never at run start). */
+  scene.abilityChargeArmed = false;
   /** Scene time Bulwark's Aegis Wall invulnerability ends (pause-shifted). */
   scene.aegisWallUntil = 0;
   /** e2e seam: how many abilities this run has fired. */
@@ -134,6 +137,13 @@ export function initRunState(scene) {
   scene.sectorAccent = scene.sectorPalette.accent;
   scene.waveCardSub = null;
   scene.waveCardSubText = null;
+  // v4-M6 boss name card: the WARNING card gains the boss NAME + hint
+  // lines; the *BossName/*BossHint strings are the plain-string e2e seam
+  // (boss waves only) and the *Text fields hold their live layers.
+  scene.waveCardBossName = null;
+  scene.waveCardBossHint = null;
+  scene.waveCardNameText = null;
+  scene.waveCardHintText = null;
   // v3-M6 boss waves: every 5th wave replaces the formation with a boss
   // (startWave sets waveIsBoss/waveCardMs from src/logic/bosses.js).
   scene.waveIsBoss = false;
@@ -192,6 +202,13 @@ export function initRunState(scene) {
   scene.frameTimeTotal = 0;
   /** Every particle emitter the GLOBAL cap counts (setupWorld fills it). */
   scene.particleEmitters = [];
+  // --- v4-M7 first-encounter enemy callouts (scenes/game/callouts.js) ----
+  /** Queued callouts {key, x, y, hue, enemy} waiting their turn. */
+  scene.calloutQueue = [];
+  /** Ids marked met THIS run (dedupe across formations, per run). */
+  scene.calloutSeen = new Set();
+  /** The live callout {key, text, entry, label, panel, until}, or null. */
+  scene.enemyCallout = null;
 }
 
 /**
@@ -282,6 +299,10 @@ export function installRunState(scene, data) {
   scene.screenShakeEnabled = scene.shakeStrength > 0;
   scene.reducedFlash = runSave.settings.reducedFlash === true;
   scene.colorblind = runSave.settings.colorblind === true;
+  // v4-M9 haptics: the save's vibration flag, snapshotted at run start so a
+  // Settings change applies to the NEXT run (same door as the fields above).
+  // Feature detection + the demo/hidden gates live in scenes/game/haptics.js.
+  scene.hapticsEnabled = runSave.settings.vibration === true;
   // M10: the saved volume scales the jsfxr-generated sound bank (Sfx
   // re-renders it on the next play if the level changed elsewhere).
   setVolume(volumeFor(runSave));

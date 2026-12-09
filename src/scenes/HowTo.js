@@ -14,8 +14,8 @@
 // launches wave 1 with the first-run hints ("replay the tutorial") — no
 // other save data is touched.
 //
-// e2e seams: this.rulesTexts, this.controlsTexts, backHit, tutorialButton,
-// tutorialHit.
+// e2e seams: this.rulesTexts, this.controlsTexts, this.enemiesTexts (v4-M7
+// ENEMIES section), backHit, tutorialButton, tutorialHit.
 /* global Phaser */
 import { initSfx, playSfx } from '../audio/Sfx.js';
 import { initMusic, setTrack } from '../audio/Music.js';
@@ -24,6 +24,7 @@ import { isTouchDevice } from '../ui/touch.js';
 import { baseOf, onViewportResize } from '../ui/viewport.js';
 import { neonText } from '../ui/neonText.js';
 import { howToLines } from '../logic/howto.js';
+import { enemySectionLines } from '../logic/callouts.js';
 import { loadSave, saveGame } from '../logic/save.js';
 import { setTutorialDoneInSave } from '../logic/settings.js';
 import Starfield from '../entities/Starfield.js';
@@ -88,6 +89,18 @@ export default class HowTo extends Phaser.Scene {
     this.controlsTexts = controls.map((line) => this.add.text(0, 0, line, CONTROL_STYLE)
       .setOrigin(0.5).setDepth(DEPTH + 2));
 
+    // v4-M7 ENEMIES section: the one-liners for the STARTER types (always)
+    // plus the types this save has MET (src/logic/callouts.js owns the rule
+    // and the lines) — the met list rides the v3 save.
+    const enemies = enemySectionLines(loadSave(browserStorage()).metEnemies);
+    this.enemiesHeading = this.add.text(0, 0, '— ENEMIES —', {
+      fontFamily: 'monospace', fontSize: '13px', fontStyle: 'bold',
+      color: '#ffd23f',
+    }).setOrigin(0.5).setDepth(DEPTH + 2);
+    this.enemiesTexts = enemies.map((line) => this.add.text(0, 0, line, {
+      fontFamily: 'monospace', fontSize: '11px', color: '#c9cede',
+    }).setOrigin(0.5).setDepth(DEPTH + 2));
+
     // v3-M11: replay the first-run tutorial — reset the flag in the save
     // (only that flag) and fly wave 1 with the hints again. The Title (if
     // it launched this overlay) stops first so the fresh Game isn't left
@@ -148,25 +161,39 @@ export default class HowTo extends Phaser.Scene {
     const base = baseOf(this);
     this.dim.setPosition(0, 0).setSize(this.scale.width, this.scale.height);
     for (const layer of this.title) layer.setPosition(base.cx, base.y + 90);
-    let y = base.y + 160;
+    // v4-M7: the pitches below shrank (26 → 22) to make room for the
+    // ENEMIES section; the enemy lines ride in TWO compact 11px columns.
+    let y = base.y + 152;
     this.rulesHeading.setPosition(base.cx, y);
-    y += 30;
+    y += 26;
     for (const text of this.rulesTexts) {
       text.setPosition(base.cx, y);
-      y += 26;
+      y += 22;
     }
-    y += 18;
+    y += 8;
     this.controlsHeading.setPosition(base.cx, y);
-    y += 34;
+    y += 26;
     for (const text of this.controlsTexts) {
       text.setPosition(base.cx, y);
-      y += 28;
+      y += 22;
     }
+    // ENEMIES: fill the left column top-down, then the right (two columns
+    // keep the ≤10 lines to five rows between CONTROLS and TUTORIAL).
+    y += 12;
+    this.enemiesHeading.setPosition(base.cx, y);
+    y += 22;
+    const half = Math.ceil(this.enemiesTexts.length / 2);
+    this.enemiesTexts.forEach((text, i) => {
+      const col = i < half ? -1 : 1;
+      const row = i < half ? i : i - half;
+      text.setPosition(base.cx + col * 140, y + row * 16);
+    });
     this.backLabel.setPosition(base.cx, base.y + 780);
     this.backHit.setPosition(base.cx, base.y + 780);
-    // The TUTORIAL button rides just above BACK.
-    this.tutorialButton.setPosition(base.cx, base.y + 726);
-    this.tutorialHit.setPosition(base.cx, base.y + 726);
+    // The TUTORIAL button rides just above BACK (v4-M3: it moved down 14px
+    // because the rules block gained the ability line).
+    this.tutorialButton.setPosition(base.cx, base.y + 740);
+    this.tutorialHit.setPosition(base.cx, base.y + 740);
   }
 
   update() {

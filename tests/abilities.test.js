@@ -9,6 +9,10 @@ import {
   ABILITIES, abilityFor, coolantReduction, abilityCooldownMs,
   abilityReady, nextReadyAt, cooldownProgress,
   hueBurstAngles, hueBurstHues, closestDiverDistance, autoUseAbility,
+  abilityReadoutLabel, abilityCountdownText, abilityReadoutSub,
+  abilityReadyPulseDue,
+  abilityOneLiner, abilityCooldownLabel, abilityLineText,
+  ABILITY_ONE_LINERS,
   COOLANT_REDUCTION_PER_TIER, COOLANT_MAX_TIER, HUE_BURST_SPREAD_DEG,
 } from '../src/logic/abilities.js';
 import { HUE_MAGENTA, HUE_CYAN } from '../src/logic/hues.js';
@@ -28,7 +32,7 @@ test('ability table: one ability per ship with the DESIGN cooldowns', () => {
     assert.ok(def, `${shipId} has an ability`);
     assert.equal(def.id, expected[shipId].id);
     assert.equal(def.cdMs, expected[shipId].cdMs);
-    assert.equal(def.key, 'E', 'the ability key is E for every ship');
+    assert.equal(def.key, 'Z', 'the ability key is Z for every ship');
   }
   assert.equal(abilityFor('ghost-ship'), null);
   // Effect params straight from DESIGN.md.
@@ -132,4 +136,79 @@ test('autopilot rule: fire when ready AND a diver is close', () => {
     'a ship without an ability never fires');
   // Coolant does not change the trigger, only the cadence.
   assert.equal(autoUseAbility(dash, state('whisper', 5600), 5600, 2, 50), true);
+});
+test('v4-M4 readout label: key + name on keyboard, ✦ + name on touch', () => {
+  const dash = abilityFor('whisper');
+  assert.equal(abilityReadoutLabel(dash, false), 'Z DASH');
+  assert.equal(abilityReadoutLabel(dash, true), '✦ DASH');
+  assert.equal(abilityReadoutLabel(abilityFor('bulwark'), false), 'Z AEGIS WALL');
+  assert.equal(abilityReadoutLabel(null, false), '');
+});
+
+test('v4-M4 countdown text: seconds left with one decimal', () => {
+  assert.equal(abilityCountdownText(6400), '6.4s');
+  assert.equal(abilityCountdownText(8000), '8.0s');
+  assert.equal(abilityCountdownText(1234), '1.2s');
+  assert.equal(abilityCountdownText(0), '0.0s');
+  assert.equal(abilityCountdownText(-500), '0.0s', 'negative clamps to 0.0s');
+});
+
+test('v4-M4 sub-line: countdown while charging, READY at full charge', () => {
+  assert.equal(abilityReadoutSub(6400), '6.4s');
+  assert.equal(abilityReadoutSub(1), '0.0s');
+  assert.equal(abilityReadoutSub(0), 'READY');
+  assert.equal(abilityReadoutSub(-10), 'READY', 'past the deadline reads ready');
+  assert.equal(abilityReadoutSub(NaN), 'READY');
+  assert.equal(abilityReadoutSub(undefined), 'READY');
+});
+
+test('v4-M4 ready pulse: once per use, never at run start', () => {
+  // Run start: never charged, so nothing fires even though the ability is ready.
+  assert.equal(abilityReadyPulseDue({ abilityChargeArmed: false }, true), false);
+  assert.equal(abilityReadyPulseDue({}, true), false);
+  assert.equal(abilityReadyPulseDue(null, true), false);
+  // Charging (used, not yet ready): still nothing.
+  assert.equal(abilityReadyPulseDue({ abilityChargeArmed: true }, false), false);
+  // A used ability turning ready mid-run: exactly the cue frame.
+  assert.equal(abilityReadyPulseDue({ abilityChargeArmed: true }, true), true);
+  // The scene disarms after firing (the flag is its own one-shot latch).
+  assert.equal(abilityReadyPulseDue({ abilityChargeArmed: false }, true), false);
+});
+
+// v4-M5: Ship Select shows each ship's ability, from the table only.
+
+test('v4-M5 one-liner table: the DESIGN v4-M5 copy for every ship', () => {
+  const expected = {
+    whisper: 'A QUICK DODGE WITH BRIEF INVULNERABILITY',
+    wasp: 'A 12-SHOT FAN OF ALTERNATING HUES',
+    bulwark: '4 SECONDS OF INVULNERABILITY',
+    prism: 'DAMAGES EVERY ENEMY OF YOUR HUE',
+  };
+  for (const [shipId, line] of Object.entries(expected)) {
+    assert.equal(abilityOneLiner(abilityFor(shipId)), line, `${shipId} one-liner`);
+  }
+  // Every ability id has a one-liner; no orphans either way.
+  for (const def of ABILITIES) {
+    assert.ok(ABILITY_ONE_LINERS[def.id], `${def.id} has a one-liner`);
+  }
+  assert.equal(Object.keys(ABILITY_ONE_LINERS).length, ABILITIES.length);
+  assert.equal(abilityOneLiner(null), '');
+  assert.equal(abilityOneLiner({ id: 'nope' }), '');
+});
+
+test('v4-M5 ability line: NAME — CD <seconds>s, the number from cdMs', () => {
+  const expected = {
+    whisper: 'DASH — CD 8s',
+    wasp: 'HUE BURST — CD 10s',
+    bulwark: 'AEGIS WALL — CD 12s',
+    prism: 'HUE PULSE — CD 9s',
+  };
+  for (const [shipId, line] of Object.entries(expected)) {
+    const def = abilityFor(shipId);
+    assert.equal(abilityLineText(def), line, `${shipId} ability line`);
+    // The cooldown number is derived, never hardcoded.
+    assert.equal(abilityCooldownLabel(def), `CD ${def.cdMs / 1000}s`);
+  }
+  assert.equal(abilityLineText(null), '');
+  assert.equal(abilityCooldownLabel(null), '');
 });

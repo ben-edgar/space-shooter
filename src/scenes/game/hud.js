@@ -4,9 +4,10 @@
 // margins and a 960-tall full-width playfield. Positions are re-applied on
 // every resize (layoutHud, called from Game.layoutViewport).
 import { buildShardTexture } from '../../entities/ShardPickups.js';
-import { abilityFor } from '../../logic/abilities.js';
+import { abilityFor, abilityReadoutLabel } from '../../logic/abilities.js';
 import { CHAIN_HUD_AT } from '../../logic/chain.js';
 import { sigilGlyphForHue } from '../../logic/sigils.js';
+import { isTouchDevice } from '../../ui/touch.js';
 
 /**
  * Create every HUD object (score, shard counter, lives, wave, hue swatch)
@@ -98,21 +99,47 @@ export function buildHud(scene, field) {
       color: '#ffffff',
     }).setOrigin(0, 0.5).setDepth(10)
     : null;
-  // Ability indicator (v3 M4): a cooldown ring on the LEFT edge under the
-  // fullscreen button (which owns y+40..y+88) with the ability's name
-  // beside it. The arc itself is redrawn every frame by updateAbilityHud
-  // (src/scenes/game/ability.js); only the objects live here so layoutHud
-  // can re-place them on resize.
+  // Ability indicator (v3 M4, v4-M4): a cooldown ring on the LEFT edge under
+  // the fullscreen button (which owns y+40..y+88) with the trigger key and
+  // ability name beside it (`Z DASH` on keyboard / `✦ DASH` on touch), and a
+  // small sub-line under the name: the seconds left while charging, or the
+  // word READY in gold at full charge (repainted every frame by
+  // updateAbilityHud, src/scenes/game/ability.js). Only the objects live
+  // here so layoutHud can re-place them on resize; the tap target that makes
+  // the readout fire the ability on TOUCH is wired in scenes/game/input.js.
   const abilityDef = abilityFor(scene.shipId);
   scene.abilityRingGfx = scene.add.graphics().setDepth(10);
+  // Ready-pulse driver (v4-M4): fireReadyPulse tweens this 1 -> 1.15 -> 1
+  // and updateAbilityHud scales both cooldown rings by it (scale/tint cue,
+  // never a flash — Reduced Flashing safe).
+  scene.abilityRingScale = 1;
   scene.abilityText = abilityDef
-    ? scene.add.text(field.x + 62, field.y + 124, abilityDef.name, {
+    ? scene.add.text(field.x + 62, field.y + 122,
+        abilityReadoutLabel(abilityDef, isTouchDevice()), {
       fontFamily: 'monospace',
-      fontSize: '12px',
+      fontSize: '16px',
       color: '#9aa0b4',
     }).setOrigin(0, 0.5).setDepth(10)
     : null;
+  scene.abilitySubText = abilityDef
+    ? scene.add.text(field.x + 62, field.y + 135, 'READY', {
+      fontFamily: 'monospace',
+      fontSize: '11px',
+      color: '#ffd75e',
+    }).setOrigin(0, 0).setDepth(10)
+    : null;
   scene.abilityHudPos = { x: field.x + 40, y: field.y + 124 };
+  // QA fix: a subtle dark back-plate behind the readout so the gold key /
+  // name / READY text stays readable when dense waves fly through the upper
+  // third of a phone screen. Sized and placed by layoutAbilityHud (below),
+  // under the HUD texts (depth 9 vs 10) but above the world (enemies sit at
+  // depth 0, effects <= 6). Same 0x05010f family as the enemy-callout panel
+  // (callouts.js), just softer.
+  scene.abilityBackplate = abilityDef
+    ? scene.add.rectangle(0, 0, 10, 10, 0x05010f, 0.55)
+        .setOrigin(0).setDepth(9)
+    : null;
+  layoutAbilityHud(scene, field);
   if (scene.attract) {
     // Backdrop for the Title: the dimmed attract game shows action, not
     // chrome. The Title layered on top owns the visible state.
@@ -128,7 +155,32 @@ export function buildHud(scene, field) {
     scene.shardText.setVisible(false);
     scene.abilityRingGfx.setVisible(false);
     if (scene.abilityText) scene.abilityText.setVisible(false);
+    if (scene.abilitySubText) scene.abilitySubText.setVisible(false);
+    if (scene.abilityBackplate) scene.abilityBackplate.setVisible(false);
   }
+}
+
+/**
+ * Place the ability readout's dark back-plate around the ring + texts. The
+ * ring is centred on abilityHudPos with a 13px radius scaled up to 1.15 by
+ * the ready pulse (plus its 3px stroke); the texts start 22px right of the
+ * ring centre. A 4px padding keeps the plate clear of both. The main label
+ * ("Z DASH" / "✦ DASH", 16px) is always wider than the sub-line ("READY" /
+ * "6.4s", 11px), so its measured width sets the right edge.
+ * @param {import('../Game.js').default} scene
+ * @param {{x: number, y: number}} field
+ */
+export function layoutAbilityHud(scene, field) {
+  const plate = scene.abilityBackplate;
+  if (!plate) return;
+  const { x, y } = scene.abilityHudPos;
+  const left = x - 13 * 1.15 - 1.5 - 4;   // ring outer edge + padding
+  const top = y - 13 * 1.15 - 1.5 - 4;
+  const right = x + 22
+    + (scene.abilityText ? scene.abilityText.width : 0) + 4;
+  const bottom = field.y + 135 + 13 + 4;  // 11px sub-line + padding
+  plate.setPosition(left, top);
+  plate.setSize(right - left, bottom - top);
 }
 
 /**
@@ -159,12 +211,16 @@ export function layoutHud(scene, field) {
     scene.hueMarkText.setPosition(field.cx - 10, field.y + 16);
   }
   if (scene.altHueTag) scene.altHueTag.setPosition(field.cx + 8, field.y + 16);
-  // Ability indicator under the fullscreen button (v3 M4); the ring's
+  // Ability indicator under the fullscreen button (v3 M4, v4-M4); the ring's
   // centre is redrawn around abilityHudPos every frame by updateAbilityHud.
   scene.abilityHudPos = { x: field.x + 40, y: field.y + 124 };
   if (scene.abilityText) {
-    scene.abilityText.setPosition(field.x + 62, field.y + 124);
+    scene.abilityText.setPosition(field.x + 62, field.y + 122);
   }
+  if (scene.abilitySubText) {
+    scene.abilitySubText.setPosition(field.x + 62, field.y + 135);
+  }
+  layoutAbilityHud(scene, field);
 }
 
 /** Repaint the HUD hue swatch from the player's current hue (and the
@@ -187,8 +243,15 @@ export function updateChainHud(scene) {
   if (!text || scene.attract) return;
   const chain = scene.chain ? scene.chain.chain : 0;
   if (chain >= CHAIN_HUD_AT) {
+    // v4-M2: a break flash fades the text to alpha 0; whenever the chain is
+    // at/above the threshold again the text must be FULLY visible — kill any
+    // break tween still in flight and restore alpha 1 (otherwise a rebuilt
+    // chain shows an invisible counter for good).
+    scene.tweens.killTweensOf(text);
+    scene.chainBreakFlash = false;
     text.setText(`CHAIN ×${chain}`);
     text.setVisible(true);
+    text.setAlpha(1);
   } else if (!scene.chainBreakFlash) {
     text.setVisible(false);
   }

@@ -1,0 +1,301 @@
+[
+ {
+  "name": "share: a normal run's GameOver shares via S and the SHARE button — navigator.share captures the exact text",
+  "viewport": "small",
+  "query": "scene=Game&tutorial=0&ship=wasp&seed=3",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "expectScene": "Game"
+   },
+   {
+    "name": "stub navigator.share to capture the text (no real share dialog)",
+    "eval": "window.__shares = []; Object.defineProperty(navigator, 'share', { value: (d) => { window.__shares.push(d && d.text); return Promise.resolve(); }, configurable: true, writable: true }); true",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "a wave-14, 48,210-point, ×9-chain Wasp run ends",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); g.score = 48210; g.chain.best = 9; g.runStats.bestWave = 14; return g.debugEndRun(); })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "waitForScene": "GameOver",
+    "timeout": 6000
+   },
+   {
+    "wait": 900,
+    "_comment": "past the 400 ms space-hold arm delay"
+   },
+   {
+    "name": "the SHARE button is on screen and tappable",
+    "eval": "(() => { const go = window.game.scene.getScene('GameOver'); return [go.shareButton.visible, go.shareHit.height >= 44]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "S shares the run",
+    "press": "S"
+   },
+   {
+    "wait": 300
+   },
+   {
+    "name": "the captured text is exactly the documented format, query stripped",
+    "eval": "(() => { const exp = 'HUEBREAKER \u2014 WAVE 14 \u2014 48,210 PTS \u2014 BEST CHAIN \u00d79 \u2014 WASP\\n' + location.href.split(/[?#]/)[0]; return [window.__shares.length === 1, window.__shares[0] === exp]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "the SHARE BUTTON does the same job (tap)",
+    "tapObject": "window.game.scene.getScene('GameOver').shareButton"
+   },
+   {
+    "wait": 300
+   },
+   {
+    "eval": "window.__shares.length === 2 && window.__shares[1] === window.__shares[0]",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "sharing did NOT retry the run (still on Game Over)",
+    "expectScene": "GameOver"
+   },
+   {
+    "shot": "shots/share-gameover-button.png"
+   }
+  ]
+ },
+ {
+  "name": "share: a REJECTED navigator.share (user cancel) shows NO error; the clipboard fallback writes and shows COPIED!",
+  "viewport": "small",
+  "query": "scene=Game&tutorial=0&ship=wasp&seed=3",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); g.score = 5000; g.runStats.bestWave = 6; return g.debugEndRun(); })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "waitForScene": "GameOver",
+    "timeout": 6000
+   },
+   {
+    "wait": 900
+   },
+   {
+    "name": "stub: share REJECTS, clipboard captures",
+    "eval": "window.__clip = null; Object.defineProperty(navigator, 'share', { value: () => Promise.reject(new Error('cancel')), configurable: true, writable: true }); Object.defineProperty(navigator, 'clipboard', { value: { writeText: (t) => { window.__clip = t; return Promise.resolve(); } }, configurable: true, writable: true }); true",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "S shares — the cancel is swallowed",
+    "press": "S"
+   },
+   {
+    "wait": 300
+   },
+   {
+    "eval": "(() => { const go = window.game.scene.getScene('GameOver'); return [typeof window.__clip === 'string' && window.__clip.startsWith('HUEBREAKER \u2014 WAVE 6 \u2014 5,000 PTS'), go.toastText ? go.toastText.text : null]; })()",
+    "expect": {
+     "equals": [
+      true,
+      "COPIED!"
+     ]
+    }
+   },
+   {
+    "name": "success shows NO manual textarea, and the toast is laid out (not frozen at 0,0)",
+    "eval": "(() => { const go = window.game.scene.getScene('GameOver'); const t = go.toastText; return [!document.querySelector('textarea'), !!(t && !t.destroyed && t.x > 0 && t.y > 0 && t.alpha > 0)]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "still on Game Over, no error path",
+    "expectScene": "GameOver"
+   },
+   {
+    "wait": 1600,
+    "_comment": "toast lifetime is delay 900 + duration 400; it must clean itself up"
+   },
+   {
+    "name": "the toast is destroyed after its ~1.3 s lifetime",
+    "eval": "(() => { const go = window.game.scene.getScene('GameOver'); return [go.toastText === null || go.toastText === undefined || go.toastText.destroyed === true]; })()",
+    "expect": {
+     "equals": [
+      true
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "share: with share AND clipboard both failing, the text lands in an on-screen selectable box to copy by hand",
+  "viewport": "phone",
+  "query": "scene=Game&tutorial=0&ship=wasp&seed=3",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); g.score = 777; g.runStats.bestWave = 3; return g.debugEndRun(); })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "waitForScene": "GameOver",
+    "timeout": 6000
+   },
+   {
+    "wait": 900
+   },
+   {
+    "name": "stub: share absent, clipboard writeText REJECTS",
+    "eval": "Object.defineProperty(navigator, 'share', { value: undefined, configurable: true, writable: true }); Object.defineProperty(navigator, 'clipboard', { value: { writeText: () => Promise.reject(new Error('denied')) }, configurable: true, writable: true }); true",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "S shares — falls through to the manual box",
+    "press": "S"
+   },
+   {
+    "wait": 300
+   },
+   {
+    "name": "the box holds the share text and IS selectable (textarea, user-select text)",
+    "eval": "(() => { const el = document.querySelector('textarea'); if (!el) return [false, null]; const sel = getComputedStyle(el).userSelect; return [el.value.startsWith('HUEBREAKER \u2014 WAVE 3 \u2014 777 PTS'), sel === 'text' || sel === 'auto' || sel === 'element']; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "shot": "shots/share-manualbox-phone.png"
+   },
+   {
+    "wait": 500
+   },
+   {
+    "name": "retrying leaves the scene clears the box",
+    "press": "Space"
+   },
+   {
+    "waitForScene": "Game",
+    "timeout": 4000
+   },
+   {
+    "eval": "!document.querySelector('textarea')",
+    "expect": {
+     "equals": true
+    }
+   }
+  ]
+ },
+ {
+  "name": "share: a DAILY launched from the Title's DAILY button shares 'HUEBREAKER DAILY <today>' (phone landscape layout check included)",
+  "viewport": "phone",
+  "query": "scene=Title&tutorial=0",
+  "steps": [
+   {
+    "wait": 700
+   },
+   {
+    "expectScene": "Title"
+   },
+   {
+    "name": "launch today's daily the real way (Title DAILY button — NOT ?daily=1, which would make every run daily)",
+    "tapObject": "window.game.scene.getScene('Title').dailyHit"
+   },
+   {
+    "waitForScene": "Game",
+    "timeout": 4000
+   },
+   {
+    "wait": 600
+   },
+   {
+    "eval": "window.__shares = []; Object.defineProperty(navigator, 'share', { value: (d) => { window.__shares.push(d && d.text); return Promise.resolve(); }, configurable: true, writable: true }); true",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); g.score = 1234; g.runStats.bestWave = 8; return g.debugEndRun(); })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "waitForScene": "GameOver",
+    "timeout": 6000
+   },
+   {
+    "wait": 900
+   },
+   {
+    "name": "S shares the daily",
+    "press": "S"
+   },
+   {
+    "wait": 300
+   },
+   {
+    "name": "the text says HUEBREAKER DAILY + today's local date key",
+    "eval": "(() => { const d = new Date(); const key = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); const t = window.__shares[0] || ''; return [t.startsWith('HUEBREAKER DAILY ' + key + ' \u2014 '), t.includes('WAVE 8'), t.includes('1,234 PTS')]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "Game Over layout at phone-landscape with the SHARE row: nothing off-canvas",
+    "resize": "phone-landscape"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "eval": "(() => { const go = window.game.scene.getScene('GameOver'); return go.shareButton.y < go.scale.height; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "shot": "shots/share-gameover-landscape.png"
+   }
+  ]
+ }
+]

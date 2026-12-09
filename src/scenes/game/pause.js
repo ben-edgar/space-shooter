@@ -11,7 +11,7 @@ import { neonText } from '../../ui/neonText.js';
 import { loadSave, saveGame, recordRunResult } from '../../logic/save.js';
 import { runStatsSnapshot } from './runstats.js';
 import { runShardBalance } from './hud.js';
-import { shiftTimestamps } from '../../logic/pause.js';
+import { shiftTimestamps, shouldAutoPause } from '../../logic/pause.js';
 import { UPGRADE_POOL } from '../../logic/upgrades.js';
 import { romanNumeral } from '../../logic/cards.js';
 import { browserStorage } from './storage.js';
@@ -34,12 +34,68 @@ export function pauseGame(scene) {
   // A WAVE N card caught mid-fade would shine through the translucent dim
   // and collide with the menu rows (M11 QA): hide it while paused and let
   // resumeFromPause bring it back (the card phase itself stays frozen).
-  if (scene.waveCardText) {
-    for (const layer of scene.waveCardText) layer.setVisible(false);
+  for (const key of ['waveCardText', 'waveCardNameText', 'waveCardHintText',
+      'waveCardSubText']) {
+    if (scene[key]) {
+      for (const layer of scene[key]) layer.setVisible(false);
+    }
   }
   scene.physicsPausedByUser = true;
   scene.syncPhysicsPause();
   buildPauseOverlay(scene);
+}
+
+/**
+ * v4-M8: auto-pause when the player leaves mid-run. While the Game scene
+ * lives, a visibilitychange to hidden (tab hidden, phone switched apps)
+ * or a window blur opens the pause menu via the SAME pauseGame() path as
+ * the P key — every deadline (ability cooldown, boss timers, callout
+ * expiry, ...) rides the existing shiftTimestamps bookkeeping on resume.
+ * NEVER auto-resumes: the player comes back to the menu and resumes from
+ * there. The pure gate lives in src/logic/pause.js (shouldAutoPause) —
+ * demo/attract runs and the upgrade-draft card screen are suppressed
+ * there; the tutorial is NOT suppressed (pausing during its slow-mo is
+ * safe: physics freezes wholesale, its world.timeScale is untouched and
+ * finishTutorial restores 1× after the resume, on the next tutorialTick).
+ * Listeners die with the scene (shutdown), so the Title's backdrop run
+ * keeps them until it stops too — the gate suppresses it either way.
+ * @param {import('../Game.js').default} scene
+ */
+export function wireAutoPause(scene) {
+  const check = (pageHidden, focused) => {
+    if (shouldAutoPause({
+      sceneKey: scene.sys.isActive() ? 'Game' : '',
+      running: scene.sys.isActive() && !scene.gamePaused
+        && scene.stoppingAt === null,
+      attract: Boolean(scene.attract),
+      demo: Boolean(scene.demo),
+      cardsOpen: Boolean(scene.upgradeScreen),
+      pageHidden,
+      focused,
+    })) {
+      pauseGame(scene);
+    }
+  };
+  const onVisibilityChange = () => {
+    // Only the HIDDEN edge acts; becoming visible again never touches the
+    // pause (auto-resume is forbidden — the player resumes from the menu).
+    const hidden = typeof document !== 'undefined' && document.hidden === true;
+    if (hidden) check(true, true);
+  };
+  const onBlur = () => {
+    const hidden = typeof document !== 'undefined' && document.hidden === true;
+    check(hidden, false);
+  };
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', onVisibilityChange);
+  }
+  window.addEventListener('blur', onBlur);
+  scene.events.once('shutdown', () => {
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    }
+    window.removeEventListener('blur', onBlur);
+  });
 }
 
 /**
@@ -307,6 +363,9 @@ export function timeBookkeeping(scene) {
       'chainFizzleUntil', // hue-chain fizzle cooldown (v3 M7)
       'waveClearUntil', // v3-M12: the upgrade card waits out the slide
     ] },
+    // The live enemy callout's expiry (v4 M7) — pause-shifted like every
+    // other deadline so a paused label keeps its remaining time.
+    { obj: scene.enemyCallout, keys: ['until'] },
     { obj: scene.player, keys: ['nextFireAt', 'lastFlipAt'] },
   ];
   for (const b of scene.bullets.group.getChildren()) {
@@ -345,6 +404,12 @@ export function timeBookkeeping(scene) {
     if (b.columnEvent) {
       targets.push({ obj: b.columnEvent, keys: ['at'] });
     }
+    // v4-M11: the Warden sweep-lane telegraphs ride the same clock —
+    // their fire time and retire time shift over a pause like every
+    // other deadline (non-Warden bosses hold an empty sweepLanes).
+    for (const lane of b.sweepLanes ?? []) {
+      targets.push({ obj: lane, keys: ['at', 'clearAt'] });
+    }
   }
   return targets;
 }
@@ -359,8 +424,11 @@ export function resumeFromPause(scene) {
     scene.input.keyboard.off('keydown', scene.onPauseMenuKey);
   }
   scene.onPauseMenuKey = null;
-  if (scene.waveCardText) {
-    for (const layer of scene.waveCardText) layer.setVisible(true);
+  for (const key of ['waveCardText', 'waveCardNameText', 'waveCardHintText',
+      'waveCardSubText']) {
+    if (scene[key]) {
+      for (const layer of scene[key]) layer.setVisible(true);
+    }
   }
   scene.pauseOverlay.dim.destroy();
   for (const layer of scene.pauseOverlay.label) layer.destroy();

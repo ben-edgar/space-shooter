@@ -6,7 +6,8 @@
 // (?scene=Settings) BACK falls through to the Title so there are no dead
 // ends.
 //
-// Five rows, all keyboard- and touch-operable, every target ≥44px:
+// Five rows (six where the browser has navigator.vibrate — v4-M9), all
+// keyboard- and touch-operable, every target ≥44px:
 // - SFX VOLUME 0..100%: ←/→ steps by 10%, or TAP the slider track to set
 //   it; a test chime plays on every change so the level is audible. Persists
 //   to save.settings.volume and applies IMMEDIATELY — Sfx.setVolume re-scales
@@ -24,11 +25,16 @@
 //   never colour-only. save.settings.colorblind, next run.
 // - REDUCED FLASHING ON/OFF (v3-M11): no camera flashes and shakes clamped
 //   to ≤30%. save.settings.reducedFlash, next run.
+// - VIBRATION ON/OFF (v4-M9): navigator.vibrate pulses on ability use/ready,
+//   life lost and boss kill. save.settings.vibration, next run. The row is
+//   only RENDERED where 'vibrate' in navigator (headless/desktop Chrome has
+//   no Vibration API → five rows, exactly as before).
 //
 // e2e seams: this.save, this.cursor, this.volumePercentText,
 // this.musicPercentText, this.shakeText, this.colorblindText,
-// this.reducedFlashText, this.rows (with .hit zones), volumeHit, musicHit,
-// shakeHit, colorblindHit, reducedFlashHit, backHit.
+// this.reducedFlashText, this.vibrationText, this.rows (with .hit zones),
+// volumeHit, musicHit, shakeHit, colorblindHit, reducedFlashHit,
+// vibrationHit, backHit.
 /* global Phaser */
 import { initSfx, playSfx } from '../audio/Sfx.js';
 import { setVolume } from '../audio/Sfx.js';
@@ -44,12 +50,12 @@ import {
   musicVolumeFor, setMusicVolumeInSave,
   shakeStrengthFor, shakeFromFraction, adjustShakeStrength, SHAKE_STEP,
   setShakeStrengthInSave, setColorblindInSave, setReducedFlashInSave,
+  setVibrationInSave,
 } from '../logic/settings.js';
 import Starfield from '../entities/Starfield.js';
 
 const DEPTH = 40; // overlay scenes paint above every other scene
 const TRACK_WIDTH = 320;
-const ROW_COUNT = 5;
 
 /** window.localStorage when usable, else null (headless, private mode). */
 function browserStorage() {
@@ -73,6 +79,14 @@ export default class Settings extends Phaser.Scene {
     initMusic();
     setTrack(trackForScene('Settings'));
     this.touch = isTouchDevice();
+    // v4-M9: the VIBRATION row exists only where the browser has the
+    // Vibration API; everywhere else this screen keeps its five rows and
+    // the save's settings.vibration stays an inert (feature-gated) flag.
+    // NOTE: headless/desktop Chrome DOES expose navigator.vibrate (a no-op
+    // on desktop), so the six-row layout is the common one in tests.
+    this.vibrateSupported = typeof navigator !== 'undefined'
+      && 'vibrate' in navigator;
+    this.rowCount = this.vibrateSupported ? 6 : 5;
     this.storage = browserStorage();
     this.save = loadSave(this.storage);
     // Apply the saved levels to the audio right away (before any sound this
@@ -84,8 +98,11 @@ export default class Settings extends Phaser.Scene {
 
     // Interactive dim: covers the whole canvas AND swallows every tap, so
     // nothing under the overlay (Title buttons, the Game's pause menu) can
-    // receive a pointer this screen should own.
-    this.dim = this.add.rectangle(0, 0, 10, 10, 0x05010f, 0.85)
+    // receive a pointer this screen should own. The dim is OPAQUE (QA fix):
+    // its job is input capture, not showing the screen below — at 0.85 the
+    // Title's bright logo and menu rows bled through and collided with these
+    // labels, and even 0.96 left the glow readable against the dark bg.
+    this.dim = this.add.rectangle(0, 0, 10, 10, 0x05010f, 1)
       .setOrigin(0).setDepth(DEPTH).setInteractive();
 
     this.title = neonText(this, 0, 0, 'SETTINGS', {
@@ -188,6 +205,25 @@ export default class Settings extends Phaser.Scene {
       this.cursor = 4;
       this.toggleReducedFlash();
     });
+
+    // Row 6 (v4-M9): VIBRATION — only when the browser supports it (see
+    // create's vibrateSupported). Same label + ON/OFF pattern as rows 4+5.
+    if (this.vibrateSupported) {
+      this.vibrationLabel = this.add.text(0, 0, 'VIBRATION', {
+        fontFamily: 'monospace', fontSize: '17px', fontStyle: 'bold',
+        color: '#ffffff',
+      }).setOrigin(0.5).setDepth(DEPTH + 2);
+      this.vibrationText = this.add.text(0, 0, '', {
+        fontFamily: 'monospace', fontSize: '17px', fontStyle: 'bold',
+        color: '#22e6ff',
+      }).setOrigin(0.5).setDepth(DEPTH + 2);
+      this.vibrationHit = this.add.zone(0, 0, TRACK_WIDTH, 52)
+        .setDepth(DEPTH + 4).setInteractive({ useHandCursor: true });
+      this.vibrationHit.on('pointerdown', () => {
+        this.cursor = 5;
+        this.toggleVibration();
+      });
+    }
 
     this.note = this.add.text(0, 0, 'SHAKE + MARKS + FLASHING APPLY TO THE NEXT RUN', {
       fontFamily: 'monospace', fontSize: '11px', color: '#9aa0b4',
@@ -302,6 +338,15 @@ export default class Settings extends Phaser.Scene {
     this.refresh();
   }
 
+  /** Flip the VIBRATION flag (v4-M9): persist, re-render (next run). */
+  toggleVibration() {
+    this.save = setVibrationInSave(this.save,
+      !this.save.settings.vibration);
+    saveGame(this.storage, this.save);
+    playSfx('waveStart');
+    this.refresh();
+  }
+
   /** Space on the volume row: a bare test chime (no save change). */
   playTestSound() {
     playSfx('shardPickup');
@@ -342,6 +387,13 @@ export default class Settings extends Phaser.Scene {
     const rf = Boolean(this.save.settings.reducedFlash);
     this.reducedFlashText.setText(rf ? 'ON' : 'OFF');
     this.reducedFlashText.setColor(rf ? '#22e6ff' : '#9aa0b4');
+    // v4-M9: the vibration toggle (row exists only where supported).
+    if (this.vibrationLabel) {
+      const vib = Boolean(this.save.settings.vibration);
+      this.vibrationText.setText(vib ? 'ON' : 'OFF');
+      this.vibrationText.setColor(vib ? '#22e6ff' : '#9aa0b4');
+      this.vibrationLabel.setColor(this.cursor === 5 ? '#22e6ff' : '#ffffff');
+    }
     // The active row's label lights up.
     this.volLabel.setColor(this.cursor === 0 ? '#22e6ff' : '#ffffff');
     this.musicLabel.setColor(this.cursor === 1 ? '#22e6ff' : '#ffffff');
@@ -359,6 +411,7 @@ export default class Settings extends Phaser.Scene {
     const sliderRow = this.cursor <= 2;
     const labels = [this.volLabel, this.musicLabel, this.shakeLabel,
       this.colorblindLabel, this.flashLabel];
+    if (this.vibrationLabel) labels.push(this.vibrationLabel);
     const label = labels[this.cursor] ?? this.volLabel;
     // The ring must end ABOVE the next row's label (rows are 100 px apart;
     // a 112 px ring centred at +41 reached +97 and clipped the next label's
@@ -399,10 +452,19 @@ export default class Settings extends Phaser.Scene {
     this.flashLabel.setPosition(base.cx, base.y + 646);
     this.reducedFlashText.setPosition(base.cx, base.y + 674);
     this.reducedFlashHit.setPosition(base.cx, base.y + 660);
-    this.note.setPosition(base.cx, base.y + 712);
-    this.backLabel.setPosition(base.cx, base.y + 750);
-    this.backHit.setPosition(base.cx, base.y + 750);
-    this.prompt.setPosition(base.cx, base.y + 790);
+    // Row 6 (v4-M9): VIBRATION — where supported, the note/BACK/prompt
+    // shift down one row pitch (68 px); base is 960 px tall, and the last
+    // element (prompt) lands at +858 with room to spare.
+    const shift = this.vibrateSupported ? 68 : 0;
+    if (this.vibrateSupported) {
+      this.vibrationLabel.setPosition(base.cx, base.y + 714);
+      this.vibrationText.setPosition(base.cx, base.y + 742);
+      this.vibrationHit.setPosition(base.cx, base.y + 728);
+    }
+    this.note.setPosition(base.cx, base.y + 712 + shift);
+    this.backLabel.setPosition(base.cx, base.y + 750 + shift);
+    this.backHit.setPosition(base.cx, base.y + 750 + shift);
+    this.prompt.setPosition(base.cx, base.y + 790 + shift);
     this.placeCursorRing();
   }
 
@@ -412,13 +474,13 @@ export default class Settings extends Phaser.Scene {
     const JD = Phaser.Input.Keyboard.JustDown;
     if (JD(k.esc) || JD(k.h)) { this.goBack(); return; }
     if (JD(k.up)) {
-      this.cursor = (this.cursor + ROW_COUNT - 1) % ROW_COUNT;
+      this.cursor = (this.cursor + this.rowCount - 1) % this.rowCount;
       playSfx('waveStart');
       this.refresh();
       return;
     }
     if (JD(k.down)) {
-      this.cursor = (this.cursor + 1) % ROW_COUNT;
+      this.cursor = (this.cursor + 1) % this.rowCount;
       playSfx('waveStart');
       this.refresh();
       return;
@@ -441,7 +503,8 @@ export default class Settings extends Phaser.Scene {
       } else {
         // Toggle rows: ← and → both flip (the old shake row's behavior).
         if (this.cursor === 3) this.toggleColorblind();
-        else this.toggleReducedFlash();
+        else if (this.cursor === 4) this.toggleReducedFlash();
+        else if (this.cursor === 5) this.toggleVibration();
       }
       return;
     }
@@ -451,6 +514,7 @@ export default class Settings extends Phaser.Scene {
       if (this.cursor <= 1) this.playTestSound();
       else if (this.cursor === 3) this.toggleColorblind();
       else if (this.cursor === 4) this.toggleReducedFlash();
+      else if (this.cursor === 5) this.toggleVibration();
     }
   }
 }

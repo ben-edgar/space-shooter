@@ -20,14 +20,20 @@ test('rules: present for both devices, hue matching first, mention shards', () =
     assert.match(text, /CYAN/);
     assert.match(text, /MATCH/);
     assert.match(text, /HANGAR/);
+    // v4-M3: the ability rules line (Z / ✦ on a cooldown, ring = ready).
+    assert.match(text, /ONE ABILITY \(Z \/ ✦\) ON A COOLDOWN/);
+    assert.match(text, /THE RING BY THE SHIP SHOWS WHEN IT'S READY\./);
   }
 });
 
 test('keyboard controls cover every wired key and no touch gestures', () => {
   const text = joined(howToControls(false)).toUpperCase();
-  for (const needle of ['A D', 'SPACE', 'X / SHIFT', 'P', 'M', 'F']) {
+  for (const needle of ['A D', 'SPACE', 'X / SHIFT', 'Z', 'P', 'M', 'F']) {
     assert.match(text, new RegExp(needle), `${needle} documented`);
   }
+  assert.match(joined(howToControls(false)), /Z\s+SHIP ABILITY/,
+    'the ability key is Z (v4-M3), not E');
+  assert.doesNotMatch(joined(howToControls(false)), /^E\s/m);
   assert.doesNotMatch(text, /DRAG/);
   assert.doesNotMatch(text, /TAP/);
 });

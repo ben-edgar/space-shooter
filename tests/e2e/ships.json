@@ -162,5 +162,43 @@
       {"waitForScene": "Game", "timeout": 3000},
       {"eval": "window.game.scene.getScene('Game').shipId", "expect": {"equals": "whisper"}}
     ]
+  },
+  {
+    "name": "ships (v4-M5): ability line (name — CD <s>) and one-liner show for every ship; switching ships repeatedly is leak-free; START still works",
+    "viewport": "small",
+    "query": "scene=ShipSelect",
+    "storage": {
+      "huebreaker.save.v2": "{\"version\":2,\"shards\":0,\"highScore\":0,\"equippedShip\":\"whisper\",\"unlockedShips\":[\"whisper\",\"wasp\",\"bulwark\",\"prism\"],\"perm\":{\"hull\":0,\"precision\":0,\"magnetism\":0,\"scavenger\":0},\"ownedCosmetics\":[\"color.neon\"],\"equippedCosmetics\":{\"color\":\"color.neon\",\"trail\":\"trail.dot\",\"boom\":\"boom.burst\"},\"settings\":{\"volume\":0.8,\"screenShake\":true}}"
+    },
+    "steps": [
+      {"wait": 800},
+      {"expectScene": "ShipSelect"},
+      {"eval": "window.game.scene.getScene('ShipSelect').highlightIndex", "expect": {"equals": 0}},
+      {"eval": "window.game.scene.getScene('ShipSelect').abilityText.text", "expect": {"equals": "DASH — CD 8s"}},
+      {"eval": "window.game.scene.getScene('ShipSelect').abilityDescText.text", "expect": {"equals": "A QUICK DODGE WITH BRIEF INVULNERABILITY"}},
+      {"press": "D"},
+      {"eval": "window.game.scene.getScene('ShipSelect').abilityText.text", "expect": {"equals": "HUE BURST — CD 10s"}},
+      {"eval": "window.game.scene.getScene('ShipSelect').abilityDescText.text", "expect": {"equals": "A 12-SHOT FAN OF ALTERNATING HUES"}},
+      {"press": "D"},
+      {"eval": "window.game.scene.getScene('ShipSelect').abilityText.text", "expect": {"equals": "AEGIS WALL — CD 12s"}},
+      {"eval": "window.game.scene.getScene('ShipSelect').abilityDescText.text", "expect": {"equals": "4 SECONDS OF INVULNERABILITY"}},
+      {"press": "D"},
+      {"eval": "window.game.scene.getScene('ShipSelect').highlightIndex", "expect": {"equals": 3}},
+      {"eval": "window.game.scene.getScene('ShipSelect').abilityText.text", "expect": {"equals": "HUE PULSE — CD 9s"}},
+      {"eval": "window.game.scene.getScene('ShipSelect').abilityDescText.text", "expect": {"equals": "DAMAGES EVERY ENEMY OF YOUR HUE"}},
+      {"press": "A"},
+      {"press": "A"},
+      {"press": "A"},
+      {"eval": "[window.game.scene.getScene('ShipSelect').highlightIndex, window.game.scene.getScene('ShipSelect').abilityText.text]", "expect": {"equals": [0, "DASH — CD 8s"]}},
+      {"press": "D"},
+      {"wait": 2600},
+      {"press": "A"},
+      {"press": "D"},
+      {"eval": "window.game.scene.getScene('ShipSelect').abilityText.text", "expect": {"equals": "HUE BURST — CD 10s"}},
+      {"shot": "shots/e2e-shipselect-ability.png"},
+      {"press": "Space"},
+      {"waitForScene": "Game", "timeout": 3000},
+      {"eval": "window.game.scene.getScene('Game').shipId", "expect": {"equals": "wasp"}}
+    ]
   }
 ]

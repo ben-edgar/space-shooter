@@ -8,6 +8,7 @@ import { AEGIS_RING_SCALE } from './setup.js';
 import { refreshFireRate } from './fire.js';
 import { damageEnemy, shockwave, isGuardianShielded } from './combat.js';
 import { notePlayerHit } from './chain.js';
+import { haptic } from './haptics.js';
 import { explodeCapped } from '../../logic/particleCap.js';
 import { setLivesHud } from './hud.js';
 
@@ -125,6 +126,10 @@ export function hitPlayer(scene) {
   // (Aegis/dodge blocks never reach here — they return before hitPlayer).
   notePlayerHit(scene);
   scene.lives = loseLife(scene.lives);
+  // v4-M9: the double buzz for a lost life (pure gate: never in
+  // demo/attract, never hidden, never with the setting off — an Aegis block
+  // never reaches here, so a shielded hit stays silent).
+  haptic(scene, 'lifeLost');
   // v3-M12: livesText repaint + the 1-life red pulse / vignette ride
   // through setLivesHud (hud.js) so every life change stays in sync.
   setLivesHud(scene);
