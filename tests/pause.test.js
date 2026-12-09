@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-import { shiftTimestamps } from '../src/logic/pause.js';
+import { shiftTimestamps, shouldAutoPause } from '../src/logic/pause.js';
 
 test('shiftTimestamps shifts every numeric field by delta', () => {
   const state = { diveLastAt: 1000, respawnAt: 2000, invulnUntil: 3000 };
@@ -31,6 +31,20 @@ test('zero and non-finite deltas are no-ops', () => {
   shiftTimestamps(targets, undefined);
   shiftTimestamps(targets, Infinity);
   assert.equal(state.t, 100);
+});
+
+test('v4 M8: a null target object is skipped, not crashed on', () => {
+  // timeBookkeeping hands over scene.enemyCallout directly, and it is null
+  // whenever no callout is live (the M7 review fix made every resume with
+  // no live callout throw here). The helper must skip null/undefined objs.
+  const live = { until: 5000 };
+  const targets = [
+    { obj: null, keys: ['until'] },
+    { obj: undefined, keys: ['until'] },
+    { obj: live, keys: ['until'] },
+  ];
+  shiftTimestamps(targets, 2000);
+  assert.equal(live.until, 7000);
 });
 
 test('works across many objects at once (the scene bookkeeping shape)', () => {
@@ -73,6 +87,63 @@ test('v3 M4: timeBookkeeping shifts the ability cooldown and Aegis Wall', () => 
 test('returns the same targets array for chaining', () => {
   const targets = [{ obj: { t: 0 }, keys: ['t'] }];
   assert.equal(shiftTimestamps(targets, 10), targets);
+});
+
+// v4-M8: the auto-pause gate. A live Game run pauses on hidden OR unfocused;
+// every suppression case below must return false. The context default is the
+// "nothing special" baseline: a live run that is visible and focused.
+const live = { sceneKey: 'Game', running: true, focused: true };
+
+test('v4 M8: a live run pauses when the page goes hidden', () => {
+  assert.equal(shouldAutoPause({ ...live, pageHidden: true }), true);
+});
+
+test('v4 M8: a live run pauses when the window loses focus', () => {
+  assert.equal(shouldAutoPause({ ...live, focused: false }), true);
+});
+
+test('v4 M8: a live run that is visible and focused never pauses', () => {
+  assert.equal(shouldAutoPause(live), false);
+  assert.equal(shouldAutoPause({ ...live, pageHidden: false, focused: true }), false);
+});
+
+test('v4 M8: suppressed in demo mode (?demo=1)', () => {
+  assert.equal(shouldAutoPause({ ...live, demo: true, pageHidden: true }), false);
+  assert.equal(shouldAutoPause({ ...live, demo: true, focused: false }), false);
+});
+
+test('v4 M8: suppressed in the Title attract backdrop run', () => {
+  assert.equal(shouldAutoPause({ ...live, attract: true, pageHidden: true }), false);
+  assert.equal(shouldAutoPause({ ...live, attract: true, focused: false }), false);
+});
+
+test('v4 M8: suppressed while the upgrade-draft card screen is open', () => {
+  assert.equal(shouldAutoPause({ ...live, cardsOpen: true, pageHidden: true }), false);
+  assert.equal(shouldAutoPause({ ...live, cardsOpen: true, focused: false }), false);
+});
+
+test('v4 M8: suppressed when the run is not live (paused, stopping, inactive)', () => {
+  // Not running covers: already paused, game-over stopping, scene not up.
+  assert.equal(shouldAutoPause({ ...live, running: false, pageHidden: true }), false);
+  assert.equal(shouldAutoPause({ ...live, running: false, focused: false }), false);
+});
+
+test('v4 M8: suppressed outside the Game scene entirely', () => {
+  assert.equal(shouldAutoPause({ ...live, sceneKey: 'Title', pageHidden: true }), false);
+  assert.equal(shouldAutoPause({ ...live, sceneKey: '', focused: false }), false);
+});
+
+test('v4 M8: an empty/missing context is a safe no-pause', () => {
+  assert.equal(shouldAutoPause(), false);
+  assert.equal(shouldAutoPause({}), false);
+  assert.equal(shouldAutoPause(null), false);
+});
+
+test('v4 M8: the tutorial is NOT a suppression — pausing during it is allowed', () => {
+  // There is no tutorial flag in the context on purpose: the milestone
+  // decision is that pausing during the tutorial's slow-mo is fine (the
+  // timeScale restore rides finishTutorial after the resume).
+  assert.equal(shouldAutoPause({ ...live, pageHidden: true }), true);
 });
 
 // v3 M3: the run-effect clocks (Shield Battery regen, Executor window,

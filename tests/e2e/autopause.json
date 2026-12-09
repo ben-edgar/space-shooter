@@ -1,0 +1,280 @@
+[
+ {
+  "name": "autopause: window blur mid-run opens the pause menu; RESUME from the menu runs the game on and the ability cooldown keeps its remaining time across the auto-pause",
+  "viewport": "small",
+  "query": "scene=Game&ship=whisper&god=1&seed=7&tutorial=0",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').waveCardStart === null",
+    "timeout": 10000
+   },
+   {
+    "name": "spend the ability so a long cooldown is running through the auto-pause",
+    "press": "Z"
+   },
+   {
+    "name": "capture the cooldown's remaining time, then blur the window: the pause menu must be up already",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); window.__preLeft = g.abilityReadyAt - g.time.now; window.dispatchEvent(new Event('blur')); return [g.gamePaused === true, g.pauseOverlay !== null]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "shot": "shots/e2e-autopause-blur.png"
+   },
+   {
+    "name": "stay paused for a second — never auto-resumes while away",
+    "wait": 1000
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.gamePaused === true, g.time.paused === true]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "RESUME from the menu (cursor sits on RESUME; Space confirms)",
+    "press": "Space"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').gamePaused === false",
+    "timeout": 1500
+   },
+   {
+    "name": "the paused window shifted every deadline: remaining cooldown ≈ its pre-pause value (200ms tolerance for the eval→blur gap and frame quantisation)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const left = g.abilityReadyAt - g.time.now; return [Math.abs(left - window.__preLeft) < 200, g.pauseOverlay === null, g.abilityUses === 1, g.time.paused === false]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "the run is live again: the formation keeps swaying",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const e = g.enemies.group.getChildren()[0]; window.__ex = e ? e.x : null; return e !== undefined && e !== null; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "wait": 600
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const e = g.enemies.group.getChildren()[0]; return [e !== undefined && e !== null, e ? Math.abs(e.x - window.__ex) > 0.01 : false]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "autopause: visibilitychange → hidden mid-run pauses; becoming visible again does NOT auto-resume; P still resumes",
+  "viewport": "small",
+  "query": "scene=Game&tutorial=0",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').waveCardStart === null",
+    "timeout": 10000
+   },
+   {
+    "name": "simulate the tab going hidden and fire visibilitychange",
+    "eval": "(() => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }); Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); const g = window.game.scene.getScene('Game'); return [document.hidden === true, g.gamePaused === true, g.pauseOverlay !== null]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "shot": "shots/e2e-autopause-hidden.png"
+   },
+   {
+    "name": "back to visible: still paused — the player resumes from the menu, never automatically",
+    "eval": "(() => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' }); Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }); document.dispatchEvent(new Event('visibilitychange')); const g = window.game.scene.getScene('Game'); return g.gamePaused === true; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "wait": 700
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').gamePaused",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "press": "P"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').gamePaused === false",
+    "timeout": 1500
+   },
+   {
+    "name": "and the game runs on (the clock is unfrozen)",
+    "eval": "window.game.scene.getScene('Game').time.paused",
+    "expect": {
+     "equals": false
+    }
+   }
+  ]
+ },
+ {
+  "name": "autopause: hidden while the upgrade-draft card screen is open does NOT pause (the cards are already a modal stop) and the pick still works",
+  "viewport": "small",
+  "query": "scene=Game&tutorial=0",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').waveCardStart === null",
+    "timeout": 10000
+   },
+   {
+    "name": "clear the formation to reach the wave-clear upgrade draft",
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) > 0",
+    "timeout": 5000
+   },
+   {
+    "eval": "(() => { window.game.scene.getScene('Game').debugKillN(99); return true; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').upgradeScreen !== null",
+    "timeout": 15000
+   },
+   {
+    "name": "now hide the tab with the cards up",
+    "eval": "(() => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }); Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); const g = window.game.scene.getScene('Game'); return [g.gamePaused === false, g.pauseOverlay === null, g.upgradeScreen !== null]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "wait": 700
+   },
+   {
+    "eval": "[window.game.scene.getScene('Game').gamePaused, window.game.scene.getScene('Game').pauseOverlay === null]",
+    "expect": {
+     "equals": [
+      false,
+      true
+     ]
+    }
+   },
+   {
+    "shot": "shots/e2e-autopause-cards.png"
+   },
+   {
+    "name": "restore visibility, pick a card — the draft flow is unharmed",
+    "eval": "(() => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' }); Object.defineProperty(document, 'hidden', { configurable: true, get: () => false }); document.dispatchEvent(new Event('visibilitychange')); return true; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "press": "Enter"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').upgradeScreen === null",
+    "timeout": 5000
+   }
+  ]
+ },
+ {
+  "name": "autopause: ?demo=1 hidden never pauses (attract autopilot)",
+  "viewport": "small",
+  "query": "demo=1",
+  "steps": [
+   {
+    "waitForScene": "Game",
+    "timeout": 5000
+   },
+   {
+    "wait": 1500
+   },
+   {
+    "eval": "(() => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }); Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); const g = window.game.scene.getScene('Game'); return [g.demo === true, g.gamePaused === false, g.pauseOverlay === null]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "wait": 800
+   },
+   {
+    "eval": "[window.game.scene.getScene('Game').gamePaused, window.game.loop.frame > 0]",
+    "expect": {
+     "equals": [
+      false,
+      true
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "autopause: hidden with the Title over its attract backdrop run never pauses the backdrop",
+  "viewport": "small",
+  "query": "scene=Title",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "expectScene": "Title"
+   },
+   {
+    "eval": "(() => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }); Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); document.dispatchEvent(new Event('visibilitychange')); window.dispatchEvent(new Event('blur')); const g = window.game.scene.getScene('Game'); return [g.attract === true, g.gamePaused === false, g.pauseOverlay === null]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "wait": 800
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').gamePaused",
+    "expect": {
+     "equals": false
+    }
+   }
+  ]
+ }
+]

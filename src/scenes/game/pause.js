@@ -11,7 +11,7 @@ import { neonText } from '../../ui/neonText.js';
 import { loadSave, saveGame, recordRunResult } from '../../logic/save.js';
 import { runStatsSnapshot } from './runstats.js';
 import { runShardBalance } from './hud.js';
-import { shiftTimestamps } from '../../logic/pause.js';
+import { shiftTimestamps, shouldAutoPause } from '../../logic/pause.js';
 import { UPGRADE_POOL } from '../../logic/upgrades.js';
 import { romanNumeral } from '../../logic/cards.js';
 import { browserStorage } from './storage.js';
@@ -42,6 +42,59 @@ export function pauseGame(scene) {
   scene.physicsPausedByUser = true;
   scene.syncPhysicsPause();
   buildPauseOverlay(scene);
+}
+
+/**
+ * v4-M8: auto-pause when the player leaves mid-run. While the Game scene
+ * lives, a visibilitychange to hidden (tab hidden, phone switched apps)
+ * or a window blur opens the pause menu via the SAME pauseGame() path as
+ * the P key — every deadline (ability cooldown, boss timers, callout
+ * expiry, ...) rides the existing shiftTimestamps bookkeeping on resume.
+ * NEVER auto-resumes: the player comes back to the menu and resumes from
+ * there. The pure gate lives in src/logic/pause.js (shouldAutoPause) —
+ * demo/attract runs and the upgrade-draft card screen are suppressed
+ * there; the tutorial is NOT suppressed (pausing during its slow-mo is
+ * safe: physics freezes wholesale, its world.timeScale is untouched and
+ * finishTutorial restores 1× after the resume, on the next tutorialTick).
+ * Listeners die with the scene (shutdown), so the Title's backdrop run
+ * keeps them until it stops too — the gate suppresses it either way.
+ * @param {import('../Game.js').default} scene
+ */
+export function wireAutoPause(scene) {
+  const check = (pageHidden, focused) => {
+    if (shouldAutoPause({
+      sceneKey: scene.sys.isActive() ? 'Game' : '',
+      running: scene.sys.isActive() && !scene.gamePaused
+        && scene.stoppingAt === null,
+      attract: Boolean(scene.attract),
+      demo: Boolean(scene.demo),
+      cardsOpen: Boolean(scene.upgradeScreen),
+      pageHidden,
+      focused,
+    })) {
+      pauseGame(scene);
+    }
+  };
+  const onVisibilityChange = () => {
+    // Only the HIDDEN edge acts; becoming visible again never touches the
+    // pause (auto-resume is forbidden — the player resumes from the menu).
+    const hidden = typeof document !== 'undefined' && document.hidden === true;
+    if (hidden) check(true, true);
+  };
+  const onBlur = () => {
+    const hidden = typeof document !== 'undefined' && document.hidden === true;
+    check(hidden, false);
+  };
+  if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', onVisibilityChange);
+  }
+  window.addEventListener('blur', onBlur);
+  scene.events.once('shutdown', () => {
+    if (typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    }
+    window.removeEventListener('blur', onBlur);
+  });
 }
 
 /**

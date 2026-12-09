@@ -52,7 +52,7 @@ import { showUpgradeScreen, applyForcedStacks } from './game/cards.js';
 import { updateDrone } from './game/drone.js';
 import { tickCallouts } from './game/callouts.js';
 import { maybeStartDive } from './game/dive.js';
-import { pauseGame, resumeFromPause, layoutPauseOverlay } from './game/pause.js';
+import { pauseGame, resumeFromPause, layoutPauseOverlay, wireAutoPause } from './game/pause.js';
 import { wireSceneInput } from './game/input.js';
 import {
   updateAbilityHud, maybeAutoUseAbility, debugAbilityRecharge,
@@ -157,6 +157,11 @@ export default class Game extends Phaser.Scene {
 
     // P key, ?pauseat seam, fullscreen and touch controls (input.js).
     wireSceneInput(this);
+
+    // v4-M8: auto-pause when the player leaves (tab hidden / window blur)
+    // mid-run — demo/attract and the card screen are suppressed in the
+    // pure gate (src/logic/pause.js shouldAutoPause).
+    wireAutoPause(this);
 
     // Lay everything out against the playfield rect and keep it there through
     // window resizes (EXPAND mode changes the canvas size live). Clear the
