@@ -309,6 +309,9 @@ export function timeBookkeeping(scene) {
       'chainFizzleUntil', // hue-chain fizzle cooldown (v3 M7)
       'waveClearUntil', // v3-M12: the upgrade card waits out the slide
     ] },
+    // The live enemy callout's expiry (v4 M7) — pause-shifted like every
+    // other deadline so a paused label keeps its remaining time.
+    { obj: scene.enemyCallout, keys: ['until'] },
     { obj: scene.player, keys: ['nextFireAt', 'lastFlipAt'] },
   ];
   for (const b of scene.bullets.group.getChildren()) {
