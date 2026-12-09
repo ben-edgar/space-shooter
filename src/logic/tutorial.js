@@ -84,10 +84,13 @@ export const TUTORIAL_HINTS = [
   },
   {
     // v4-M3: the fourth hint teaches the ship's ability. It completes the
-    // FIRST time the ability is USED during the tutorial (nothing spends it
-    // before — the keyboard Z key skips earlier hints, the demo autopilot
-    // never runs during the tutorial). `subtext` is the second line
-    // explaining the readiness ring while this hint is up.
+    // FIRST use of the ability AT OR AFTER the hint arms. The hint itself
+    // does not arm until the ability is READY (abilityHintArmed below and
+    // the scene's tick): a ✦ tap during an earlier hint is not a key, so it
+    // does not skip — it spends the ability, and DESIGN v4-M3 requires the
+    // readiness cues to point at a LIVE button ("make sure it is ready when
+    // the hint starts"). `subtext` is the second line explaining the
+    // readiness ring while this hint is up.
     id: 'ability',
     text: null, // resolved by abilityHintText(shipId, touch)
     subtext: ABILITY_HINT_SUBTEXT,
@@ -189,6 +192,26 @@ export function tutorialAdvance(state, obs) {
 export function skipTutorial(state) {
   state.active = false;
   state.skipped = true;
+}
+
+/**
+ * Whether the CURRENT hint may be shown (painted + its pulses started) on
+ * this tick (pure; v4-M3 reviewer fix). Only the ABILITY hint is
+ * conditional: it defers until the ability is READY, so a ✦ tap spent
+ * during an earlier hint never leaves the pulsing ring / "GOLD MEANS
+ * READY" subtext pointing at a dead button. Every other hint shows at
+ * once; an inactive tutorial arms nothing.
+ * @param {object} state createTutorialState()'s object
+ * @param {boolean} ready the ability's readiness (abilityReady()'s answer;
+ *   ignored for non-ability hints)
+ * @returns {boolean}
+ */
+export function abilityHintArmed(state, ready) {
+  if (!state || !state.active) return false;
+  const hint = TUTORIAL_HINTS[state.hintIndex];
+  if (!hint) return false;
+  if (hint.id !== 'ability') return true;
+  return ready === true;
 }
 
 /**

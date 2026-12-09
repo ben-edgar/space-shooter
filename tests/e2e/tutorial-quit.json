@@ -16,6 +16,20 @@
     }
    },
    {
+    "name": "let the WAVE card (physics freeze) clear so the ship can move",
+    "waitFor": "window.game.scene.getScene('Game').waveCardStart === null",
+    "timeout": 10000
+   },
+   {
+    "name": "regression (v4-M3 reviewer): advance PAST the MOVE hint so the bar has painted hint 1 — quit HERE, not on hint 0 (hint 0's paint index is 0, which the old reset loop skipped by falsiness; hint 1+ exposed the shownHint-number crash)",
+    "hold": "ArrowRight",
+    "ms": 900
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').tutorial.hintIndex >= 1",
+    "timeout": 6000
+   },
+   {
     "name": "pause via the same path the P key takes (any plain key would be the tutorial's SKIP rule — P is the pause key, called directly)",
     "eval": "(() => { const g = window.game.scene.getScene('Game'); g.togglePause(); return [g.gamePaused === true, g.pauseOverlay !== null, g.tutorial.active === true]; })()",
     "expect": {
@@ -85,6 +99,11 @@
    {
     "waitForScene": "Game",
     "timeout": 4000
+   },
+   {
+    "name": "the wave card is up: the retry genuinely boots a run (pre-fix this whole section died with a TypeError in resetTutorial before the bar ever painted)",
+    "waitFor": "window.game.scene.getScene('Game').waveCardStart !== null",
+    "timeout": 6000
    },
    {
     "wait": 600

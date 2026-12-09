@@ -209,5 +209,151 @@
     }
    }
   ]
+ },
+ {
+  "name": "v4-M3 reviewer fix: touch — a ✦ tap during an EARLIER hint spends the ability; the ability hint DEFERS (no paint, no pulses) until the ability recharges, then arms READY and one tap completes it",
+  "viewport": "phone",
+  "mobile": true,
+  "query": "scene=Game&seed=3&god=1&touch=1",
+  "steps": [
+   {
+    "waitFor": "window.game.scene.getScene('Game').tutorial !== undefined && window.game.scene.getScene('Game').tutorial.active === true",
+    "timeout": 6000
+   },
+   {
+    "name": "let the WAVE card (physics freeze) clear",
+    "waitFor": "window.game.scene.getScene('Game').waveCardStart === null",
+    "timeout": 10000
+   },
+   {
+    "name": "MOVE hint: drag the ship past the gate",
+    "drag": {
+     "gfrom": [
+      150,
+      900
+     ],
+     "gto": [
+      320,
+      900
+     ],
+     "ms": 500
+    }
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').tutorial.hintIndex >= 1",
+    "timeout": 6000
+   },
+   {
+    "name": "tap ✦ EARLY, while an earlier hint is up — taps are not keys, so this neither skips nor arms anything; it just spends the ability",
+    "tapObject": "window.game.scene.getScene('Game').abilityButton"
+   },
+   {
+    "name": "the ability is spent and ON COOLDOWN while the tutorial is still on an EARLIER hint (1 or 2 — the move drag's hold-to-fire can complete the FIRE hint mid-drag, so the index is a range, not a point)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.abilityUses, g.tutorial.active, g.tutorial.skipped, g.abilityReadyAt > g.time.now, g.tutorial.hintIndex >= 1 && g.tutorial.hintIndex <= 2]; })()",
+    "expect": {
+     "equals": [
+      1,
+      true,
+      false,
+      true,
+      true
+     ]
+    },
+    "_comment": "pre-fix this tap was harmless-looking; the bug it sets up is the hint arming on a dead button once the hue gate opens"
+   },
+   {
+    "name": "FIRE hint (if the move drag's auto-fire did not already complete it): a held drag auto-fires",
+    "drag": {
+     "gfrom": [
+      320,
+      900
+     ],
+     "gto": [
+      200,
+      750
+     ],
+     "ms": 300,
+     "holdMs": 900
+    }
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').tutorial.hintIndex >= 2",
+    "timeout": 6000
+   },
+   {
+    "name": "HUE hint: tap the ◆ flip button",
+    "tapObject": "window.game.scene.getScene('Game').flipButton"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').tutorial.hintIndex >= 3",
+    "timeout": 6000
+   },
+   {
+    "wait": 400
+   },
+   {
+    "name": "the ability hint has ADVANCED but is NOT shown yet: the bar still reads the HUE hint, no pulses, ability on cooldown",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.tutorial.hintIndex, g.tutorialBar.text.text, g.tutorialPulses, g.abilityReadyAt > g.time.now]; })()",
+    "expect": {
+     "equals": [
+      3,
+      "MATCH THE HUE! X / TAP THE HUE CHIP",
+      null,
+      true
+     ]
+    },
+    "_comment": "pre-fix the hint painted here with the ring pointing at a dead ✦ button for the whole cooldown"
+   },
+   {
+    "name": "debug seam (the existing scene helper): fast-forward the cooldown instead of waiting 8 s",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); g.debugAbilityRecharge(); return g.abilityReadyAt <= g.time.now; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').tutorialPulses !== null && window.game.scene.getScene('Game').tutorialPulses.length === 1",
+    "timeout": 4000
+   },
+   {
+    "name": "the hint armed exactly when READY: ability text up, ring second line, pulsing ring alive, ability READY, gate still waiting (no use since arming)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.tutorialBar.text.text, g.tutorialBar.sub.text, Boolean(g.tutorialPulses && !g.tutorialPulses[0].destroyed), g.abilityReadyAt <= g.time.now, g.abilityUses]; })()",
+    "expect": {
+     "equals": [
+      "TAP ✦ — DASH: A QUICK DODGE",
+      "THE RING FILLS AS IT RECHARGES — GOLD MEANS READY",
+      true,
+      true,
+      1
+     ]
+    }
+   },
+   {
+    "shot": "shots/e2e-tutorial-ability-deferred.png"
+   },
+   {
+    "name": "one tap on the now-READY ✦ completes the fourth hint and saves",
+    "tapObject": "window.game.scene.getScene('Game').abilityButton"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').tutorialSaved === true",
+    "timeout": 4000
+   },
+   {
+    "name": "second use total, gates finished (not skipped), ring removed, world at 1×, tutorialDone saved",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const s = JSON.parse(localStorage.getItem('huebreaker.save.v2')); return [g.abilityUses, g.tutorial.active, g.tutorial.done, g.tutorial.skipped, g.tutorialPulses === null, g.physics.world.timeScale, s.tutorialDone]; })()",
+    "expect": {
+     "equals": [
+      2,
+      false,
+      true,
+      false,
+      true,
+      1,
+      true
+     ]
+    }
+   }
+  ]
  }
 ]

@@ -8,7 +8,7 @@ import {
   TUTORIAL_HINTS, TUTORIAL_TIME_SCALE, MOVE_GATE_PX,
   ABILITY_HINT_SUBTEXT, ABILITY_HINT_LINES, abilityHintText,
   createTutorialState, beginTutorial, tutorialGateMet, tutorialAdvance,
-  skipTutorial, isTutorialInputKey,
+  skipTutorial, isTutorialInputKey, abilityHintArmed,
 } from '../src/logic/tutorial.js';
 import {
   SIGIL_TRI, SIGIL_DOT, sigilForHue, sigilGlyphForHue,
@@ -186,6 +186,32 @@ test('the current hint\'s own input keys never trigger the skip rule', () => {
   // An inactive tutorial has no input keys at all.
   skipTutorial(state);
   assert.equal(isTutorialInputKey(state, 'Space'), false);
+});
+
+test('abilityHintArmed defers the ability hint until the ability is READY (v4-M3 reviewer fix)', () => {
+  const state = createTutorialState();
+  beginTutorial(state, { x: 200, shotsFired: 0, hue: HUE_MAGENTA });
+  // Hints 0–2 paint immediately, ready or not (only the ability hint gates).
+  assert.equal(abilityHintArmed(state, false), true);
+  assert.equal(abilityHintArmed(state, true), true);
+  // The ability hint (index 3) DEFERS while the ability is on cooldown:
+  // a ✦ tap during an earlier hint spends it (taps are not keys, so no
+  // skip), and the hint must not point its pulses at a dead button.
+  state.hintIndex = 3;
+  assert.equal(abilityHintArmed(state, false), false, 'defers mid-cooldown');
+  // ... and arms the moment the ability is ready again.
+  assert.equal(abilityHintArmed(state, true), true, 'arms when READY');
+  // The deferral never re-arms the GATE: the scene keeps abilityUsesAtHint
+  // from the advance, and no use can land while the cooldown runs, so the
+  // first use AT OR AFTER arming completes the hint (pure gate, unchanged).
+  assert.equal(tutorialGateMet(state,
+    { x: 0, shotsFired: 0, hue: 0, abilityUses: state.abilityUsesAtHint }), false);
+  assert.equal(tutorialGateMet(state,
+    { x: 0, shotsFired: 0, hue: 0, abilityUses: state.abilityUsesAtHint + 1 }), true);
+  // An inactive/skipped tutorial arms nothing.
+  skipTutorial(state);
+  assert.equal(abilityHintArmed(state, true), false);
+  assert.equal(abilityHintArmed(null, true), false);
 });
 
 // --- colorblind sigils ---------------------------------------------------------
