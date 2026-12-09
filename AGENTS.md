@@ -155,5 +155,6 @@ looking at, not committing.
 - Edit `vendor/`, `docs/` or `scripts/` (the test tools). You may add and edit
   specs in `tests/e2e/`. If a tool seems broken, note it in `PROGRESS.md` and work
   around it.
-- Push to `main`, force-push, rewrite git history, open pull requests, or install
+- Push to `main`, force-push, rewrite git history, merge pull requests, or install
   anything.
+- Open a pull request except the one the overnight prompt's final step asks for.

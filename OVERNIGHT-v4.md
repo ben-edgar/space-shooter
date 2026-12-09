@@ -9,7 +9,8 @@ subagents.
 HUEBREAKER v3 is built, merged, and live. You are the only one who writes the
 game's code (see "Who writes the code" in `README.md`). Tonight: fix five real
 bugs (one found on a phone, four found in review), then make the game
-friendlier, clearer and more fun to share across 11 milestones. Read the top
+friendlier, clearer and more fun to share across 12 milestones, ending with a
+music overhaul. Read the top
 of `PROGRESS.md`, `README.md` and `DESIGN.md` to learn what exists. Hue
 matching stays the core rule.
 
@@ -119,12 +120,16 @@ run is not daily.
 ### M3. The tutorial teaches the ship ability
 
 The first-run tutorial teaches move, fire and hue, but never the special
-ability, so players don't know what the ✦ button does. Add a fourth hint after
-the hue hint:
+ability, so players don't know what the ✦ button does.
+
+First, move the ability's keyboard key from E to **Z**: it's easier to press
+and sits right next to X (the hue flip). Update every place that names or
+handles the key (input, HUD, How to Play, README, existing specs). Then add a
+fourth hint after the hue hint:
 - It names the ship's own ability (DASH, HUE BURST, AEGIS WALL or HUE PULSE)
-  and says what it does in a few words, e.g. "E / TAP ✦ — DASH: A QUICK DODGE".
+  and says what it does in a few words, e.g. "Z / TAP ✦ — DASH: A QUICK DODGE".
 - It points at the controls: on touch, a pulsing arrow or ring on the ✦ button
-  bottom-left; on keyboard, the E key in the text.
+  bottom-left; on keyboard, the Z key in the text.
 - It explains the cooldown: the ring around ✦ and the top-left readout fill
   as it recharges and turn gold when ready. Briefly highlight that readout
   while the hint is up.
@@ -139,7 +144,7 @@ the hue hint:
 
 The top-left readout is just a ring and a name (e.g. "DASH"), and looks like
 something to tap. The ✦ button has no label.
-- Readout: show the key with the name ("E DASH" on keyboard, "✦ DASH" on
+- Readout: show the key with the name ("Z DASH" on keyboard, "✦ DASH" on
   touch), and while charging show the seconds left in small text; "READY" in
   gold when charged.
 - Tapping the readout on touch also fires the ability, since players will try.
@@ -213,6 +218,52 @@ matching notch along the wall, following the gap as it ping-pongs. It must be
 readable with Colorblind Marks on and with Reduced Flashing, and the wall must
 stay dodgeable by moving left and right.
 
+### M12. A soundtrack that changes with the journey
+
+Playtesting found the music isn't much fun and barely changes. Today there is
+one gameplay pattern whose key shifts per sector (`SECTOR_ROOTS` in
+`src/logic/music.js`), and one boss track shared by all three bosses. Make the
+music something players notice and hum: each sector (the waves leading up to a
+boss) should feel like a different place, and each boss should have its own
+theme. Still no audio files and no libraries: Web Audio synthesis in code.
+
+- **A theme per sector.** Each of the 4 sectors in `src/logic/sectors.js`
+  (AZURE DRIFT, ROSE NEBULA, EMERALD DEPTHS, AMBER WASTES) gets its own
+  original track built to match its name and palette. Make them clearly
+  different, not the same song in a new key: tempo, groove and drum pattern,
+  scale or mode, bass line, lead timbre (oscillator types, filter, envelope,
+  detune), and a catchy lead melody (a hook) that repeats. E.g. AZURE DRIFT
+  airy and floaty, AMBER WASTES driving and gritty. From sector 5 on, cycle the
+  4 themes with a twist (e.g. faster, an extra layer) so loops still feel new.
+- **Songs, not loops.** Each track has at least two sections (A and B, e.g. 8
+  bars each) plus drum fills at phrase ends, so a few minutes of play don't
+  repeat one bar. The music builds within a sector: later waves add layers
+  (e.g. wave 1 of a sector is sparse, the wave before the boss is full).
+  Hue-chain layers still build on top.
+- **A theme per boss.** TWIN GATE, THE WARDEN and HIVE QUEEN each get their own
+  intense boss track, plus a short warning sting that plays with the WARNING
+  card, and a triumphant victory sting when the boss dies before the sector
+  music returns.
+- **Smooth changes.** Crossfade or change on a bar line at sector changes and
+  into and out of boss fights; never stack two tracks or cut off mid-note. The
+  wave card at a new sector shows the sector's name (e.g. "SECTOR 2 — ROSE
+  NEBULA") as the new theme starts.
+- **Short stings** for wave clear, a new best score and game over, in the key
+  of whatever is playing. Menus keep their own track, freshened up.
+- **The place, too.** Give each sector a light background motif drawn in code
+  to go with its music (e.g. drifting nebula wisps, a faint grid, slow
+  asteroid silhouettes, heat shimmer). It stays behind gameplay, never hurts
+  readability, and respects Reduced Flashing and the particle cap.
+- Keep it quiet enough under the sound effects at the default volume, and
+  respect the MUSIC slider and mute.
+- Data in `src/logic/`, unit-tested: track per wave (each sector, each boss),
+  section order, layer counts per wave, and that every track's notes stay in
+  its scale. e2e via debug seams: `?wave=1`, `6`, `11`, `16` play 4 different
+  sector tracks, `?wave=5`/`10`/`15` play 3 different boss tracks, a boss kill
+  returns to sector music, and only one track is ever active.
+- Write a short "Soundtrack" section in `DESIGN.md` describing each theme, so
+  the morning playtest knows what to listen for.
+
 ## Final QA (before the summary)
 
 Play the whole loop with specs on desktop, phone and phone-landscape, including
@@ -235,4 +286,15 @@ Update `README.md`.
 
 Put a "Morning summary (overnight-v4)" at the top of `PROGRESS.md`: what got
 built, what to try first, what's still rough, anything blocked, and 3 next ideas.
-Commit, push, and stop. Don't open a pull request and don't start new features.
+Commit and push. Then open ONE pull request, and stop:
+
+1. Write the PR description to `shots/pr-body.md`: a short summary, the
+   milestones with one line each, how it was tested (the real suite counts you
+   just ran), and what's still rough.
+2. `gh pr create --base main --head overnight-v4 --title "HUEBREAKER v4: <a few
+   words>" --body-file shots/pr-body.md`
+3. Write the PR's URL at the end of the morning summary, commit and push.
+
+Never merge the PR or do anything else on GitHub. If `gh pr create` fails or
+is blocked, note it in the summary and stop; don't retry it another way. Don't
+start new features after the summary.
