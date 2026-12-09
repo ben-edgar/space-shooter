@@ -18,7 +18,11 @@ Progress so far:
   flake in fullwidth.json (resize event sometimes unseen by the shell sizing;
   the 250ms poll now always re-applies; 8/8 green after). 479 unit tests,
   full e2e suite green at the time (will re-verify after M2).
-- [ ] M2 four review bugs (in progress)
+- [x] M2 four review bugs — worker+reviewer (SHIP), commits e0cfb30 + review
+  fix (tutorialSaved reset, shutdown guard). Slow-mo now measured in real px/s
+  by specs; 479 unit + 175 e2e green. Note: abilities.json flaked once in a
+  full-suite run (timing; 3/3 in isolation, green in full re-run).
+- [ ] M3 ability tutorial hint, E→Z (in progress)
 
 ## Morning summary (overnight-v3)
 
