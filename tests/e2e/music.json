@@ -559,7 +559,7 @@
       true
      ]
     },
-    "_comment": "the faint grid tilesprite is part of the motif"
+    "_comment": "the faint static grid is part of the motif"
    },
    {
     "name": "wave 16 (sector 4): AMBER WASTES' amber-shimmer (bands + silhouettes), 8 objects",

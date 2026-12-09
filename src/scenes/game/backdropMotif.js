@@ -228,6 +228,9 @@ export function setSectorMotif(scene, sector) {
   if (scene.motif && scene.motif.id === id) return;
   if (scene.motif) {
     // Crossfade: the old motif keeps drifting while it fades out (~1s).
+    // A predecessor still fading (two boundaries <1s apart) is destroyed
+    // outright so its objects can never be orphaned.
+    if (scene.motifOutgoing) destroyMotif(scene.motifOutgoing);
     scene.motif.dyingStart = scene.time.now;
     scene.motifOutgoing = scene.motif;
   }

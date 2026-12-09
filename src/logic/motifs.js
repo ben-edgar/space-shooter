@@ -16,7 +16,6 @@
 // Motion is steady and slow everywhere: no strobe, safe under Reduced
 // Flashing (there is nothing to flash).
 
-import { SECTOR_PALETTE_CYCLE } from './sectors.js';
 
 /** Hard ceiling on live motif objects (per motif AND across a crossfade). */
 export const MOTIF_BUDGET = 20;

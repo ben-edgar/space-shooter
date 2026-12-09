@@ -749,7 +749,7 @@ Track changes land on a bar line with a 250 ms crossfade; stings ride their own
 bus in the key of whatever is playing.
 
 - **AZURE DRIFT — "Azure Drift"** (sector 1, 112 BPM, A aeolian): airy and
-  floaty — half-time kick, wide detuned-triangle pads, sparse bell-like hook
+  floaty — half-time kick, wide detuned pads, sparse bell-like hook
   with long tails. Listen for: the space between the notes.
 - **ROSE NEBULA — "Rose Pulse"** (sector 2, 124 BPM, F# dorian): warm pulse —
   8th-note bass under a swung-hat 16th arp, soft square lead, a hook that
@@ -758,7 +758,7 @@ bus in the key of whatever is playing.
   dark — sub bass, off-beat snares, a plucked hook leaning on the minor
   second, murky low-passed everything. Listen for: the weight.
 - **AMBER WASTES — "Amber Grind"** (sector 4, 138 BPM, D minor): driving and
-  gritty — four-on-floor gallop, saw bass, punchy short-decay square lead.
+  gritty — four-on-floor gallop, square bass, punchy short-decay lead.
   Listen for: the gallop in the kick.
 - **Bosses**: TWIN GATE — "Gatekeeper" (148, march-like, two alternating-hue
   motifs answering each other); THE WARDEN — "Iron Choir" (152, chugging
