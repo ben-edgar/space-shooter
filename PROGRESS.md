@@ -52,7 +52,11 @@ Progress so far:
   crash — fixed + spec strengthened; scene-shutdown guards). Commits de7607f
   + fix. Worker also fixed a pre-existing daily-retry ReferenceError.
   542 unit, 198 e2e green. Chain-0 omits the BEST CHAIN segment (documented).
-- [ ] M11 Warden gap lane (in progress)
+- [x] M11 Warden gap lane — worker+reviewer (FIX-FIRST: lane died 200ms into
+  the telegraph + churn; fixed with fired-guard + lane.at at fire + per-frame
+  re-projection of pending lanes + defer/death consistency + spec step that
+  catches it). Commits 8d706e6 + fix. 543 unit, 200 e2e green.
+- [ ] M12 soundtrack overhaul (in progress)
 
 ## Morning summary (overnight-v3)
 
