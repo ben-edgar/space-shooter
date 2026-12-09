@@ -523,8 +523,13 @@ respect the parent's visual viewport against the frame's own position
   parent)` → `{ width, height, top, left }`. Rules: every input clamped to
   ≥ 1 px (hostile/NaN/zero values are treated as absent); the result is
   clamped to `innerWidth`×`innerHeight`; `top`/`left` come from the visual
-  viewport's offsets (0 when absent). When framed, the parent's visible
+  viewport's offsets (0 when absent; negative overscroll offsets clamp to 0).
+  When framed, the parent's visible
   intersection wins only if it is strictly smaller in both axes.
+  Accepted simplification (v4 review): the framed math assumes the frame
+  FILLS the parent document (the website's full-window embed), so the
+  parent's visible rect is compared without iframe-position coordinate
+  math; a partially-offscreen frame is not yet handled.
 - The scene listens to: visual viewport `resize` + `scroll`, window
   `resize`, `orientationchange`, `fullscreenchange`, and re-checks at
   +100 ms and +400 ms after each event (toolbars settle late).

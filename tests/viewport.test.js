@@ -153,3 +153,16 @@ test('framed hostile-ish parent with NaN numbers does not adopt', () => {
   const r = visibleViewport(win, null, parent);
   assert.deepEqual(r, { width: 1280, height: 800, top: 0, left: 0 });
 });
+test('negative visual viewport offsets (overscroll) clamp to 0', () => {
+  const win = { innerWidth: 390, innerHeight: 844 };
+  const vv = { width: 390, height: 700, offsetTop: -48, offsetLeft: -12 };
+  const r = visibleViewport(win, vv, null);
+  assert.deepEqual(r, { width: 390, height: 700, top: 0, left: 0 });
+});
+
+test('visual viewport larger than the window on ONE axis only is capped per axis', () => {
+  const win = { innerWidth: 390, innerHeight: 844 };
+  const vv = { width: 900, height: 400, offsetTop: 0, offsetLeft: 0 };
+  const r = visibleViewport(win, vv, null);
+  assert.deepEqual(r, { width: 390, height: 400, top: 0, left: 0 });
+});

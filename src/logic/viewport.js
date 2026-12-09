@@ -23,7 +23,10 @@ function positive(v) {
  * @returns {number}
  */
 function offsetOf(v) {
-  return (typeof v === 'number' && Number.isFinite(v)) ? v : 0;
+  if (typeof v !== 'number' || !Number.isFinite(v)) return 0;
+  // Negative offsets (overscroll on some engines) would park the shell
+  // ABOVE the visible area — clamp to 0 so the HUD stays on screen.
+  return Math.max(0, v);
 }
 
 /**
