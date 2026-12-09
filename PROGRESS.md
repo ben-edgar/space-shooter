@@ -32,7 +32,10 @@ Progress so far:
   fires on touch, ready pulse + chime, no overlaps at 3 sizes (checked).
 - [x] M5 Ship Select abilities — worker+reviewer (SHIP, no findings beyond
   cosmetic). Commit 295add0. 488 unit, 179 e2e green.
-- [ ] M6 boss name cards (in progress)
+- [x] M6 boss name cards — worker+reviewer (SHIP, clean). Commit e38ddd6.
+  Card now 2.6s with name + hue-rule hint + loop suffix (rule pinned to the
+  hp loop). 492 unit, 180 e2e green.
+- [ ] M7 enemy callouts (in progress)
 
 ## Morning summary (overnight-v3)
 
