@@ -896,5 +896,114 @@
     }
    }
   ]
+ },
+ {
+  "name": "v4-M11: the Warden's sweep gap is telegraphed — a gold LANE appears BEFORE the wall fires at the real gap width, the notch rides the wall down, and everything is cleaned up (no orphan graphics)",
+  "viewport": "small",
+  "query": "scene=Game&wave=10&seed=3&god=1&tutorial=0",
+  "steps": [
+   {
+    "name": "the fight begins; freeze the ship",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); if (g.boss && g.boss.state === 'fighting') { g.invulnUntil = g.time.now + 600000; return true; } return false; })()",
+    "timeout": 10000
+   },
+   {
+    "name": "the first sweep TELEGRAPH is up: a lane exists and no bullet of it has fired yet",
+    "waitFor": "(() => { const b = window.game.scene.getScene('Game').boss; return b.sweepLanes.length >= 1 && b.sweepLanes[0].fired === false; })()",
+    "timeout": 15000
+   },
+   {
+    "name": "the lane geometry matches the sweep math: actual open span (sweepGapSpan) width, centred inside the field, ends on real bullet grid positions",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; const lane = b.sweepLanes[0]; const f = g.playfield; const s = b.def.attacks.sweep; const x0 = f.x + 26; const x1 = f.right - 26; const legs = s.volleysPerSweep / 2; const pos = ((lane.volleyIndex % (2 * legs)) + 2 * legs) % (2 * legs); const t = pos < legs ? pos / legs : 1 - (pos - legs) / legs; const c = x0 + t * (x1 - x0); const xs = []; for (let x = x0; x <= x1 + 0.001; x += 52) { if (Math.abs(x - lane.center) >= s.gapHalfWidth) xs.push(x); } let left = x0, right = x1; for (const x of xs) { if (x <= lane.center) left = x; else { right = x; break; } } const bulletsInside = xs.filter((x) => x > left + 1e-6 && x < right - 1e-6); return [lane.volleyIndex === 0, Math.abs(lane.center - c) < 1e-6, Math.abs(lane.left - left) < 1e-6 && Math.abs(lane.right - right) < 1e-6, Math.abs(lane.width - (right - left)) < 1e-6, lane.width > 40 && lane.width <= 2 * s.gapHalfWidth + s.spacing + 1e-6, bulletsInside.length === 0, lane.glyph !== null]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "shot": "shots/e2e-m11-sweep-lane-telegraph.png"
+   },
+   {
+    "name": "the wall FIRES: the lane switches to tracking (spawn line + retire deadline set)",
+    "waitFor": "(() => { const l = window.game.scene.getScene('Game').boss.sweepLanes[0]; return l && l.fired === true && l.spawnY !== null && l.clearAt !== null; })()",
+    "timeout": 5000
+   },
+   {
+    "name": "the freshly fired wall bullets respect the lane: none inside the open span, and the bullets just outside bracket it",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const lane = g.boss.sweepLanes[0]; const near = g.enemyBullets.group.getChildren().filter((bl) => bl.active && bl.body && Math.abs(bl.body.velocity.x) < 1e-6 && bl.body.velocity.y > 0 && bl.y >= lane.spawnY - 4 && bl.y <= lane.spawnY + 110); const inside = near.filter((bl) => bl.x > lane.left + 1e-6 && bl.x < lane.right - 1e-6); const leftEdge = near.some((bl) => Math.abs(bl.x - lane.left) < 1e-6); const rightEdge = near.some((bl) => Math.abs(bl.x - lane.right) < 1e-6); return [near.length >= 5, inside.length === 0, leftEdge || Math.abs(lane.left - (g.playfield.x + 26)) < 1e-6, rightEdge]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "shot": "shots/e2e-m11-sweep-lane-tracking.png"
+   },
+   {
+    "name": "keep a handle on this lane",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); window.__lane = g.boss.sweepLanes[0]; return window.__lane && window.__lane.fired === true; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "cleanup: once this lane's wall has left the field, its graphics are destroyed and it leaves the list (walls overlap the next telegraph by design, so we retire ONE lane, not the array)",
+    "waitFor": "(() => { const b = window.game.scene.getScene('Game').boss; return !window.__lane.gfx.active && b.sweepLanes.indexOf(window.__lane) === -1; })()",
+    "timeout": 15000
+   },
+   {
+    "name": "the boss dies mid-fight with lanes pending: everything is torn down",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); g.debugHitType('bossShield', 999); g.debugHitType('bossCore', 999); return g.boss.state === 'dying' && g.boss.sweepLanes.length === 0; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "and the death sequence completes clean",
+    "waitFor": "window.game.scene.getScene('Game').boss === null || window.game.scene.getScene('Game').boss.cleared === true",
+    "timeout": 8000
+   }
+  ]
+ },
+ {
+  "name": "v4-M11 with Colorblind Marks + Reduced Flashing ON: the telegraph lane still appears, carries the ▲ sigil, and nothing about it blinks (no tweens, steady)",
+  "viewport": "small",
+  "query": "scene=Game&wave=10&seed=3&god=1&tutorial=0",
+  "storage": {
+   "huebreaker.save.v2": "{\"version\": 3, \"shards\": 0, \"highScore\": 0, \"equippedShip\": \"whisper\", \"unlockedShips\": [\"whisper\"], \"perm\": {\"hull\": 0, \"precision\": 0, \"magnetism\": 0, \"scavenger\": 0, \"coolant\": 0}, \"ownedCosmetics\": [\"color.neon\", \"trail.dot\", \"boom.burst\"], \"equippedCosmetics\": {\"color\": \"color.neon\", \"trail\": \"trail.dot\", \"boom\": \"boom.burst\"}, \"settings\": {\"volume\": 0.8, \"musicVolume\": 0.6, \"shakeStrength\": 80, \"colorblind\": true, \"reducedFlash\": true}, \"tutorialDone\": true}"
+  },
+  "steps": [
+   {
+    "name": "both accessibility settings are live in the run",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); if (g.boss && g.boss.state === 'fighting') { g.invulnUntil = g.time.now + 600000; return g.colorblind === true && g.reducedFlash === true; } return false; })()",
+    "timeout": 10000
+   },
+   {
+    "name": "the sweep telegraph lane exists with the ▲ sigil glyph visible and NO tween running on it",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const l = g.boss.sweepLanes[0]; return l && l.fired === false && l.glyph.visible === true && l.glyph.text === '\\u25B2' && g.tweens.getTweensOf(l.glyph).length === 0 && g.tweens.getTweensOf(l.gfx).length === 0; })()",
+    "timeout": 15000
+   },
+   {
+    "name": "the lane is steady: the graphics alpha never changes across 700 ms (nothing blinks under Reduced Flashing)",
+    "eval": "(async () => { const g = window.game.scene.getScene('Game'); const l = g.boss.sweepLanes[0]; if (!l) return false; const a0 = l.gfx.alpha; const v0 = l.glyph.alpha; await new Promise((r) => setTimeout(r, 700)); const l2 = g.boss.sweepLanes[0]; return l2 && l2.gfx.alpha === a0 && l2.glyph.alpha === v0 && l2.glyph.visible === true && g.tweens.getTweensOf(l2.gfx).length === 0; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "shot": "shots/e2e-m11-sweep-lane-cb-rf.png"
+   }
+  ]
  }
 ]

@@ -477,6 +477,34 @@ export function sweepWallXs(x0, x1, spacing, gapCenter, gapHalfWidth) {
 }
 
 /**
+ * The ACTUAL open span of a sweep wall around its gap centre: the interval
+ * between the nearest bullet left of the centre and the nearest one right
+ * of it (clamped to the wall bounds when a side has no bullet). This is the
+ * gap the player really stands in — the exclusion zone is
+ * `gapHalfWidth`, but the bullets sit on a `spacing` grid, so the real
+ * opening varies from 2*gapHalfWidth up to 2*gapHalfWidth+spacing
+ * (averaging ~96 px on the def's 52/34 numbers). v4-M11: the telegraph
+ * LANE and NOTCH are drawn at exactly this width, so the marker always
+ * matches the bullets. Pure so tests pin the geometry.
+ * @param {number} x0 wall start x
+ * @param {number} x1 wall end x
+ * @param {number} spacing px between bullets
+ * @param {number} gapCenter the gap centre for this volley
+ * @param {number} gapHalfWidth half the open span around the centre
+ * @returns {{left: number, right: number, width: number}}
+ */
+export function sweepGapSpan(x0, x1, spacing, gapCenter, gapHalfWidth) {
+  const xs = sweepWallXs(x0, x1, spacing, gapCenter, gapHalfWidth);
+  let left = x0;
+  let right = x1;
+  for (const x of xs) {
+    if (x <= gapCenter) left = x;
+    else { right = x; break; }
+  }
+  return { left, right, width: right - left };
+}
+
+/**
  * The x positions of the TWO columns a falling-column event rains on:
  * ADJACENT pairs rotating through the fixed fractions (0+1, 2+3, 4+0, ...)
  * so every column gets hit within three events (DESIGN: fixed positions).

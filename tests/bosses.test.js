@@ -13,7 +13,7 @@ import {
   bossHintForWave, bossNameForWave,
   radialAngles, radialOffsetDeg, volleyOffsetDeg, offsetAimVelocities,
   alternateHue, segmentHuesFor, shieldCycleHue, hueSwapState,
-  sweepGapCenter, sweepWallXs, columnXsForEvent,
+  sweepGapCenter, sweepWallXs, sweepGapSpan, columnXsForEvent,
 } from '../src/logic/bosses.js';
 import { HUE_MAGENTA, HUE_CYAN } from '../src/logic/hues.js';
 
@@ -249,6 +249,52 @@ test('sweepWallXs leaves exactly one open gap of at least the spacing', () => {
     if (xs[i] - xs[i - 1] > 52 + 0.001) wideSteps += 1;
   }
   assert.equal(wideSteps, 1);
+});
+
+test('sweepGapSpan is the real open interval around the gap centre (v4-M11)', () => {
+  // The Warden's real numbers: 52 px spacing, 34 px exclusion half-width.
+  const x0 = 26;
+  const x1 = 514;
+  const spacing = 52;
+  const half = 34;
+  for (let v = 0; v < 6; v++) {
+    const c = sweepGapCenter(v, x0, x1, 6);
+    const span = sweepGapSpan(x0, x1, spacing, c, half);
+    // Bounds and shape: a real interval around the centre (end volleys
+    // sit ON a wall bound, so the centre may coincide with an edge).
+    assert.ok(span.left >= x0 - 1e-9 && span.right <= x1 + 1e-9);
+    assert.ok(span.left <= c && c <= span.right,
+      `volley ${v} centres the span`);
+    assert.equal(span.width, span.right - span.left);
+    // The lane always reaches the exclusion zone's edge WITHIN the wall
+    // (or the wall bound, whichever comes first — an end volley hangs
+    // half its zone off the field), and never claims more than zone +
+    // one spacing (the grid cannot open more than one extra step).
+    assert.ok(c - span.left >= Math.min(half, c - x0) - 1e-9,
+      `volley ${v} left reaches the zone`);
+    assert.ok(span.right - c >= Math.min(half, x1 - c) - 1e-9,
+      `volley ${v} right reaches the zone`);
+    assert.ok(span.width <= 2 * half + spacing + 1e-9,
+      `volley ${v} lane ${span.width} <= zone + spacing`);
+    // The span ends are ACTUAL bullets (or the wall bounds), and no
+    // bullet sits inside the span: the lane always matches the wall.
+    const xs = sweepWallXs(x0, x1, spacing, c, half);
+    assert.ok(xs.every((x) => x <= span.left + 1e-9 || x >= span.right - 1e-9),
+      `volley ${v} no bullet inside the lane`);
+  }
+  // The DESIGN's ~96 px: on the def's numbers the average opening over a
+  // full crossing lands in the high 80s-to-100s band (two of six volleys
+  // hug a wall bound and open only half a zone there).
+  let sum = 0;
+  for (let v = 0; v < 6; v++) {
+    const c = sweepGapCenter(v, x0, x1, 6);
+    sum += sweepGapSpan(x0, x1, spacing, c, half).width;
+  }
+  const avg = sum / 6;
+  assert.ok(avg >= 80 && avg <= 110, `avg opening ${avg} ~ 96`);
+  // Degenerate input: no bullets at all → the whole wall is the gap.
+  const wide = sweepGapSpan(0, 100, 500, 50, 34);
+  assert.deepEqual(wide, { left: 0, right: 100, width: 100 });
 });
 
 test('columnXsForEvent rains on two FIXED columns, rotating the pair', () => {

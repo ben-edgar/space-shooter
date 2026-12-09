@@ -404,6 +404,12 @@ export function timeBookkeeping(scene) {
     if (b.columnEvent) {
       targets.push({ obj: b.columnEvent, keys: ['at'] });
     }
+    // v4-M11: the Warden sweep-lane telegraphs ride the same clock —
+    // their fire time and retire time shift over a pause like every
+    // other deadline (non-Warden bosses hold an empty sweepLanes).
+    for (const lane of b.sweepLanes ?? []) {
+      targets.push({ obj: lane, keys: ['at', 'clearAt'] });
+    }
   }
   return targets;
 }

@@ -17,6 +17,7 @@
 import { playfieldOf } from '../ui/viewport.js';
 import { HUE_MAGENTA, HUE_CYAN } from '../logic/hues.js';
 import { clamp } from '../logic/layout.js';
+import { SIGIL_GLYPH, SIGIL_TRI } from '../logic/sigils.js';
 import { playSfxInScene } from '../audio/Sfx.js';
 import { noteChainKill, killPitchSemisOf } from '../scenes/game/chain.js';
 import { haptic } from '../scenes/game/haptics.js';
@@ -26,7 +27,8 @@ import {
   BOSS_FLYIN_MS, BOSS_TELEGRAPH_MS, BOSS_SLOWMO_MS, BOSS_SLOWMO_SCALE,
   BOSS_DEATH_MS, partHpFor, radialAngles, radialOffsetDeg,
   volleyOffsetDeg, offsetAimVelocities, alternateHue, segmentHuesFor,
-  shieldCycleHue, sweepGapCenter, sweepWallXs, columnXsForEvent,
+  shieldCycleHue, sweepGapCenter, sweepWallXs, sweepGapSpan,
+  columnXsForEvent,
 } from '../logic/bosses.js';
 
 // The neutral tint of the LOCKED core (invulnerable = reads as inert).
@@ -35,6 +37,16 @@ const CORE_LOCKED_TINT = 0x9aa0b4;
 const TELEGRAPH_SWELL = 0.22;
 // The Queen swap-warning flash strobes this fast (ms per half-cycle).
 const WARN_FLASH_MS = 110;
+// v4-M11 sweep-gap telegraph: the gold lane / notch outline and the gold
+// itself (DESIGN: 3 px outline, #ffd75e, translucent fill at 0.12).
+const LANE_GOLD = 0xffd75e;
+const LANE_FILL_ALPHA = 0.12;
+const LANE_OUTLINE_PX = 3;
+// The notch bobs this far, at most one slow cycle per sweep period — a
+// telegraph, never a strobe (Reduced Flashing keeps everything steady).
+const NOTCH_BOB_PX = 3;
+// The drawn notch's vertical thickness (px).
+const NOTCH_H = 16;
 
 /**
  * Build every boss texture (white bases — each part is tinted with its hue
@@ -227,6 +239,8 @@ export default class Boss {
     this.exposed = false;
     /** Warden: the pending column event {at, xs} during its telegraph. */
     this.columnEvent = null;
+    /** Warden: the live sweep-gap lanes (v4-M11) — one per fired/telegraphed wall. */
+    this.sweepLanes = [];
     /** Queen: true during the 700 ms colour-warning flash before a swap. */
     this.coreWarnActive = false;
   }
@@ -290,6 +304,7 @@ export default class Boss {
       this.shieldCycleAt = this.fightStartAt + def.shield.cycleMs;
       this.exposureEndsAt = null;
       this.columnGfx = this.scene.add.graphics().setDepth(1);
+      this.sweepLanes = [];
     } else {
       const a = def.attacks;
       this.nextSplitAt = this.fightStartAt + a.splitlings.firstDelayMs;
@@ -529,6 +544,12 @@ export default class Boss {
     if (this.columnEvent && this.columnEvent.at < time + 700) {
       this.columnEvent.at = time + 900;
     }
+    // A pending sweep lane would fire into a respawn: hold it too, and
+    // drop any lane still tracking a wall the player never had to dodge.
+    for (const lane of this.sweepLanes) {
+      if (lane.fired) lane.clearAt = time + 900;
+      else if (lane.at < time + 700) lane.at = time + 900;
+    }
   }
 
   /** Telegraphed attacks per boss kind (each obeys the fair-fire rules). */
@@ -537,6 +558,9 @@ export default class Boss {
       this.deferAttacks(time);
       return;
     }
+    // v4-M11: retire lanes whose wall has left the field, first thing.
+    this.retireSweepLanes(time);
+    this.drawSweepLanes(time);
     if (this.kind === 'warden') this.runWardenAttacks(time);
     else if (this.kind === 'hiveQueen') this.runHiveQueenAttacks(time, player);
     else this.runTwinGateAttacks(time, player);
@@ -634,6 +658,9 @@ export default class Boss {
     const telStart = sAt - BOSS_TELEGRAPH_MS;
     if (time >= telStart && time < sAt) {
       this.setTelegraph(this.core, (time - telStart) / BOSS_TELEGRAPH_MS);
+      // v4-M11: the LANE appears with the 400 ms telegraph — before a
+      // single bullet exists — and keeps tracking until its wall lands.
+      this.openSweepLane(this.sweepIndex, telStart);
     }
     if (time >= sAt) {
       this.clearTelegraph(this.core);
@@ -644,6 +671,16 @@ export default class Boss {
         a.sweep.volleysPerSweep);
       const xs = sweepWallXs(x0, x1, a.sweep.spacing, center,
         a.sweep.gapHalfWidth);
+      const lane = this.openSweepLane(this.sweepIndex, sAt);
+      if (lane) {
+        // The wall is airborne: the lane stays, and the notch now rides
+        // the bullets down the field (linear — the wall is unaccelerated).
+        lane.fired = true;
+        lane.spawnY = this.core.y + 30;
+        const fieldH = field.bottom - lane.spawnY;
+        const ms = (fieldH / a.sweep.bulletSpeed) * 1000 + 250;
+        lane.clearAt = Math.max(lane.clearAt ?? Infinity, time + ms);
+      }
       for (const x of xs) {
         // Straight down, unaimed: the wall is a pattern, and its gap is
         // the fair-fire contract (stand in it, or step out of the wall).
@@ -678,6 +715,104 @@ export default class Boss {
       this.columnIndex += 1;
       this.nextColumnsAt += c.intervalMs;
       playSfxInScene(this.scene, 'shoot');
+    }
+  }
+
+  /**
+   * v4-M11: open (or reuse) the telegraph lane for volley `volleyIndex`.
+   * The lane shows the ACTUAL open span of the wall (sweepGapSpan — the
+   * interval between the real bullets around the gap centre), so the gold
+   * marker always matches the dodge. Idempotent: called every frame of
+   * the telegraph window, it only builds the lane once.
+   * @param {number} volleyIndex the volley being telegraphed/fired
+   * @param {number} telStart the telegraph deadline (the fire time)
+   * @returns {?object} the lane record
+   */
+  openSweepLane(volleyIndex, telStart) {
+    const existing = this.sweepLanes.find(
+      (l) => l.volleyIndex === volleyIndex && !l.fired);
+    if (existing) return existing;
+    const field = playfieldOf(this.scene);
+    const x0 = field.x + 26;
+    const x1 = field.right - 26;
+    const s = this.def.attacks.sweep;
+    const center = sweepGapCenter(volleyIndex, x0, x1,
+      s.volleysPerSweep);
+    const span = sweepGapSpan(x0, x1, s.spacing, center,
+      s.gapHalfWidth);
+    const lane = {
+      volleyIndex, center, left: span.left, right: span.right,
+      width: span.width, at: telStart, fired: false,
+      spawnY: null, clearAt: telStart + 200,
+      gfx: this.scene.add.graphics().setDepth(1),
+      glyph: this.scene.add.text(0, 0, SIGIL_GLYPH[SIGIL_TRI], {
+        fontFamily: 'monospace', fontSize: '18px',
+        color: '#ffd75e',
+      }).setOrigin(0.5).setDepth(2),
+    };
+    // Colorblind Marks (v3-M11): the lane carries the ▲ sigil so it is
+    // readable without relying on color; marks-off keeps the plain lane.
+    lane.glyph.setVisible(Boolean(this.scene.colorblind));
+    this.sweepLanes.push(lane);
+    return lane;
+  }
+
+  /**
+   * v4-M11: draw every live sweep lane — the floor lane (steady gold
+   * outline + 0.12 fill) plus the notch, which sits at the wall's spawn
+   * line during the telegraph and rides the descending bullets once the
+   * wall is fired, bobbing ±3 px over ONE slow cycle per sweep period
+   * (a telegraph, never a strobe — nothing blinks, Reduced Flashing
+   * included).
+   * @param {number} time scene time in ms
+   */
+  drawSweepLanes(time) {
+    for (const lane of this.sweepLanes) {
+      const g = lane.gfx;
+      if (!g || !g.active) continue;
+      g.clear();
+      const field = playfieldOf(this.scene);
+      const w = lane.width;
+      // The floor lane: from the field top to the bottom, steady.
+      g.fillStyle(LANE_GOLD, LANE_FILL_ALPHA);
+      g.fillRect(lane.left, field.y, w, field.height);
+      g.lineStyle(LANE_OUTLINE_PX, LANE_GOLD, 0.9);
+      g.strokeRect(lane.left, field.y, w, field.height);
+      // The notch: the same width, on the wall itself.
+      let notchY;
+      if (lane.fired && lane.spawnY !== null) {
+        const a = this.def.attacks.sweep;
+        const drop = ((time - lane.at) / 1000) * a.bulletSpeed;
+        // ±3 px, ONE slow cycle per sweep period — steady by construction.
+        const bob = NOTCH_BOB_PX
+          * Math.sin(((time - lane.at) / a.intervalMs) * Math.PI * 2);
+        notchY = lane.spawnY + drop + bob;
+      } else {
+        notchY = this.core.y + 30;
+      }
+      g.strokeRect(lane.left, notchY - NOTCH_H / 2, w, NOTCH_H);
+      // The ▲ glyph rides the lane well clear of the HUD: below the boss
+      // bar AND below the left control column (SCORE / dash button), so
+      // an edge-hugging lane never hides its own marker. The wall flies
+      // over it once fired — the glyph matters during the wind-up.
+      if (lane.glyph && lane.glyph.active) {
+        // Keep the glyph INSIDE the lane even when the gap hugs a wall
+        // bound (volley 0 centres the span on the bound itself) — on the
+        // outline it would vanish into the gold stroke.
+        const gx = clamp(lane.center, lane.left + 14, lane.right - 14);
+        lane.glyph.setPosition(gx, field.y + 260);
+      }
+    }
+  }
+
+  /** Retire lanes whose wall has left the field (no orphan graphics). */
+  retireSweepLanes(time) {
+    for (let i = this.sweepLanes.length - 1; i >= 0; i--) {
+      const lane = this.sweepLanes[i];
+      if (lane.clearAt === null || time < lane.clearAt) continue;
+      if (lane.gfx && lane.gfx.active) lane.gfx.destroy();
+      if (lane.glyph && lane.glyph.active) lane.glyph.destroy();
+      this.sweepLanes.splice(i, 1);
     }
   }
 
@@ -946,6 +1081,12 @@ export default class Boss {
     this.state = 'dying';
     this.coreWarnActive = false;
     this.volleyQueue.length = 0;
+    // v4-M11: the fight is over — every telegraph lane goes with it.
+    for (const lane of this.sweepLanes) {
+      if (lane.gfx && lane.gfx.active) lane.gfx.destroy();
+      if (lane.glyph && lane.glyph.active) lane.glyph.destroy();
+    }
+    this.sweepLanes = [];
     for (const b of [...this.scene.enemyBullets.group.getChildren()]) {
       if (b.active) b.destroy();
     }
@@ -1221,6 +1362,12 @@ export default class Boss {
     this.timers = [];
     if (this.columnGfx && this.columnGfx.active) this.columnGfx.destroy();
     this.columnGfx = null;
+    // v4-M11: the sweep lanes (graphics + glyphs) die with the boss.
+    for (const lane of this.sweepLanes) {
+      if (lane.gfx && lane.gfx.active) lane.gfx.destroy();
+      if (lane.glyph && lane.glyph.active) lane.glyph.destroy();
+    }
+    this.sweepLanes = [];
     for (const glow of this.glows) {
       if (glow.active) glow.destroy();
     }
