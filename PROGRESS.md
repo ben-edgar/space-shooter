@@ -22,7 +22,11 @@ Progress so far:
   fix (tutorialSaved reset, shutdown guard). Slow-mo now measured in real px/s
   by specs; 479 unit + 175 e2e green. Note: abilities.json flaked once in a
   full-suite run (timing; 3/3 in isolation, green in full re-run).
-- [ ] M3 ability tutorial hint, E→Z (in progress)
+- [x] M3 ability tutorial hint + E→Z — worker+reviewer (FIX-FIRST: resetTutorial
+  crash on shownHint, touch early-ability-use), fix worker done, commits b85c83e
+  + fix. 482 unit, 178 e2e green. Ability hint now defers until READY (pure
+  abilityHintArmed).
+- [ ] M4 ability readout + ✦ label (in progress)
 
 ## Morning summary (overnight-v3)
 
