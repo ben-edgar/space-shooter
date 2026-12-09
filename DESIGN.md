@@ -500,3 +500,235 @@ Bump to v3: adds `settings.musicVolume`, `settings.shakeStrength` (number),
 `settings.colorblind`, `settings.reducedFlash`, `tutorialDone`, `stats {}`,
 `missions {}` (active ids + progress), `dailyBests {}` (last 7), `bestChain`.
 v2 saves migrate on load; nothing is lost.
+
+---
+
+# v4 (overnight run 4)
+
+Bug-fix night plus a friendliness pass: visible-viewport sizing (the Firefox
+top-of-screen bug), four review bugs, ability teaching and readout, boss and
+enemy name callouts, auto-pause, haptics, share, a clearer Warden gap, and a
+full soundtrack overhaul. Numbers and text below are the contract; data tables
+live in `src/logic/` and are Node-tested. Hue matching stays the core rule.
+
+## v4-M1: the game starts at the top of what is VISIBLE
+
+The sizing follows `window.visualViewport` when it exists (its `width`,
+`height`, `offsetTop`, `offsetLeft`), else `innerWidth`/`innerHeight`, and is
+never larger than the window's own inner size. Framed same-origin pages also
+respect the parent's visual viewport against the frame's own position
+(cross-origin access throws → fall back quietly to the numbers above).
+
+- Pure module `src/logic/viewport.js`, no DOM: `visibleViewport(win, vv,
+  parent)` → `{ width, height, top, left }`. Rules: every input clamped to
+  ≥ 1 px (hostile/NaN/zero values are treated as absent); the result is
+  clamped to `innerWidth`×`innerHeight`; `top`/`left` come from the visual
+  viewport's offsets (0 when absent). When framed, the parent's visible
+  intersection wins only if it is strictly smaller in both axes.
+- The scene listens to: visual viewport `resize` + `scroll`, window
+  `resize`, `orientationchange`, `fullscreenchange`, and re-checks at
+  +100 ms and +400 ms after each event (toolbars settle late).
+- HUD (SCORE / HUE / LIVES / ability readout / buttons) anchors to the top
+  of the visible area; ship limits and touch buttons anchor to its bottom.
+  Same rule at every size, so nothing is ever stranded off screen.
+
+## v4-M2: four review bugs (numbers unchanged, behavior fixed)
+
+- **a. Slow-mo inversion.** `TUTORIAL_TIME_SCALE = 0.4` and
+  `BOSS_SLOWMO_SCALE = 0.35` keep meaning "fraction of normal speed"; the
+  scene applies `world.timeScale = 1 / fraction` (0.4 → 2.5, 0.35 → ≈2.857).
+- **b. Tutorial reset.** Every `Game` scene init (a reused object) resets
+  the full tutorial state, bar and key handler before deciding whether to
+  show it; the Title backdrop never inherits dive-blocking.
+- **c. CHAIN text.** After the chain-break fade flash ends, and every time
+  the chain crosses back over the HUD threshold (5), the CHAIN ×N text is
+  set back to alpha 1.
+- **d. GameOver daily flag.** Every run result sets `isDaily` from the run
+  itself (true OR false); retry relaunches the same kind of run.
+
+## v4-M3: the tutorial teaches the ability (key E → Z)
+
+The ability key moves from `E` to **`Z`** everywhere (input, HUD text, How to
+Play, README, autopilot docs, specs). A fourth gated hint joins the tutorial:
+
+| Ability | Hint text |
+|---|---|
+| DASH | `Z / TAP ✦ — DASH: A QUICK DODGE` |
+| HUE BURST | `Z / TAP ✦ — HUE BURST: A 12-SHOT FAN` |
+| AEGIS WALL | `Z / TAP ✦ — AEGIS WALL: 4S OF SAFETY` |
+| HUE PULSE | `Z / TAP ✦ — HUE PULSE: HITS EVERYTHING` |
+
+- Gate: the ability must be READY when the hint arms (it always is — nothing
+  spends it before), and the hint completes the first time the ability is
+  USED during the tutorial.
+- On touch, a pulsing gold ring on the ✦ button: radius 40→52 px and alpha
+  0.4→1.0, 700 ms per pulse, looping. On keyboard, the Z key is in the text.
+- While the hint is up, the ability readout gets a gold glow pulse every
+  900 ms, and the hint's second line explains: "THE RING FILLS AS IT
+  RECHARGES — GOLD MEANS READY".
+- Same skip rules, slow-mo and one-time save flag; How to Play replay shows
+  all four hints. How to Play gains the rules line: "EVERY SHIP HAS ONE
+  ABILITY (Z / ✦) ON A COOLDOWN — THE RING BY THE SHIP SHOWS WHEN IT'S
+  READY."
+
+## v4-M4: the ability readout and button, made obvious
+
+- Readout layout (top-left, below LIVES): `Z DASH` on keyboard / `✦ DASH`
+  on touch, 16 px monospace; while charging, the seconds left in small
+  (11 px) text under the name, one decimal ("6.4s"); at full charge the word
+  `READY` in gold `#ffd75e` replaces the countdown.
+- Tapping the readout on touch fires the ability (same as ✦).
+- The ✦ button gains the ability's name (9 px caps) under the glyph.
+- Off cooldown: 300 ms gold pulse (ring + button scale 1.0→1.15→1.0) and a
+  soft chime (jsfxr `abilityReady`, respects SFX volume; the pulse respects
+  Reduced Flashing by being a scale/tint change, not a flash).
+- No overlap with the fullscreen button, CHAIN counter or SCORE at 480×960,
+  390×844 or 844×390.
+
+## v4-M5: Ship Select shows each ship's ability
+
+Per ship card and the big preview: ability name (from the ability table),
+one-line description and cooldown from the table (never hardcoded):
+
+| Ship | Ability line | One-liner |
+|---|---|---|
+| Whisper | `DASH — CD 8s` | `A QUICK DODGE WITH BRIEF INVULNERABILITY` |
+| Wasp | `HUE BURST — CD 10s` | `A 12-SHOT FAN OF ALTERNATING HUES` |
+| Bulwark | `AEGIS WALL — CD 12s` | `4 SECONDS OF INVULNERABILITY` |
+| Prism | `HUE PULSE — CD 9s` | `DAMAGES EVERY ENEMY OF YOUR HUE` |
+
+The big hull preview loops a small demo of the ability every 2.4 s (Whisper
+blinks 60 px sideways with a ghost trail; Wasp fires an 8-shot fan; Bulwark's
+shield ring flares; Prism emits a nova ring). Layout stays clean at
+390×844 and 844×390.
+
+## v4-M6: boss name cards
+
+The WARNING card gains two lines under "⚠ WARNING": the boss name (24 px)
+and a hint (12 px) in the hue-rule language, plus a loop suffix from wave 20
+on (`HIVE QUEEN II`, `TWIN GATE II`, `III`, …):
+
+| Boss | Hint |
+|---|---|
+| TWIN GATE | `BREAK BOTH PYLONS — EACH HAS ITS OWN HUE` |
+| THE WARDEN | `WAIT FOR THE SHIELD TO DROP — THEN MATCH AND FIRE` |
+| HIVE QUEEN | `MATCH THE GLOW — EACH SEGMENT FLIPS ITS OWN HUE` |
+
+Card duration 1.5 s → 2.6 s (only the card; the boss itself still waits for
+it to end before its first attack).
+
+## v4-M7: new-enemy callouts
+
+First time a save meets each type, a label pops over the enemy: name + one
+handling line, shown 2.2 s, one at a time, never during the tutorial:
+
+| Type | Callout |
+|---|---|
+| flinker | `FLINKER — IT FLIPS HUE. SHOOT ON THE MATCH` |
+| guardian | `GUARDIAN — SHIELDS ITS ALLY. KILL IT FIRST` |
+| miner | `MINER — DROPS MINES. KEEP MOVING` |
+| first elite | `ELITE — TOUGHER AND FASTER. IT'S WORTH IT` |
+
+Persisted per save as `metEnemies: []` (rides the v3 payload; sanitizes to
+known ids). How to Play gains an "ENEMIES" section listing only met types
+(plus the starters) with the same lines.
+
+## v4-M8: auto-pause when the player leaves
+
+`visibilitychange` (hidden) or window `blur` during a live run opens the
+pause menu; the game stops, deadlines are pause-shifted as always (ability
+cooldown, boss timers ride the existing pause machinery). Never auto-resume.
+Suppressed in: demo/attract mode, the Title backdrop run, and while an
+upgrade-draft card screen is open (it is already a modal stop). Pure gate in
+`src/logic/pause.js` (`shouldAutoPause(context)`), unit-tested.
+
+## v4-M9: haptics on phones
+
+`navigator.vibrate` when feature-detected and the setting is on. Patterns
+(ms arrays), data in `src/logic/haptics.js`:
+
+| Event | Pattern |
+|---|---|
+| ability used | `[30]` |
+| ability ready | `[12]` |
+| life lost | `[0, 70, 50, 70]` |
+| boss kill | `[0, 100, 50, 100, 50, 140]` |
+
+Settings gains "VIBRATION ON/OFF" (saved, default ON on touch devices, row
+only rendered when `navigator.vibrate` exists). Never vibrates in
+demo/attract mode or when the page is hidden.
+
+## v4-M10: share a run
+
+Game Over gains a SHARE button and `S` key (S was unused there). Text
+built by a pure function `shareText(result, href)` in
+`src/logic/share.js`:
+
+- Normal: `HUEBREAKER — WAVE 14 — 48,210 PTS — BEST CHAIN ×9 — WASP`
+- Daily: `HUEBREAKER DAILY 2026-12-08 — WAVE 14 — 48,210 PTS — BEST CHAIN
+  ×9 — WASP`
+- followed by a newline and `location.href` with the query stripped.
+
+Order: `navigator.share` → clipboard write + `COPIED!` toast (1.6 s) →
+fallback shows the text in a selectable box. No network calls.
+
+## v4-M11: the Warden's safe gap, telegraphed
+
+Before each wall sweep the gap gets: a bright outlined LANE on the floor —
+3 px gold `#ffd75e` outline, translucent fill alpha 0.12, width equal to the
+gap (~96 px) — and a matching NOTCH (3 px outline, same width) in the wall
+itself, both tracking the gap as it ping-pongs. No flashing: the lane is
+steady, the notch bobs ±3 px once per sweep period. Reads with Colorblind
+Marks (the lane carries a ▲ glyph) and Reduced Flashing (nothing blinks).
+The wall stays dodgeable: gap width and sweep speed unchanged.
+
+## v4-M12: a soundtrack that changes with the journey
+
+Data in `src/logic/soundtrack.js` (pure, Node-tested); synthesis stays Web
+Audio in code. Each sector track: its own tempo, mode, bass, lead timbre
+and hook; A/B sections of 8 bars each (A → B → A′), drum fills in the last
+bar of every phrase; layers build within a sector — wave s·1: drums+bass,
+wave s·2: +arpeggio, wave s·3: +lead hook, wave s·4: +pad/percussion.
+Hue-chain layers still ride on top.
+
+| Sector | Theme | BPM | Mode/scale | Character |
+|---|---|---|---|---|
+| AZURE DRIFT | "Azure Drift" | 112 | A aeolian | airy, floaty; half-time kick, detuned-saw pads, wide reverb-ish delay, sparse bell-like hook |
+| ROSE NEBULA | "Rose Pulse" | 124 | F# dorian | warm pulse; 8th-note bass, 16th arp, soft square lead, swung hats |
+| EMERALD DEPTHS | "Emerald Deep" | 96 | C phrygian | deep and dark; sub bass, off-beat snares, plucked minor-second hook, murky filter |
+| AMBER WASTES | "Amber Grind" | 138 | D minor | driving, gritty; galloping 16ths, distorted-ish saw bass, punchy square lead, four-on-floor |
+
+Sectors 5+: cycle the 4 themes at +8 BPM with one extra layer (loop runs
+feel new).
+
+Boss themes (140→ intense, each its own):
+
+| Boss | Theme | BPM | Character |
+|---|---|---|---|
+| TWIN GATE | "Gatekeeper" | 148 | twin alternating-hue motifs, march-like |
+| THE WARDEN | "Iron Choir" | 152 | chugging minor riff, tolling low hits |
+| HIVE QUEEN | "Queen's Swarm" | 156 | restless 16th-note swarm arp, rising lines |
+
+Stings: warning sting 1.2 s with the WARNING card; victory sting 1.8 s when
+a boss dies (then sector music returns); short stings for wave clear, new
+best and game over, built in the key of what's playing. Menus keep their
+track, freshened. Track changes happen on a bar line with a 250 ms
+crossfade — never stacked, never mid-note. The wave card announces the
+sector name ("SECTOR 2 — ROSE NEBULA") as its theme starts.
+
+Each sector also gets a light background motif drawn in code (AZURE: slow
+nebula wisps; ROSE: drifting petal dots; EMERALD: faint grid + bubbles;
+AMBER: heat-shimmer bands + asteroid silhouettes). Behind gameplay, ≤ 20
+extra particles, respects Reduced Flashing and the 150-particle cap.
+
+## v4 save format
+
+No version bump: `metEnemies` (array of known ids) and
+`settings.vibration` (boolean) ride the v3 payload with per-field
+sanitization, like v3-M10's blocks did. v3 saves load with nothing lost.
+
+## v4 URL options
+
+No new options; existing `?wave`, `?seed`, `?daily`, `?scene`, `?demo`,
+`?god`, `?fps`, `?boss`, `?chain`, `?ship`, `?touch`, `?shards`,
+`?upgrade` all keep working. README keeps the list.
