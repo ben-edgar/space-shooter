@@ -56,7 +56,12 @@ Progress so far:
   the telegraph + churn; fixed with fired-guard + lane.at at fire + per-frame
   re-projection of pending lanes + defer/death consistency + spec step that
   catches it). Commits 8d706e6 + fix. 543 unit, 200 e2e green.
-- [ ] M12 soundtrack overhaul (in progress)
+- [x] M12 soundtrack overhaul — 3 workers + 2 reviewers (both SHIP after
+  fixes). M12a engine/data (40cc6d1 + cd3d70a), M12b motifs + DESIGN
+  Soundtrack section (3afe633 + review fix). 4 sector themes + 3 boss themes
+  + 5 stings, A/B/A' sections, per-wave layers, bar-line crossfade, sector
+  motifs. 569 unit, 204 e2e green.
+- [x] ALL MILESTONES DONE — Final QA next.
 
 ## Morning summary (overnight-v3)
 
