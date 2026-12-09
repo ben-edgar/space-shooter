@@ -84,7 +84,7 @@ hide the tab mid-run to see auto-pause.
    is the seed; stats already track most of the rest).
 3. Gamepad support + remappable keys (input is centralized enough).
 
-**PR:** (filled in below after `gh pr create`)
+**PR:** https://github.com/ben-edgar/space-shooter/pull/8 (opened; not merged)
 
 ## Working notes (overnight-v4, in progress)
 
