@@ -98,8 +98,11 @@ export default class Settings extends Phaser.Scene {
 
     // Interactive dim: covers the whole canvas AND swallows every tap, so
     // nothing under the overlay (Title buttons, the Game's pause menu) can
-    // receive a pointer this screen should own.
-    this.dim = this.add.rectangle(0, 0, 10, 10, 0x05010f, 0.85)
+    // receive a pointer this screen should own. The dim is OPAQUE (QA fix):
+    // its job is input capture, not showing the screen below — at 0.85 the
+    // Title's bright logo and menu rows bled through and collided with these
+    // labels, and even 0.96 left the glow readable against the dark bg.
+    this.dim = this.add.rectangle(0, 0, 10, 10, 0x05010f, 1)
       .setOrigin(0).setDepth(DEPTH).setInteractive();
 
     this.title = neonText(this, 0, 0, 'SETTINGS', {

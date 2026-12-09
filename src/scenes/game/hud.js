@@ -129,6 +129,17 @@ export function buildHud(scene, field) {
     }).setOrigin(0, 0).setDepth(10)
     : null;
   scene.abilityHudPos = { x: field.x + 40, y: field.y + 124 };
+  // QA fix: a subtle dark back-plate behind the readout so the gold key /
+  // name / READY text stays readable when dense waves fly through the upper
+  // third of a phone screen. Sized and placed by layoutAbilityHud (below),
+  // under the HUD texts (depth 9 vs 10) but above the world (enemies sit at
+  // depth 0, effects <= 6). Same 0x05010f family as the enemy-callout panel
+  // (callouts.js), just softer.
+  scene.abilityBackplate = abilityDef
+    ? scene.add.rectangle(0, 0, 10, 10, 0x05010f, 0.55)
+        .setOrigin(0).setDepth(9)
+    : null;
+  layoutAbilityHud(scene, field);
   if (scene.attract) {
     // Backdrop for the Title: the dimmed attract game shows action, not
     // chrome. The Title layered on top owns the visible state.
@@ -145,7 +156,31 @@ export function buildHud(scene, field) {
     scene.abilityRingGfx.setVisible(false);
     if (scene.abilityText) scene.abilityText.setVisible(false);
     if (scene.abilitySubText) scene.abilitySubText.setVisible(false);
+    if (scene.abilityBackplate) scene.abilityBackplate.setVisible(false);
   }
+}
+
+/**
+ * Place the ability readout's dark back-plate around the ring + texts. The
+ * ring is centred on abilityHudPos with a 13px radius scaled up to 1.15 by
+ * the ready pulse (plus its 3px stroke); the texts start 22px right of the
+ * ring centre. A 4px padding keeps the plate clear of both. The main label
+ * ("Z DASH" / "✦ DASH", 16px) is always wider than the sub-line ("READY" /
+ * "6.4s", 11px), so its measured width sets the right edge.
+ * @param {import('../Game.js').default} scene
+ * @param {{x: number, y: number}} field
+ */
+export function layoutAbilityHud(scene, field) {
+  const plate = scene.abilityBackplate;
+  if (!plate) return;
+  const { x, y } = scene.abilityHudPos;
+  const left = x - 13 * 1.15 - 1.5 - 4;   // ring outer edge + padding
+  const top = y - 13 * 1.15 - 1.5 - 4;
+  const right = x + 22
+    + (scene.abilityText ? scene.abilityText.width : 0) + 4;
+  const bottom = field.y + 135 + 13 + 4;  // 11px sub-line + padding
+  plate.setPosition(left, top);
+  plate.setSize(right - left, bottom - top);
 }
 
 /**
@@ -185,6 +220,7 @@ export function layoutHud(scene, field) {
   if (scene.abilitySubText) {
     scene.abilitySubText.setPosition(field.x + 62, field.y + 135);
   }
+  layoutAbilityHud(scene, field);
 }
 
 /** Repaint the HUD hue swatch from the player's current hue (and the
