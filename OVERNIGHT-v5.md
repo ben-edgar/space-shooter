@@ -45,7 +45,9 @@ transition. Example: the menu track is playing, entering the Game queues
 `azure` for the next bar line; going back to the Hangar before that bar line
 requests `menu`, which is "same", so the queued `azure` still starts at the bar
 and then plays over the Hangar indefinitely (the Hangar only asks for music in
-`create()`). When the latest request matches the current track, clear the
+`create()`). Codex found the same thing a second way: start a run, then pause
+and open Settings before the next bar line, and the gameplay theme takes over
+while Settings is open. When the latest request matches the current track, clear the
 pending track and its selection. Unit test with a stubbed audio clock:
 menu → azure → menu within one bar leaves nothing pending and menu still
 playing after the bar line.
