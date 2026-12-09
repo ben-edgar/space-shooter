@@ -50,6 +50,7 @@ import { noteWaveCleared, runStatsSnapshot } from './game/runstats.js';
 import { bossBlocksWaveClear, onBulletHitBossPart } from './game/boss.js';
 import { showUpgradeScreen, applyForcedStacks } from './game/cards.js';
 import { updateDrone } from './game/drone.js';
+import { tickCallouts } from './game/callouts.js';
 import { maybeStartDive } from './game/dive.js';
 import { pauseGame, resumeFromPause, layoutPauseOverlay } from './game/pause.js';
 import { wireSceneInput } from './game/input.js';
@@ -482,6 +483,9 @@ export default class Game extends Phaser.Scene {
     }
     maybeStartDive(this, time);
     updateDrone(this, time);
+    // v4-M7 first-encounter enemy callouts: expire/follow the live label,
+    // show the next queued one when free.
+    tickCallouts(this, time);
     // Shards (M6): spin, magnet drift and collection. The pickup radius is
     // the run's (Magnet stacks) times the SAVE's permanent Magnetism track.
     this.shardPickups.update(

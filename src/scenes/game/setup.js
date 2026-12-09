@@ -202,6 +202,13 @@ export function initRunState(scene) {
   scene.frameTimeTotal = 0;
   /** Every particle emitter the GLOBAL cap counts (setupWorld fills it). */
   scene.particleEmitters = [];
+  // --- v4-M7 first-encounter enemy callouts (scenes/game/callouts.js) ----
+  /** Queued callouts {key, x, y, hue, enemy} waiting their turn. */
+  scene.calloutQueue = [];
+  /** Ids marked met THIS run (dedupe across formations, per run). */
+  scene.calloutSeen = new Set();
+  /** The live callout {key, text, entry, label, panel, until}, or null. */
+  scene.enemyCallout = null;
 }
 
 /**

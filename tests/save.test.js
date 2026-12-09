@@ -641,3 +641,45 @@ test('recordRunResult and foldRun agree, and hostile inputs never throw', () => 
   assert.equal(hostile.save.shards, save.shards);
   assert.deepEqual(hostile.completedMissions, []);
 });
+
+// --- v4-M7: the met-enemy list (rides the v3 format) -----------------------------
+
+test('metEnemies: a fresh save starts empty', () => {
+  assert.deepEqual(defaultSave().metEnemies, []);
+  const fresh = loadSave(mockStorage());
+  assert.deepEqual(fresh.metEnemies, []);
+});
+
+test('metEnemies: sanitised to known ids, deduped, hostile values degrade', () => {
+  const keep = loadSave(mockStorage({
+    [SAVE_KEY]: stored({
+      version: SAVE_VERSION,
+      metEnemies: ['flinker', 'elite', 'bogus', 5, null, 'flinker', {}],
+    }),
+  }));
+  assert.deepEqual(keep.metEnemies, ['flinker', 'elite']);
+  for (const hostile of ['flinker', 42, { 0: 'miner' }, null, true]) {
+    const bad = loadSave(mockStorage({
+      [SAVE_KEY]: stored({ version: SAVE_VERSION, metEnemies: hostile }),
+    }));
+    assert.deepEqual(bad.metEnemies, [], `${String(hostile)} degrades to []`);
+  }
+  // A save written before M7 (no field at all) gets the fresh default.
+  const pre = loadSave(mockStorage({
+    [SAVE_KEY]: stored({ version: SAVE_VERSION, shards: 10 }),
+  }));
+  assert.deepEqual(pre.metEnemies, []);
+});
+
+test('metEnemies survives a save/load round-trip and a run fold', () => {
+  const storage = mockStorage();
+  const save = loadSave(storage);
+  save.metEnemies = ['elite', 'miner'];
+  assert.equal(saveGame(storage, save), true);
+  assert.deepEqual(loadSave(storage).metEnemies, ['elite', 'miner']);
+  // The run-end fold carries the list through untouched.
+  const folded = foldRun(loadSave(storage), { score: 300, shardsEarned: 4 });
+  assert.deepEqual(folded.save.metEnemies, ['elite', 'miner']);
+  assert.equal(saveGame(storage, folded.save), true);
+  assert.deepEqual(loadSave(storage).metEnemies, ['elite', 'miner']);
+});

@@ -1,0 +1,225 @@
+[
+ {
+  "name": "M7: a fresh save on wave 1 shows NO callout (starters) and marks nothing met",
+  "viewport": "small",
+  "query": "scene=Game&wave=1&seed=3&tutorial=0&god=1",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "expectScene": "Game"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 8",
+    "timeout": 8000
+   },
+   {
+    "wait": 3200
+   },
+   {
+    "name": "no callout showed, nothing is queued, and the save's metEnemies is empty",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const raw = localStorage.getItem('huebreaker.save.v2'); const met = raw ? (JSON.parse(raw).metEnemies || null) : null; return [g.enemyCallout === null, g.calloutQueue.length === 0, met === null || met.length === 0]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "M7: wave 8 on a fresh save pops the flinker/guardian/miner callouts ONE AT A TIME, persists metEnemies, and never repeats",
+  "viewport": "phone",
+  "query": "scene=Game&wave=8&seed=1&god=1&tutorial=0",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "expectScene": "Game"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').enemyCallout !== null",
+    "timeout": 15000
+   },
+   {
+    "name": "the live callout carries a real table line for a real met id",
+    "eval": "(() => { const c = window.game.scene.getScene('Game').enemyCallout; const texts = ['FLINKER — IT FLIPS HUE. SHOOT ON THE MATCH', 'GUARDIAN — SHIELDS ITS ALLY. KILL IT FIRST', 'MINER — DROPS MINES. KEEP MOVING']; return [texts.includes(c.text), ['flinker', 'guardian', 'miner'].includes(c.key), c.label.visible === true]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "ONE AT A TIME: while the first is live, the other two wait in the queue",
+    "eval": "window.game.scene.getScene('Game').calloutQueue.length === 2",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "all three types are marked met in the saved payload the moment they are queued",
+    "eval": "(() => { const raw = localStorage.getItem('huebreaker.save.v2'); const met = raw ? JSON.parse(raw).metEnemies : null; return Array.isArray(met) && ['flinker', 'guardian', 'miner'].every((k) => met.includes(k)); })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "shot": "shots/e2e-m7-callout.png"
+   },
+   {
+    "name": "remember which callout is live so we can watch it hand over to the next",
+    "eval": "window.__k0 = window.game.scene.getScene('Game').enemyCallout.key",
+    "expect": {
+     "truthy": true
+    }
+   },
+   {
+    "name": "when the first expires (~2.2s) the NEXT one shows on its own (deferred, not dropped) — and only ever ONE is live",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.enemyCallout !== null && g.enemyCallout.key !== window.__k0; })()",
+    "timeout": 5000
+   },
+   {
+    "name": "the second callout took its turn: one entry left in the queue",
+    "eval": "window.game.scene.getScene('Game').calloutQueue.length === 1",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "clear the formation (debug kill) so the next wave can spawn",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); for (const e of [...g.enemies.group.getChildren()]) { if (e.active) g.enemies.kill(e); } return true; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').upgradeScreen !== null",
+    "timeout": 15000
+   },
+   {
+    "press": "1"
+   },
+   {
+    "name": "wave 9 fields flinkers/guardians/miners AGAIN",
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 32",
+    "timeout": 30000
+   },
+   {
+    "wait": 3200
+   },
+   {
+    "name": "the same types spawn again but NO callout shows and nothing new is queued",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.waveNumber >= 9, g.enemyCallout === null, g.calloutQueue.length === 0, g.calloutSeen.size === 3]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "M7: ?demo=1 (attract) shows no callout and marks NOTHING met, even on wave 8",
+  "viewport": "small",
+  "query": "scene=Game&demo=1&wave=8&seed=1",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "expectScene": "Game"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 32",
+    "timeout": 15000
+   },
+   {
+    "wait": 3500
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const raw = localStorage.getItem('huebreaker.save.v2'); const met = raw ? (JSON.parse(raw).metEnemies || null) : null; return [g.demo === true, g.enemyCallout === null, g.calloutQueue.length === 0, met === null || met.length === 0]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "M7: How To Play ENEMIES lists starters plus the MET types only (flinker + elite met)",
+  "viewport": "small",
+  "query": "scene=HowTo",
+  "storage": {
+   "huebreaker.save.v2": "{\"version\":3,\"metEnemies\":[\"flinker\",\"elite\"]}"
+  },
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "waitFor": "window.game.scene.isActive('HowTo')",
+    "timeout": 2000
+   },
+   {
+    "name": "the section lists the met flinker + elite lines AND the starters",
+    "eval": "(() => { const lines = window.game.scene.getScene('HowTo').enemiesTexts.map((t) => t.text); const joined = lines.join('|'); return [joined.includes('FLINKER — IT FLIPS HUE. SHOOT ON THE MATCH'), joined.includes(\"ELITE — TOUGHER AND FASTER. IT'S WORTH IT\"), lines[0].startsWith('DIVER'), lines.length]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true,
+      8
+     ]
+    }
+   },
+   {
+    "name": "...and NOT the unmet guardian or miner lines",
+    "eval": "window.game.scene.getScene('HowTo').enemiesTexts.map((t) => t.text).join('|').includes('GUARDIAN') || window.game.scene.getScene('HowTo').enemiesTexts.map((t) => t.text).join('|').includes('MINER')",
+    "expect": {
+     "equals": false
+    }
+   },
+   {
+    "shot": "shots/e2e-m7-howto-enemies.png"
+   }
+  ]
+ },
+ {
+  "name": "M7: How To Play on a FRESH save lists starters only — no flinker line",
+  "viewport": "small",
+  "query": "scene=HowTo",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "waitFor": "window.game.scene.isActive('HowTo')",
+    "timeout": 2000
+   },
+   {
+    "eval": "(() => { const lines = window.game.scene.getScene('HowTo').enemiesTexts.map((t) => t.text); return [lines.length, lines.some((l) => l.startsWith('FLINKER') || l.startsWith('GUARDIAN') || l.startsWith('MINER') || l.startsWith('ELITE')), lines.some((l) => l.startsWith('DIVER'))]; })()",
+    "expect": {
+     "equals": [
+      6,
+      false,
+      true
+     ]
+    }
+   }
+  ]
+ }
+]

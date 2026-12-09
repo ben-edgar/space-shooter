@@ -15,6 +15,7 @@ import { baseOf } from '../../ui/viewport.js';
 import { neonText } from '../../ui/neonText.js';
 import { playSfx } from '../../audio/Sfx.js';
 import { updateAegisVisual } from './hits.js';
+import { noteFormationSpawned } from './callouts.js';
 import { spawnBossWave } from './boss.js';
 
 // Retry delay when a formation spawn is refused because one is still alive
@@ -332,5 +333,8 @@ export function spawnFormation(scene, time, cfg = scene.waveCfg) {
     });
     return;
   }
+  // v4-M7: first-encounter callouts — queue + persist the met types of
+  // this formation (no-op in attract/demo/tutorial; starters never queue).
+  noteFormationSpawned(scene);
   scene.diveNextAt = time + scene.waveCfg.dive.firstDelayMs;
 }
