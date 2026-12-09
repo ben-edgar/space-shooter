@@ -35,7 +35,10 @@ Progress so far:
 - [x] M6 boss name cards — worker+reviewer (SHIP, clean). Commit e38ddd6.
   Card now 2.6s with name + hue-rule hint + loop suffix (rule pinned to the
   hp loop). 492 unit, 180 e2e green.
-- [ ] M7 enemy callouts (in progress)
+- [x] M7 enemy callouts — worker+reviewer (SHIP; fix: callout deadline now
+  pause-shifted). Commits 9dea02b + fix. 503 unit, 185 e2e green. metEnemies
+  rides v3 save; HowTo ENEMIES section lists met + starters (firstWave<=5).
+- [ ] M8 auto-pause when the player leaves (in progress)
 
 ## Morning summary (overnight-v3)
 
