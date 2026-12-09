@@ -26,6 +26,9 @@ export const SFX = {
   // refused buy (unaffordable/maxed) gets a short dull thud.
   purchase: { algorithm: 'pickupCoin', vol: 0.45 },
   denied: { algorithm: 'hitHurt', vol: 0.18 },
+  // v4-M4: the ability came off cooldown mid-run — a soft rising chime,
+  // deliberately softer than a purchase and distinct from every pickup.
+  abilityReady: { algorithm: 'powerUp', vol: 0.28 },
 };
 
 // name -> jsfxr audio object (from sfxr.toWave(...).getAudio()), or null.

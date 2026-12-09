@@ -19,8 +19,15 @@
       0,
       0,
       0,
-      "DASH"
+      "Z DASH"
      ]
+    }
+   },
+   {
+    "name": "v4-M4: the readout label is the key + name on keyboard, and the sub-line reads READY at run start",
+    "eval": "window.game.scene.getScene('Game').abilitySubText.text",
+    "expect": {
+     "equals": "READY"
     }
    },
    {
@@ -44,6 +51,16 @@
       true,
       true
      ]
+    }
+   },
+   {
+    "name": "v4-M4: while charging, the sub-line counts down in seconds with one decimal",
+    "wait": 300
+   },
+   {
+    "eval": "(() => { const t = window.game.scene.getScene('Game').abilitySubText.text; return /^[0-7]\\.[0-9]s$/.test(t); })()",
+    "expect": {
+     "equals": true
     }
    },
    {
@@ -75,6 +92,16 @@
     "expect": {
      "equals": true
     }
+   },
+   {
+    "name": "v4-M4: back at full charge the sub-line reads READY (gold)",
+    "waitFor": "window.game.scene.getScene('Game').abilitySubText.text === 'READY' && window.game.scene.getScene('Game').abilitySubText.style.color === '#ffd75e'",
+    "timeout": 3000
+   },
+   {
+    "name": "v4-M4: the mid-run ready transition fired the pulse+chime path (only fireReadyPulse disarms the charge)",
+    "waitFor": "window.game.scene.getScene('Game').abilityChargeArmed === false",
+    "timeout": 3000
    },
    {
     "press": "ArrowRight"
@@ -123,7 +150,7 @@
    {
     "eval": "window.game.scene.getScene('Game').abilityText.text",
     "expect": {
-     "equals": "HUE BURST"
+     "equals": "Z HUE BURST"
     }
    },
    {
@@ -199,7 +226,7 @@
    {
     "eval": "window.game.scene.getScene('Game').abilityText.text",
     "expect": {
-     "equals": "AEGIS WALL"
+     "equals": "Z AEGIS WALL"
     }
    },
    {
@@ -276,7 +303,7 @@
    {
     "eval": "window.game.scene.getScene('Game').abilityText.text",
     "expect": {
-     "equals": "HUE PULSE"
+     "equals": "Z HUE PULSE"
     }
    },
    {
@@ -433,6 +460,17 @@
     }
    },
    {
+    "name": "v4-M4: the ✦ button carries the ability name under the glyph, and the readout label is ✦ + name on touch",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.abilityButtonLabel !== null && g.abilityButtonLabel !== undefined, g.abilityButtonLabel.text, g.abilityText.text]; })()",
+    "expect": {
+     "equals": [
+      true,
+      "DASH",
+      "✦ DASH"
+     ]
+    }
+   },
+   {
     "eval": "(() => { window.__abx0 = window.game.scene.getScene('Game').player.sprite.x; return true; })()"
    },
    {
@@ -465,6 +503,26 @@
    },
    {
     "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.abilityReadyAt === window.__abready1, g.abilityUses === 1]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "v4-M4: recharge, then tapping the top-left readout fires the ability through the same path as ✦",
+    "eval": "(() => { window.game.scene.getScene('Game').debugAbilityRecharge(); return true; })()"
+   },
+   {
+    "tapObject": "window.game.scene.getScene('Game').abilityReadoutHit"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').abilityUses === 2",
+    "timeout": 3000
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.abilityReadyAt > g.time.now, g.player.sprite.x > window.__abx0 + 100]; })()",
     "expect": {
      "equals": [
       true,

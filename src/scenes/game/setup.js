@@ -70,6 +70,9 @@ export function initRunState(scene) {
   // --- v3 M4 ship abilities (src/logic/abilities.js) ----------------------
   /** Scene time the ship's ability is ready again (pause-shifted). */
   scene.abilityReadyAt = 0;
+  /** v4-M4: one-shot flag — a USED ability is charging, so the ready
+   *  pulse + chime may fire when it turns ready again (never at run start). */
+  scene.abilityChargeArmed = false;
   /** Scene time Bulwark's Aegis Wall invulnerability ends (pause-shifted). */
   scene.aegisWallUntil = 0;
   /** e2e seam: how many abilities this run has fired. */

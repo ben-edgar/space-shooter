@@ -5,7 +5,7 @@
 // Everything visual — the HUD cooldown ring, the touch-button ring, the
 // dash trail, the Aegis Wall ring, the Hue Pulse nova — is drawn from this
 // module; Game.update calls updateAbilityHud every frame.
-import { playSfx } from '../../audio/Sfx.js';
+import { playSfx, playSfxInScene } from '../../audio/Sfx.js';
 import { playfieldOf } from '../../ui/viewport.js';
 import { clamp } from '../../logic/layout.js';
 import { PLAYFIELD_MARGIN } from '../../logic/playfield.js';
@@ -13,6 +13,7 @@ import { ABILITY_BUTTON_RADIUS } from '../../logic/touch.js';
 import {
   abilityFor, abilityReady, nextReadyAt, cooldownProgress,
   hueBurstAngles, hueBurstHues, closestDiverDistance, autoUseAbility,
+  abilityReadoutSub, abilityReadyPulseDue,
 } from '../../logic/abilities.js';
 import { damageEnemy } from './combat.js';
 import { explodeCapped } from '../../logic/particleCap.js';
@@ -63,6 +64,9 @@ export function tryUseAbility(scene, time = scene.time.now) {
   if (!canUseAbility(scene, time)) return false;
   useAbility(scene, time);
   scene.abilityReadyAt = nextReadyAt(scene, time, coolantLevel(scene));
+  // v4-M4: arm the one-shot ready pulse + chime — it fires when the charge
+  // turns ready again (updateAbilityHud), never at run start.
+  scene.abilityChargeArmed = true;
   scene.abilityUses = (scene.abilityUses ?? 0) + 1;
   playSfx('upgradePick');
   return true;
@@ -204,12 +208,57 @@ export function debugAbilityRecharge(scene) {
 }
 
 /**
+ * v4-M4: the off-cooldown cue — a soft jsfxr chime (`abilityReady`, volume
+ * rides the master SFX setting) plus a 300 ms gold pulse: both cooldown
+ * rings and the ✦ button scale 1.0 → 1.15 → 1.0 and the button tints gold.
+ * Scale/tint only, never a flash, so Reduced Flashing keeps the full cue.
+ * Fired only when a USED ability turns ready mid-run (the pure
+ * abilityReadyPulseDue gate), never at run start or in the attract backdrop.
+ * @param {import('../Game.js').default} scene
+ */
+function fireReadyPulse(scene) {
+  playSfxInScene(scene, 'abilityReady');
+  if (scene.attract || !scene.tweens) return;
+  // Ring pulse: a proxy tween drives scene.abilityRingScale, which
+  // updateAbilityHud (next frame, and every frame after) applies to the
+  // radii of both cooldown-ring graphics.
+  if (scene.abilityPulseTween) scene.abilityPulseTween.stop();
+  const proxy = { s: 1 };
+  scene.abilityRingScale = 1;
+  scene.abilityPulseTween = scene.tweens.add({
+    targets: proxy, s: 1.15, duration: 150, yoyo: true,
+    ease: 'Sine.easeInOut',
+    onUpdate: () => { scene.abilityRingScale = proxy.s; },
+    onComplete: () => {
+      scene.abilityRingScale = 1;
+      scene.abilityPulseTween = null;
+    },
+  });
+  // Button pulse: the ✦ image itself scales and tints gold, then resets.
+  const btn = scene.abilityButton;
+  if (btn && btn.visible && !btn.destroyed) {
+    scene.tweens.killTweensOf(btn);
+    btn.setScale(1).setTint(0xffd75e);
+    scene.tweens.add({
+      targets: btn, scale: 1.15, duration: 150, yoyo: true,
+      ease: 'Sine.easeInOut',
+      onComplete: () => {
+        if (btn.destroyed) return;
+        btn.setScale(1).clearTint();
+      },
+    });
+  }
+}
+
+/**
  * Repaint the ability HUD indicator + the touch button's cooldown ring.
  * Called from Game.update every frame (the overlays that cover the HUD stop
  * it for free). Draws: a 14px-radius ring under SCORE on the left (background
- * circle + progress arc, gold when ready) with the ability name beside it,
- * and — on touch devices — the same arc around the bottom-left ability
- * button.
+ * circle + progress arc, gold when ready) with the trigger key + ability name
+ * and the v4-M4 sub-line (countdown / gold READY) beside it, and — on touch
+ * devices — the same arc around the bottom-left ability button. Also fires
+ * the one-shot off-cooldown pulse + chime when a USED ability turns ready
+ * mid-run (abilityReadyPulseDue).
  * @param {import('../Game.js').default} scene
  * @param {number} time scene time in ms
  */
@@ -218,14 +267,22 @@ export function updateAbilityHud(scene, time) {
   if (!def) return;
   const progress = cooldownProgress(scene, time, coolantLevel(scene));
   const ready = progress >= 1;
+  if (abilityReadyPulseDue(scene, ready)) {
+    scene.abilityChargeArmed = false;
+    fireReadyPulse(scene);
+  }
+  // v4-M4 ready pulse: the rings redraw around this scale every frame.
+  const ringScale = Number.isFinite(scene.abilityRingScale)
+    ? scene.abilityRingScale : 1;
   const drawArc = (g, cx, cy, r) => {
     g.clear();
+    const rr = r * ringScale;
     g.lineStyle(3, 0x3a3a52, 0.9);
-    g.strokeCircle(cx, cy, r);
+    g.strokeCircle(cx, cy, rr);
     if (progress > 0.001) {
-      g.lineStyle(3, ready ? 0xffd23f : 0x22e6ff, ready ? 1 : 0.85);
+      g.lineStyle(3, ready ? 0xffd75e : 0x22e6ff, ready ? 1 : 0.85);
       g.beginPath();
-      g.arc(cx, cy, r, -Math.PI / 2,
+      g.arc(cx, cy, rr, -Math.PI / 2,
         -Math.PI / 2 + progress * Math.PI * 2, false);
       g.strokePath();
     }
@@ -234,7 +291,14 @@ export function updateAbilityHud(scene, time) {
     const { x, y } = scene.abilityHudPos;
     drawArc(scene.abilityRingGfx, x, y, 13);
     if (scene.abilityText) {
-      scene.abilityText.setColor(ready ? '#ffd23f' : '#9aa0b4');
+      scene.abilityText.setColor(ready ? '#ffd75e' : '#9aa0b4');
+    }
+    // v4-M4 sub-line: the seconds left while charging ("6.4s"), or the word
+    // READY in gold at full charge (both from the pure abilityReadoutSub).
+    if (scene.abilitySubText) {
+      scene.abilitySubText.setText(
+        abilityReadoutSub(scene.abilityReadyAt - time));
+      scene.abilitySubText.setColor(ready ? '#ffd75e' : '#9aa0b4');
     }
   }
   if (scene.abilityButtonRing && scene.abilityButton?.visible) {

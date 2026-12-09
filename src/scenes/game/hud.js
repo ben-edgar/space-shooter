@@ -4,9 +4,10 @@
 // margins and a 960-tall full-width playfield. Positions are re-applied on
 // every resize (layoutHud, called from Game.layoutViewport).
 import { buildShardTexture } from '../../entities/ShardPickups.js';
-import { abilityFor } from '../../logic/abilities.js';
+import { abilityFor, abilityReadoutLabel } from '../../logic/abilities.js';
 import { CHAIN_HUD_AT } from '../../logic/chain.js';
 import { sigilGlyphForHue } from '../../logic/sigils.js';
+import { isTouchDevice } from '../../ui/touch.js';
 
 /**
  * Create every HUD object (score, shard counter, lives, wave, hue swatch)
@@ -98,19 +99,34 @@ export function buildHud(scene, field) {
       color: '#ffffff',
     }).setOrigin(0, 0.5).setDepth(10)
     : null;
-  // Ability indicator (v3 M4): a cooldown ring on the LEFT edge under the
-  // fullscreen button (which owns y+40..y+88) with the ability's name
-  // beside it. The arc itself is redrawn every frame by updateAbilityHud
-  // (src/scenes/game/ability.js); only the objects live here so layoutHud
-  // can re-place them on resize.
+  // Ability indicator (v3 M4, v4-M4): a cooldown ring on the LEFT edge under
+  // the fullscreen button (which owns y+40..y+88) with the trigger key and
+  // ability name beside it (`Z DASH` on keyboard / `✦ DASH` on touch), and a
+  // small sub-line under the name: the seconds left while charging, or the
+  // word READY in gold at full charge (repainted every frame by
+  // updateAbilityHud, src/scenes/game/ability.js). Only the objects live
+  // here so layoutHud can re-place them on resize; the tap target that makes
+  // the readout fire the ability on TOUCH is wired in scenes/game/input.js.
   const abilityDef = abilityFor(scene.shipId);
   scene.abilityRingGfx = scene.add.graphics().setDepth(10);
+  // Ready-pulse driver (v4-M4): fireReadyPulse tweens this 1 -> 1.15 -> 1
+  // and updateAbilityHud scales both cooldown rings by it (scale/tint cue,
+  // never a flash — Reduced Flashing safe).
+  scene.abilityRingScale = 1;
   scene.abilityText = abilityDef
-    ? scene.add.text(field.x + 62, field.y + 124, abilityDef.name, {
+    ? scene.add.text(field.x + 62, field.y + 122,
+        abilityReadoutLabel(abilityDef, isTouchDevice()), {
       fontFamily: 'monospace',
-      fontSize: '12px',
+      fontSize: '16px',
       color: '#9aa0b4',
     }).setOrigin(0, 0.5).setDepth(10)
+    : null;
+  scene.abilitySubText = abilityDef
+    ? scene.add.text(field.x + 62, field.y + 135, 'READY', {
+      fontFamily: 'monospace',
+      fontSize: '11px',
+      color: '#ffd75e',
+    }).setOrigin(0, 0).setDepth(10)
     : null;
   scene.abilityHudPos = { x: field.x + 40, y: field.y + 124 };
   if (scene.attract) {
@@ -128,6 +144,7 @@ export function buildHud(scene, field) {
     scene.shardText.setVisible(false);
     scene.abilityRingGfx.setVisible(false);
     if (scene.abilityText) scene.abilityText.setVisible(false);
+    if (scene.abilitySubText) scene.abilitySubText.setVisible(false);
   }
 }
 
@@ -159,11 +176,14 @@ export function layoutHud(scene, field) {
     scene.hueMarkText.setPosition(field.cx - 10, field.y + 16);
   }
   if (scene.altHueTag) scene.altHueTag.setPosition(field.cx + 8, field.y + 16);
-  // Ability indicator under the fullscreen button (v3 M4); the ring's
+  // Ability indicator under the fullscreen button (v3 M4, v4-M4); the ring's
   // centre is redrawn around abilityHudPos every frame by updateAbilityHud.
   scene.abilityHudPos = { x: field.x + 40, y: field.y + 124 };
   if (scene.abilityText) {
-    scene.abilityText.setPosition(field.x + 62, field.y + 124);
+    scene.abilityText.setPosition(field.x + 62, field.y + 122);
+  }
+  if (scene.abilitySubText) {
+    scene.abilitySubText.setPosition(field.x + 62, field.y + 135);
   }
 }
 

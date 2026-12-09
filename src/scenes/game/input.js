@@ -5,6 +5,7 @@
 import { pauseAtMs } from '../../urlOptions.js';
 import { wireFullscreen } from '../../ui/fullscreen.js';
 import { isTouchDevice } from '../../ui/touch.js';
+import { onViewportResize, playfieldOf } from '../../ui/viewport.js';
 import { wireTouchControls } from '../../ui/touchControls.js';
 import { tryUseAbility } from './ability.js';
 
@@ -67,5 +68,24 @@ export function wireSceneInput(scene) {
     scene.flipButton = touch.flipButton;
     scene.pauseButton = touch.pauseButton;
     scene.abilityButton = touch.abilityButton;
+    // v4-M4: the top-left ability readout is a tap target too — tapping it
+    // takes the SAME path as the ✦ button (tryUseAbility's eligibility gate
+    // applies). A Zone covers ring + label + sub-line; being interactive it
+    // also keeps a steering drag from starting under it (hitTest check in
+    // touchControls.onDown). Keyboard play never sees it.
+    if (scene.abilityText && !scene.abilityText.destroyed) {
+      const hit = scene.add.zone(0, 0, 168, 64)
+        .setOrigin(0, 0).setDepth(11)
+        .setInteractive({ useHandCursor: true });
+      const placeHit = () => {
+        const f = playfieldOf(scene);
+        hit.setPosition(f.x + 20, f.y + 100);
+      };
+      placeHit();
+      onViewportResize(scene, placeHit);
+      scene.abilityReadoutHit = hit;
+      hit.on('pointerdown', () => tryUseAbility(scene, scene.time.now));
+      scene.events.once('shutdown', () => hit.off('pointerdown'));
+    }
   }
 }

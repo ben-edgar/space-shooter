@@ -174,6 +174,56 @@ export function closestDiverDistance(shipX, shipY, divers) {
 }
 
 /**
+ * v4-M4 readout label: the trigger key plus the ability name — `Z DASH` on
+ * keyboard, `✦ DASH` on touch (device-aware, like the tutorial hint text).
+ * @param {?object} def an ABILITIES entry (null -> empty label)
+ * @param {boolean} touch isTouchDevice()'s answer
+ * @returns {string}
+ */
+export function abilityReadoutLabel(def, touch) {
+  if (!def) return '';
+  return `${touch ? '✦' : def.key} ${def.name}`;
+}
+
+/**
+ * The charging countdown label: seconds left with ONE decimal ("6.4s").
+ * Negative/NaN remaining clamps to "0.0s" (the caller shows READY instead).
+ * @param {number} remainingMs ms until the ability is ready again
+ * @returns {string}
+ */
+export function abilityCountdownText(remainingMs) {
+  const seconds = Math.max(0, remainingMs) / 1000;
+  return `${seconds.toFixed(1)}s`;
+}
+
+/**
+ * The sub-line under the ability name (v4-M4): the countdown while charging,
+ * the word `READY` at full charge (and for a fresh run, where the ready
+ * timestamp is missing). The scene paints READY gold (#ffd75e).
+ * @param {number} remainingMs ms until ready (non-finite = never charged)
+ * @returns {string} "6.4s"-style countdown or "READY"
+ */
+export function abilityReadoutSub(remainingMs) {
+  if (Number.isFinite(remainingMs) && remainingMs > 0) {
+    return abilityCountdownText(remainingMs);
+  }
+  return 'READY';
+}
+
+/**
+ * v4-M4: should the off-cooldown gold pulse + chime fire this frame? True
+ * exactly once per USE, when a charging ability turns ready — never at run
+ * start (the armed flag is only set when the ability fires, and the caller
+ * disarms it here). Pure: the scene passes a bag with `abilityChargeArmed`.
+ * @param {{abilityChargeArmed?: boolean}|null} state the scene (or test bag)
+ * @param {boolean} ready is the ability ready right now
+ * @returns {boolean}
+ */
+export function abilityReadyPulseDue(state, ready) {
+  return Boolean(state && state.abilityChargeArmed === true && ready);
+}
+
+/**
  * The demo autopilot's ability rule (v3 M4): fire the ability when it is
  * READY and a diver is within `triggerPx` of the ship. Pure so ?demo=1 and
  * tests agree on exactly when the ability goes off.
