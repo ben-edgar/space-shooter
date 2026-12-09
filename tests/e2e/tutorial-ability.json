@@ -1,0 +1,213 @@
+[
+ {
+  "name": "v4-M3: keyboard — the tutorial's fourth hint gates on the Z key: move, fire, hue, then the ability hint appears, Z uses the ability, the hint advances, the tutorial finishes and tutorialDone saves",
+  "viewport": "small",
+  "query": "scene=Game&seed=3&god=1",
+  "steps": [
+   {
+    "waitFor": "window.game.scene.getScene('Game').tutorial !== undefined && window.game.scene.getScene('Game').tutorial.active === true",
+    "timeout": 6000
+   },
+   {
+    "name": "let the WAVE card (physics freeze) clear",
+    "waitFor": "window.game.scene.getScene('Game').waveCardStart === null",
+    "timeout": 10000
+   },
+   {
+    "name": "MOVE hint: steer past the gate",
+    "hold": "ArrowRight",
+    "ms": 900
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').tutorial.hintIndex >= 1",
+    "timeout": 6000
+   },
+   {
+    "name": "FIRE hint: one shot opens the HUE hint",
+    "press": "Space",
+    "ms": 200
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').tutorial.hintIndex >= 2",
+    "timeout": 6000
+   },
+   {
+    "name": "HUE hint: one flip opens the ABILITY hint",
+    "press": "X"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').tutorial.hintIndex >= 3",
+    "timeout": 6000
+   },
+   {
+    "name": "the ability hint is up: per-ship text, the ring second line, no touch ring on keyboard, readout pulse running",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.tutorialBar.text.text, g.tutorialBar.sub.text, g.tutorialPulses === null, g.tweens.getTweensOf(g.abilityText).length > 0]; })()",
+    "expect": {
+     "equals": [
+      "Z / TAP ✦ — DASH: A QUICK DODGE",
+      "THE RING FILLS AS IT RECHARGES — GOLD MEANS READY",
+      true,
+      true
+     ]
+    },
+    "_comment": "keyboard: no ✦-button ring object (tutorialPulses stays null); the readout gets a looping scale-pulse tween instead"
+   },
+   {
+    "name": "the ability is READY when the hint arms (nothing spent it before)",
+    "eval": "window.game.scene.getScene('Game').abilityReadyAt === 0",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "shot": "shots/e2e-tutorial-ability-keyboard.png"
+   },
+   {
+    "name": "Z is the hint's own input: it fires the ability and does NOT skip the tutorial",
+    "press": "Z"
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.abilityUses, g.tutorial.active, g.tutorial.done, g.tutorial.skipped]; })()",
+    "expect": {
+     "equals": [
+      1,
+      false,
+      true,
+      false
+     ]
+    },
+    "_comment": "the first ability use completes the fourth (last) hint — the tutorial finishes through its gates"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').tutorialSaved === true",
+    "timeout": 4000
+   },
+   {
+    "name": "the world is back at 1× and the flag persists",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const s = JSON.parse(localStorage.getItem('huebreaker.save.v2')); return [g.physics.world.timeScale, s.version, s.tutorialDone]; })()",
+    "expect": {
+     "equals": [
+      1,
+      3,
+      true
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "v4-M3: touch — the ability hint points at the ✦ button with a pulsing gold ring; tapping it uses the ability, completes the fourth hint and persists tutorialDone",
+  "viewport": "phone",
+  "mobile": true,
+  "query": "scene=Game&seed=3&god=1&touch=1",
+  "steps": [
+   {
+    "waitFor": "window.game.scene.getScene('Game').tutorial !== undefined && window.game.scene.getScene('Game').tutorial.active === true",
+    "timeout": 6000
+   },
+   {
+    "name": "let the WAVE card (physics freeze) clear",
+    "waitFor": "window.game.scene.getScene('Game').waveCardStart === null",
+    "timeout": 10000
+   },
+   {
+    "name": "MOVE hint: drag the ship past the gate",
+    "drag": {
+     "gfrom": [
+      150,
+      900
+     ],
+     "gto": [
+      320,
+      900
+     ],
+     "ms": 500
+    }
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').tutorial.hintIndex >= 1",
+    "timeout": 6000
+   },
+   {
+    "name": "FIRE hint: a held drag auto-fires",
+    "drag": {
+     "gfrom": [
+      320,
+      900
+     ],
+     "gto": [
+      200,
+      750
+     ],
+     "ms": 300,
+     "holdMs": 900
+    }
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').tutorial.hintIndex >= 2",
+    "timeout": 6000
+   },
+   {
+    "name": "HUE hint: tap the ◆ flip button",
+    "tapObject": "window.game.scene.getScene('Game').flipButton"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').tutorial.hintIndex >= 3",
+    "timeout": 6000
+   },
+   {
+    "name": "the ability hint is up: touch wording and the ring second line",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.tutorialBar.text.text, g.tutorialBar.sub.text]; })()",
+    "expect": {
+     "equals": [
+      "TAP ✦ — DASH: A QUICK DODGE",
+      "THE RING FILLS AS IT RECHARGES — GOLD MEANS READY"
+     ]
+    }
+   },
+   {
+    "name": "the pulsing gold ring points at the ✦ button (e2e seam: tutorialPulses)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [Boolean(g.tutorialPulses && g.tutorialPulses.length === 1), Boolean(g.tutorialPulses && !g.tutorialPulses[0].destroyed), g.abilityReadyAt === 0]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true
+     ]
+    },
+    "_comment": "the ring object exists and the ability is READY when the hint armed"
+   },
+   {
+    "shot": "shots/e2e-tutorial-ability-phone.png"
+   },
+   {
+    "name": "tap ✦: the ability fires, the hint completes and the tutorial saves",
+    "tapObject": "window.game.scene.getScene('Game').abilityButton"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').tutorialSaved === true",
+    "timeout": 4000
+   },
+   {
+    "name": "ability used exactly once, gates finished (not skipped), ring removed, world at 1×",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.abilityUses, g.tutorial.active, g.tutorial.done, g.tutorial.skipped, g.tutorialPulses === null, g.physics.world.timeScale]; })()",
+    "expect": {
+     "equals": [
+      1,
+      false,
+      true,
+      false,
+      true,
+      1
+     ]
+    }
+   },
+   {
+    "eval": "JSON.parse(localStorage.getItem('huebreaker.save.v2')).tutorialDone",
+    "expect": {
+     "equals": true
+    }
+   }
+  ]
+ }
+]

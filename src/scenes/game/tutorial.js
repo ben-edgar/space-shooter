@@ -24,11 +24,12 @@
 import {
   TUTORIAL_HINTS, TUTORIAL_TIME_SCALE,
   createTutorialState, beginTutorial, tutorialAdvance, skipTutorial,
-  isTutorialInputKey,
+  isTutorialInputKey, abilityHintText,
 } from '../../logic/tutorial.js';
 import { tutorialDisabled } from '../../urlOptions.js';
 import { loadSave, saveGame } from '../../logic/save.js';
 import { setTutorialDoneInSave } from '../../logic/settings.js';
+import { isTouchDevice } from '../../ui/touch.js';
 import { playfieldOf, onViewportResize } from '../../ui/viewport.js';
 import { browserStorage } from './storage.js';
 
@@ -46,6 +47,8 @@ function observe(scene) {
     x: scene.player ? scene.player.sprite.x : 0,
     shotsFired: scene.runStats ? scene.runStats.shotsFired : 0,
     hue: scene.player ? scene.player.hue : 0,
+    // v4-M3: the ability hint's gate — the first USE of the ability.
+    abilityUses: scene.abilityUses ?? 0,
   };
 }
 
@@ -67,6 +70,7 @@ export function resetTutorial(scene) {
   // The e2e seam "the save write landed" must not survive into the next
   // run either, or a spec's waitFor could pass on a stale value.
   scene.tutorialSaved = false;
+  stopAbilityPulses(scene);
   if (scene.tutorialBar) {
     // The objects usually died with the previous run's shutdown already;
     // destroy() only what is somehow still alive.
@@ -116,7 +120,7 @@ export function maybeStartTutorial(scene, runSave) {
   refreshTutorialBar(scene);
 }
 
-/** Build the caption bar: dimmed panel + hint text + SKIP affordance. */
+/** Build the caption bar: dimmed panel + hint text + second line + SKIP. */
 function buildTutorialBar(scene) {
   const field = playfieldOf(scene);
   // ABOVE the ship's row (the ship sits at field.bottom - 50): the caption
@@ -124,15 +128,25 @@ function buildTutorialBar(scene) {
   const y = field.bottom - 132;
   const width = Math.min(430, scene.scale.width - 32);
   scene.tutorialBar = {
+    // Hint index this bar was last painted for (v4-M3: the ability hint
+    // paints once, then starts its pulses — refreshTutorialBar guards).
+    shownHint: -1,
     panel: scene.add.rectangle(field.cx, y, width, 64, 0x05010f, 0.85)
       .setStrokeStyle(1, 0x22e6ff, 0.8).setDepth(12),
-    text: scene.add.text(field.cx, y - 12, '', {
+    text: scene.add.text(field.cx, y - 14, '', {
       fontFamily: 'monospace',
       fontSize: '17px',
       fontStyle: 'bold',
       color: '#eafeff',
     }).setOrigin(0.5).setDepth(13),
-    skip: scene.add.text(field.cx, y + 16,
+    // v4-M3 second line (the ability hint's readiness-ring explainer);
+    // empty text on the other hints.
+    sub: scene.add.text(field.cx, y + 6, '', {
+      fontFamily: 'monospace',
+      fontSize: '11px',
+      color: '#ffd75e',
+    }).setOrigin(0.5).setDepth(13),
+    skip: scene.add.text(field.cx, y + 22,
       'SKIP — ANY OTHER KEY  ·  TAP HERE', {
         fontFamily: 'monospace',
         fontSize: '11px',
@@ -152,17 +166,94 @@ export function layoutTutorialBar(scene) {
   const field = playfieldOf(scene);
   const y = field.bottom - 132;
   const width = Math.min(430, scene.scale.width - 32);
-  const { panel, text, skip } = scene.tutorialBar;
+  const { panel, text, sub, skip } = scene.tutorialBar;
   panel.setPosition(field.cx, y).setSize(width, 64);
-  text.setPosition(field.cx, y - 12);
-  skip.setPosition(field.cx, y + 16);
+  text.setPosition(field.cx, y - 14);
+  sub.setPosition(field.cx, y + 6);
+  skip.setPosition(field.cx, y + 22);
 }
 
-/** Paint the current hint's text onto the bar. */
+/** Paint the current hint's text onto the bar (once per hint). */
 function refreshTutorialBar(scene) {
   if (!scene.tutorial || !scene.tutorialBar) return;
-  const hint = TUTORIAL_HINTS[scene.tutorial.hintIndex];
-  if (hint) scene.tutorialBar.text.setText(hint.text);
+  const bar = scene.tutorialBar;
+  const index = scene.tutorial.hintIndex;
+  if (bar.shownHint === index) return;
+  const hint = TUTORIAL_HINTS[index];
+  if (!hint) return;
+  bar.shownHint = index;
+  if (hint.id === 'ability') {
+    // v4-M3: per-ship / per-device text, the second line, and the point-
+    // at-the-controls pulses. The ability is READY here (nothing spends it
+    // before the hint arms — see the pure module's header).
+    bar.text.setText(abilityHintText(scene.shipId, isTouchDevice()));
+    bar.sub.setText(hint.subtext || '');
+    startAbilityPulses(scene);
+  } else {
+    bar.text.setText(hint.text);
+    bar.sub.setText('');
+  }
+}
+
+/**
+ * v4-M3 point-at-the-controls cues while the ability hint is up:
+ *  - TOUCH: a pulsing gold ring around the ✦ button (radius 40→52 px,
+ *    alpha 0.4→1.0, 700 ms per pulse, looping; removed when the hint ends).
+ *  - every device: the top-left ability readout gets a gold scale pulse
+ *    every 900 ms — a tint/scale cue, never a flash (Reduced Flashing safe).
+ * e2e seam: scene.tutorialPulses (array of owned graphics objects).
+ */
+function startAbilityPulses(scene) {
+  stopAbilityPulses(scene);
+  /** @type {?Array<Phaser.GameObjects.Graphics>} e2e seam: the pulsing
+   *  rings this hint owns (null on keyboard — the ring is a TOUCH cue). */
+  scene.tutorialPulses = null;
+  if (isTouchDevice() && scene.abilityButton && !scene.abilityButton.destroyed) {
+    scene.tutorialPulses = [];
+    const ring = scene.add.graphics().setDepth(14);
+    const pulse = { r: 40, a: 0.4 };
+    const draw = () => {
+      if (ring.destroyed) return;
+      ring.clear();
+      ring.lineStyle(3, 0xffd23f, pulse.a);
+      ring.strokeCircle(scene.abilityButton.x, scene.abilityButton.y, pulse.r);
+    };
+    draw();
+    scene.tutorialRingTween = scene.tweens.add({
+      targets: pulse, r: 52, a: 1.0,
+      duration: 350, yoyo: true, repeat: -1, ease: 'Sine.easeInOut',
+      onUpdate: draw,
+    });
+    scene.tutorialPulses.push(ring);
+  }
+  // The readout: a steady scale pulse (1 → 1.18 → 1, period 900 ms). The
+  // text is already GOLD while the ability is ready (updateAbilityHud), so
+  // the pulse reads as a glow on the gold readout without any flash.
+  if (scene.abilityText && !scene.abilityText.destroyed) {
+    scene.tweens.add({
+      targets: scene.abilityText, scale: 1.18,
+      duration: 300, yoyo: true, repeat: -1, repeatDelay: 300,
+      ease: 'Sine.easeInOut',
+    });
+  }
+}
+
+/** Tear down the ability hint's pulses (hint ended, or scene reset). */
+function stopAbilityPulses(scene) {
+  if (scene.tutorialRingTween) {
+    scene.tutorialRingTween.stop();
+    scene.tutorialRingTween = null;
+  }
+  if (scene.tutorialPulses) {
+    for (const obj of scene.tutorialPulses) {
+      if (obj && !obj.destroyed) obj.destroy();
+    }
+    scene.tutorialPulses = null;
+  }
+  if (scene.abilityText && !scene.abilityText.destroyed) {
+    scene.tweens.killTweensOf(scene.abilityText);
+    scene.abilityText.setScale(1);
+  }
 }
 
 /** The keydown skip rule (see maybeStartTutorial). */
@@ -198,7 +289,7 @@ export function tutorialTick(scene) {
   if (state.active) {
     refreshTutorialBar(scene);
   } else if (state.done) {
-    // All three hints taught: persist and hand the world back at 1×.
+    // All four hints taught: persist and hand the world back at 1×.
     finishTutorial(scene, false);
   }
 }
@@ -222,9 +313,11 @@ function finishTutorial(scene, skipped) {
     scene.input.keyboard.off('keydown', scene.onTutorialKey);
   }
   scene.onTutorialKey = null;
+  stopAbilityPulses(scene);
   if (scene.tutorialBar) {
     scene.tutorialBar.panel.destroy();
     scene.tutorialBar.text.destroy();
+    scene.tutorialBar.sub.destroy();
     scene.tutorialBar.skip.destroy();
     scene.tutorialBar = null;
   }

@@ -160,13 +160,14 @@ export default class HowTo extends Phaser.Scene {
     y += 34;
     for (const text of this.controlsTexts) {
       text.setPosition(base.cx, y);
-      y += 28;
+      y += 26;
     }
     this.backLabel.setPosition(base.cx, base.y + 780);
     this.backHit.setPosition(base.cx, base.y + 780);
-    // The TUTORIAL button rides just above BACK.
-    this.tutorialButton.setPosition(base.cx, base.y + 726);
-    this.tutorialHit.setPosition(base.cx, base.y + 726);
+    // The TUTORIAL button rides just above BACK (v4-M3: it moved down 14px
+    // because the rules block gained the ability line).
+    this.tutorialButton.setPosition(base.cx, base.y + 740);
+    this.tutorialHit.setPosition(base.cx, base.y + 740);
   }
 
   update() {

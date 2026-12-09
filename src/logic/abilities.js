@@ -23,23 +23,23 @@ export const COOLANT_MAX_TIER = 2;
 
 /**
  * The ability table, one entry per ship (keyed by ship id). `key` is the
- * trigger key for documentation; the scene wires `E` for all ships.
+ * trigger key for documentation; the scene wires `Z` for all ships (v4-M3).
  */
 export const ABILITIES = [
   {
-    shipId: 'whisper', id: 'dash', name: 'DASH', key: 'E',
+    shipId: 'whisper', id: 'dash', name: 'DASH', key: 'Z',
     cdMs: 8000, distancePx: 240, iFramesMs: 250, dashMs: 110,
   },
   {
-    shipId: 'wasp', id: 'hueBurst', name: 'HUE BURST', key: 'E',
+    shipId: 'wasp', id: 'hueBurst', name: 'HUE BURST', key: 'Z',
     cdMs: 10000, shots: 12,
   },
   {
-    shipId: 'bulwark', id: 'aegisWall', name: 'AEGIS WALL', key: 'E',
+    shipId: 'bulwark', id: 'aegisWall', name: 'AEGIS WALL', key: 'Z',
     cdMs: 12000, invulnMs: 4000,
   },
   {
-    shipId: 'prism', id: 'huePulse', name: 'HUE PULSE', key: 'E',
+    shipId: 'prism', id: 'huePulse', name: 'HUE PULSE', key: 'Z',
     cdMs: 9000, damage: 2,
   },
 ];

@@ -1,5 +1,5 @@
-// Ship abilities wiring (v3 M4): the E key and the touch ability button
-// call tryUseAbility, which checks eligibility (pure, src/logic/abilities.js)
+// Ship abilities wiring (v3 M4): the Z key (v4-M3, was E) and the touch
+// ability button call tryUseAbility, which checks eligibility (pure, src/logic/abilities.js)
 // and runs the ship's effect here. The demo autopilot's "ability when a
 // diver is close" rule lives in maybeAutoUseAbility (same pure gate).
 // Everything visual — the HUD cooldown ring, the touch-button ring, the
@@ -31,7 +31,7 @@ function coolantLevel(scene) {
 }
 
 /**
- * May the ability fire RIGHT NOW? Pure-ish scene gate shared by the E key,
+ * May the ability fire RIGHT NOW? Pure-ish scene gate shared by the Z key,
  * the touch button: never in attract/demo (the autopilot has its own path),
  * never while wrecked, paused, on the upgrade-card screen, showing a WAVE
  * card, or during the game-over freeze — and never off cooldown.
@@ -52,8 +52,8 @@ export function canUseAbility(scene, time = scene.time.now) {
 }
 
 /**
- * Use the ship's ability if it is ready (the E key / touch button path).
- * False when anything blocks it — including the cooldown, so a second E
+ * Use the ship's ability if it is ready (the Z key / touch button path).
+ * False when anything blocks it — including the cooldown, so a second Z
  * within the window does nothing at all.
  * @param {import('../Game.js').default} scene
  * @param {number} [time] scene time in ms

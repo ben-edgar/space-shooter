@@ -1,6 +1,6 @@
 [
  {
-  "name": "m11: first-run tutorial — slow-mo starts, MOVE hint's own key advances it, FIRE and HUE gates complete it, tutorialDone persists at save v3",
+  "name": "m11: first-run tutorial — slow-mo starts, MOVE hint's own key advances it, FIRE and HUE gates open the ABILITY hint (v4-M3), Z completes it, tutorialDone persists at save v3",
   "viewport": "small",
   "query": "scene=Game&seed=3&god=1",
   "steps": [
@@ -72,8 +72,41 @@
     }
    },
    {
-    "name": "X flips the hue: the last gate completes the tutorial",
+    "name": "X flips the hue: the HUE gate opens the fourth (ability) hint",
     "press": "X"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').tutorial.hintIndex >= 3",
+    "timeout": 6000
+   },
+   {
+    "name": "v4-M3: the ability hint shows the ship's ability text and the ring second line",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.tutorialBar.text.text, g.tutorialBar.sub.text, g.tutorial.active]; })()",
+    "expect": {
+     "equals": [
+      "Z / TAP ✦ — DASH: A QUICK DODGE",
+      "THE RING FILLS AS IT RECHARGES — GOLD MEANS READY",
+      true
+     ]
+    },
+    "_comment": "fresh save ships the default Whisper; the ability is READY when the hint arms (nothing spent it)"
+   },
+   {
+    "name": "the ability is READY when the hint arms",
+    "eval": "window.game.scene.getScene('Game').abilityReadyAt === 0",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "Z fires the ability: the last gate completes the tutorial",
+    "press": "Z"
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').abilityUses",
+    "expect": {
+     "equals": 1
+    }
    },
    {
     "waitFor": "window.game.scene.getScene('Game').tutorialSaved === true",

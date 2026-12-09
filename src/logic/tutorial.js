@@ -1,9 +1,12 @@
-// First-run tutorial (v3-M11) — pure state machine, no Phaser. The first
-// Game ever (save.tutorialDone false) shows THREE gated hints during wave 1,
-// each waiting for the input it teaches:
-//   1. MOVE  — waits until the ship has moved meaningfully (|dx| > 30 px)
-//   2. FIRE  — waits for a shot (the run's shotsFired counter rises)
-//   3. HUE   — "MATCH THE HUE!" — waits for a hue flip
+// First-run tutorial (v3-M11, v4-M3) — pure state machine, no Phaser. The
+// first Game ever (save.tutorialDone false) shows FOUR gated hints during
+// wave 1, each waiting for the input it teaches:
+//   1. MOVE    — waits until the ship has moved meaningfully (|dx| > 30 px)
+//   2. FIRE    — waits for a shot (the run's shotsFired counter rises)
+//   3. HUE     — "MATCH THE HUE!" — waits for a hue flip
+//   4. ABILITY — waits for the ship's ability to be USED (v4-M3; the Z key
+//     on keyboard, the ✦ button on touch). Its text is resolved per
+//     ship/device by abilityHintText() when the hint is shown.
 // While a hint is ACTIVE the world runs at TUTORIAL_TIME_SCALE (the scene
 // applies it to the physics world and gates the dive scheduler — see
 // src/scenes/game/tutorial.js). Any key/tap that is NOT the current hint's
@@ -14,6 +17,8 @@
 // which keys count as the hint's input. The scene owns the bar, the times
 // scale and the persistence.
 
+import { abilityFor } from './abilities.js';
+
 /** World time scale while a hint is active (DESIGN v3-M11: 0.4×). */
 export const TUTORIAL_TIME_SCALE = 0.4;
 
@@ -21,11 +26,45 @@ export const TUTORIAL_TIME_SCALE = 0.4;
 export const MOVE_GATE_PX = 30;
 
 /**
- * The three hints, in order. `keys` lists the key codes whose presses NEVER
+ * The ability hint's second line (DESIGN v4-M3): explains the readiness
+ * ring on the HUD readout / touch button.
+ */
+export const ABILITY_HINT_SUBTEXT =
+  'THE RING FILLS AS IT RECHARGES \u2014 GOLD MEANS READY';
+
+/** Per-ability hint bodies (the "NAME: HOOK" half, DESIGN v4-M3). */
+export const ABILITY_HINT_LINES = {
+  dash: 'DASH: A QUICK DODGE',
+  hueBurst: 'HUE BURST: A 12-SHOT FAN',
+  aegisWall: 'AEGIS WALL: 4S OF SAFETY',
+  huePulse: 'HUE PULSE: HITS EVERYTHING',
+};
+
+/**
+ * The ability hint's text for one ship and device (pure; DESIGN v4-M3).
+ * Keyboard shows both tokens as in the design table ("Z / TAP \u2726"),
+ * touch shows only the tap wording.
+ * @param {string} shipId the equipped ship
+ * @param {boolean} touch isTouchDevice()'s answer
+ * @returns {?string} e.g. 'Z / TAP \u2726 \u2014 DASH: A QUICK DODGE', or null
+ *   for a ship without an ability
+ */
+export function abilityHintText(shipId, touch) {
+  const def = abilityFor(shipId);
+  const line = def ? ABILITY_HINT_LINES[def.id] : null;
+  if (!line) return null;
+  return touch
+    ? `TAP \u2726 \u2014 ${line}`
+    : `Z / TAP \u2726 \u2014 ${line}`;
+}
+
+/**
+ * The hints, in order. `keys` lists the key codes whose presses NEVER
  * skip the tutorial while this hint is up (they are the hint's own inputs —
  * pressing them advances the gate, or does nothing yet); every OTHER key
- * skips all hints.
- * @type {Array<{id: string, text: string, keys: string[]}>}
+ * skips all hints. The ability hint's `text` is null in the table: it is
+ * resolved per ship/device by abilityHintText() when the hint is shown.
+ * @type {Array<{id: string, text: ?string, subtext?: string, keys: string[]}>}
  */
 export const TUTORIAL_HINTS = [
   {
@@ -42,6 +81,17 @@ export const TUTORIAL_HINTS = [
     id: 'hue',
     text: 'MATCH THE HUE! X / TAP THE HUE CHIP',
     keys: ['X', 'Shift'],
+  },
+  {
+    // v4-M3: the fourth hint teaches the ship's ability. It completes the
+    // FIRST time the ability is USED during the tutorial (nothing spends it
+    // before — the keyboard Z key skips earlier hints, the demo autopilot
+    // never runs during the tutorial). `subtext` is the second line
+    // explaining the readiness ring while this hint is up.
+    id: 'ability',
+    text: null, // resolved by abilityHintText(shipId, touch)
+    subtext: ABILITY_HINT_SUBTEXT,
+    keys: ['Z'],
   },
 ];
 
@@ -63,6 +113,8 @@ export function createTutorialState() {
     shotsAtHint: 0,
     /** Player hue when the HUE hint was armed. */
     hueAtHint: null,
+    /** abilityUses when the ABILITY hint was armed (v4-M3's origin). */
+    abilityUsesAtHint: 0,
   };
 }
 
@@ -70,6 +122,7 @@ function arm(state, obs) {
   state.originX = obs.x;
   state.shotsAtHint = obs.shotsFired;
   state.hueAtHint = obs.hue;
+  state.abilityUsesAtHint = obs.abilityUses ?? 0;
 }
 
 /**
@@ -100,6 +153,10 @@ export function tutorialGateMet(state, obs) {
   }
   if (hint.id === 'fire') {
     return obs.shotsFired > state.shotsAtHint;
+  }
+  if (hint.id === 'ability') {
+    // v4-M3: completes the FIRST use of the ability during the tutorial.
+    return (obs.abilityUses ?? 0) > state.abilityUsesAtHint;
   }
   return obs.hue !== state.hueAtHint;
 }

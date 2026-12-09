@@ -655,7 +655,7 @@ export default class Game extends Phaser.Scene {
   notePlayerBulletMiss(bullet) { noteBulletMiss(this, bullet); }
 
   /**
-   * v3 M4: fire the ship's ability if it is ready (E key / touch button
+   * v3 M4: fire the ship's ability if it is ready (Z key / touch button
    * go through the same gate). Returns whether it fired.
    * @param {number} [time] scene time in ms
    */

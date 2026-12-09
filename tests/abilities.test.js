@@ -28,7 +28,7 @@ test('ability table: one ability per ship with the DESIGN cooldowns', () => {
     assert.ok(def, `${shipId} has an ability`);
     assert.equal(def.id, expected[shipId].id);
     assert.equal(def.cdMs, expected[shipId].cdMs);
-    assert.equal(def.key, 'E', 'the ability key is E for every ship');
+    assert.equal(def.key, 'Z', 'the ability key is Z for every ship');
   }
   assert.equal(abilityFor('ghost-ship'), null);
   // Effect params straight from DESIGN.md.

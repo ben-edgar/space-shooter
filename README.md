@@ -248,7 +248,7 @@ e2e seam.
 Press **`?`** (Shift + `/` — it collides with no other key) or tap **HOW TO
 PLAY** on the Title. One screen, drawn in code: the rules (hue matching
 first) plus the controls for your device — the keyboard table
-(`←→`/`AD`, `Space`, `X`/`Shift`, `E`, `P`, `M`, `F`) on non-touch devices,
+(`←→`/`AD`, `Space`, `X`/`Shift`, `Z`, `P`, `M`, `F`) on non-touch devices,
 the touch hints (drag, hold, ◆, ✦, ▮▮, tap) on touch devices (`?touch=1`
 counts as touch). `Esc`/`H` or a tap closes it. The screen also has a
 **TUTORIAL** row (or press **`T`**) that replays the first-run hints from
@@ -256,9 +256,12 @@ wave 1 (see below) without touching the rest of the save.
 
 ### First-run tutorial
 
-The first time you start a run (fresh save), wave 1 teaches the three core
+The first time you start a run (fresh save), wave 1 teaches the four core
 inputs with a caption bar under the play field: **MOVE** (until you steer
-30 px), **FIRE** (until you shoot) and **MATCH THE HUE** (until you flip).
+30 px), **FIRE** (until you shoot), **MATCH THE HUE** (until you flip) and
+**USE YOUR ABILITY** (until the ship's ability fires — `Z` on keyboard, the
+**✦** button on touch; a pulsing gold ring points at the ✦ button and the
+hint's second line explains the readiness ring).
 While a hint is waiting, the world runs at **0.4× speed** — bullets crawl
 and no new dives start — and hands back to full speed the moment the hint
 is done. **Any other key or tapping SKIP** dismisses every hint at once.
@@ -268,7 +271,7 @@ any time. `?tutorial=0` opts out entirely (used by the test suite).
 
 ### Abilities
 
-Every ship has one **active ability** on a cooldown, fired with **`E`** (or
+Every ship has one **active ability** on a cooldown, fired with **`Z`** (or
 the **✦ button** bottom-left on touch). A cooldown ring around the indicator
 under SCORE (and around the touch button) fills as it recharges — gold when
 ready. The ability never fires while the world is frozen (pause menu, upgrade
@@ -359,7 +362,7 @@ chance and +2 shard value. Kills score by type (10 / 25 / 40 / 15 / 20 / 5 /
 | `←` `→` or `A` `D` | Move |
 | `Space` | Fire (hold for auto-fire) |
 | `X` or `Shift` | Flip hue (magenta ⇄ cyan) |
-| `E` | Ship ability (see Abilities; cooldown ring under SCORE) |
+| `Z` | Ship ability (see Abilities; cooldown ring under SCORE) |
 | `P` | Pause (opens the pause menu; `P` again resumes) |
 | `R` / `Q` | While paused: resume / quit to the Hangar (banks the run) |
 | `↑` `↓` + `Space` | While paused: walk the pause menu and confirm |
