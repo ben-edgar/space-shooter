@@ -43,7 +43,12 @@ Progress so far:
   enemyCallout target in shiftTimestamps, introduced by the M7 review fix).
   514 unit, 190 e2e green. Note for README/Final QA: embedded deployments
   pause when the parent frame takes focus (recoverable, by design).
-- [ ] M9 haptics (in progress)
+- [x] M9 haptics — worker+reviewer (SHIP; comment fixes only). Commit
+  4282881 + comment fix. 528 unit, 194 e2e green. Note: headless Chrome DOES
+  expose navigator.vibrate (no-op), so the 6-row Settings is the common test
+  path; default-true is behaviorally identical to touch-default (fires are
+  feature-gated).
+- [ ] M10 share a run (in progress)
 
 ## Morning summary (overnight-v3)
 
