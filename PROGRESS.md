@@ -11,7 +11,14 @@ milestone: worker→reviewer→worker, full suite before commit+push, PROGRESS
 entry. Final QA, morning summary, one PR at the end.
 
 Progress so far:
-- [x] Step 0 branch, Step 1 design commit.
+- [x] Step 0 branch, Step 1 design commit (7afbeb1).
+- [x] M1 visible-viewport sizing — worker+reviewer (verdict SHIP), commits
+  6b1799f + 6536efe (review fix: negative offsets clamp, framed-parent
+  simplification documented in DESIGN). Orchestrator also fixed an M1-introduced
+  flake in fullwidth.json (resize event sometimes unseen by the shell sizing;
+  the 250ms poll now always re-applies; 8/8 green after). 479 unit tests,
+  full e2e suite green at the time (will re-verify after M2).
+- [ ] M2 four review bugs (in progress)
 
 ## Morning summary (overnight-v3)
 
