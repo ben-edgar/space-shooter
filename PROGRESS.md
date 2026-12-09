@@ -48,7 +48,11 @@ Progress so far:
   expose navigator.vibrate (no-op), so the 6-row Settings is the common test
   path; default-true is behaviorally identical to touch-default (fires are
   feature-gated).
-- [ ] M10 share a run (in progress)
+- [x] M10 share a run — worker+reviewer (FIX-FIRST: clipboard toast layout
+  crash — fixed + spec strengthened; scene-shutdown guards). Commits de7607f
+  + fix. Worker also fixed a pre-existing daily-retry ReferenceError.
+  542 unit, 198 e2e green. Chain-0 omits the BEST CHAIN segment (documented).
+- [ ] M11 Warden gap lane (in progress)
 
 ## Morning summary (overnight-v3)
 
