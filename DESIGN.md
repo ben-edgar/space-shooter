@@ -737,3 +737,35 @@ sanitization, like v3-M10's blocks did. v3 saves load with nothing lost.
 No new options; existing `?wave`, `?seed`, `?daily`, `?scene`, `?demo`,
 `?god`, `?fps`, `?boss`, `?chain`, `?ship`, `?touch`, `?shards`,
 `?upgrade` all keep working. README keeps the list.
+
+## v4 Soundtrack (what to listen for)
+
+All synthesis is in code (no files, no libraries). Data in `src/logic/soundtrack.js`,
+engine in `src/audio/`. Every track is 3 sections (A 8 bars → B 8 bars → A′ 8 bars,
+A′ raises the hook an octave; B lifts the arp) with drum fills at phrase ends, and
+layers build inside a sector: wave 1 drums+bass → wave 2 +arp → wave 3 +lead hook
+→ wave 4 +pad, plus a shimmer layer from sector 5 on (which also runs +8 BPM).
+Track changes land on a bar line with a 250 ms crossfade; stings ride their own
+bus in the key of whatever is playing.
+
+- **AZURE DRIFT — "Azure Drift"** (sector 1, 112 BPM, A aeolian): airy and
+  floaty — half-time kick, wide detuned-triangle pads, sparse bell-like hook
+  with long tails. Listen for: the space between the notes.
+- **ROSE NEBULA — "Rose Pulse"** (sector 2, 124 BPM, F# dorian): warm pulse —
+  8th-note bass under a swung-hat 16th arp, soft square lead, a hook that
+  answers itself. Listen for: the swing in the hats.
+- **EMERALD DEPTHS — "Emerald Deep"** (sector 3, 96 BPM, C phrygian): deep and
+  dark — sub bass, off-beat snares, a plucked hook leaning on the minor
+  second, murky low-passed everything. Listen for: the weight.
+- **AMBER WASTES — "Amber Grind"** (sector 4, 138 BPM, D minor): driving and
+  gritty — four-on-floor gallop, saw bass, punchy short-decay square lead.
+  Listen for: the gallop in the kick.
+- **Bosses**: TWIN GATE — "Gatekeeper" (148, march-like, two alternating-hue
+  motifs answering each other); THE WARDEN — "Iron Choir" (152, chugging
+  minor riff under tolling low hits); HIVE QUEEN — "Queen's Swarm" (156,
+  restless 16th-note swarm arp that keeps rising).
+- **Stings**: warning (with the ⚠ card), victory (boss death, before the
+  sector theme returns), wave clear, new best, game over.
+- **The place**: each sector adds a quiet code-drawn motif behind the
+  starfield — azure wisps, rose petals, emerald grid + bubbles, amber heat
+  bands + asteroid silhouettes (≤ 20 objects, Reduced-Flashing safe).

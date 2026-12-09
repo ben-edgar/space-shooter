@@ -15,6 +15,7 @@ import { startLives } from '../logic/ships.js';
 import { initSfx } from '../audio/Sfx.js';
 import { initMusic, playSting } from '../audio/Music.js';
 import { syncMusic } from './game/music.js';
+import { updateSectorMotif } from './game/backdropMotif.js';
 import { wireMuteToggle } from '../audio/muteKey.js';
 import { onViewportResize, playfieldOf } from '../ui/viewport.js';
 import { clamp } from '../logic/layout.js';
@@ -101,6 +102,14 @@ export default class Game extends Phaser.Scene {
     // setup (gesture-gated; sounds render on the first play after a gesture,
     // silent no-ops before that and in headless/broken audio).
     this.starfield = new Starfield(this);
+    // v4-M12 sector backdrop motif: rebuilt from scratch on every create
+    // (scene restarts keep the instance but destroy its objects), first
+    // built by setSectorMotif via startWave -> applySectorPalette below.
+    // Seams: motifId / motif.items / motifOutgoing (e2e + screenshots).
+    this.motif = null;
+    this.motifOutgoing = null;
+    this.motifId = null;
+    this.motifLast = undefined;
     initSfx();
     // v3-M9: the music engine (gesture-gated; the track itself follows the
     // wave via syncMusic polled in update — the attract backdrop never owns
@@ -356,6 +365,10 @@ export default class Game extends Phaser.Scene {
     // The starfield keeps drifting through cards, freezes and respawns —
     // scroll it before any early return.
     this.starfield.update(time);
+    // v4-M12: the sector backdrop motif drifts on the same clock as the
+    // starfield — through the WAVE cards and the upgrade screen, frozen
+    // only by a real pause (the early return above).
+    updateSectorMotif(this, time);
 
     // v3-M11 first-run tutorial: advance the current hint's gate against
     // the ship's live state (move distance / shots / hue) every frame.

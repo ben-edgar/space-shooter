@@ -488,5 +488,195 @@
     }
    }
   ]
+ },
+ {
+  "name": "M12 motif: the sector backdrop motif follows the palette (id, per-sector budget, depth, low alpha)",
+  "viewport": "small",
+  "query": "scene=Game&seed=1&god=1&tutorial=0&wave=1",
+  "steps": [
+   {
+    "name": "wave 1 (sector 1): AZURE DRIFT's azure-wisps, built at the run start",
+    "waitFor": "window.game.scene.getScene('Game') && window.game.scene.getScene('Game').waveNumber === 1 && window.game.scene.getScene('Game').motif !== null",
+    "timeout": 10000
+   },
+   {
+    "name": "wait out the 1s fade-in so the settled alphas are the real ones",
+    "wait": 1400
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.motifId, g.motif.items.length, g.motif.items.every((i) => i.go.depth === -13), Math.round(Math.max(...g.motif.items.map((i) => i.go.alpha)) * 1000) / 1000, g.motif.items.length <= 20]; })()",
+    "expect": {
+     "equals": [
+      "azure-wisps",
+      6,
+      true,
+      0.13,
+      true
+     ]
+    },
+    "_comment": "id, count within MOTIF_BUDGET, every object at depth -13 (below the starfield), max settled alpha 0.13 on a soft texture (readability)"
+   },
+   {
+    "name": "wave 6 (sector 2): ROSE NEBULA's rose-petals, 12 objects",
+    "goto": "scene=Game&seed=1&god=1&tutorial=0&wave=6"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game') && window.game.scene.getScene('Game').waveNumber === 6 && window.game.scene.getScene('Game').motif !== null",
+    "timeout": 10000
+   },
+   {
+    "wait": 1400
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.motifId, g.motif.items.length, Math.round(Math.max(...g.motif.items.map((i) => i.go.alpha)) * 1000) / 1000, g.motif.items.length <= 20]; })()",
+    "expect": {
+     "equals": [
+      "rose-petals",
+      12,
+      0.18,
+      true
+     ]
+    }
+   },
+   {
+    "name": "wave 11 (sector 3): EMERALD DEPTHS' emerald-depths (grid + bubbles), 8 objects",
+    "goto": "scene=Game&seed=1&god=1&tutorial=0&wave=11"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game') && window.game.scene.getScene('Game').waveNumber === 11 && window.game.scene.getScene('Game').motif !== null",
+    "timeout": 10000
+   },
+   {
+    "wait": 1400
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.motifId, g.motif.items.length, g.motif.items.some((i) => i.kind === 'grid'), g.motif.items.length <= 20]; })()",
+    "expect": {
+     "equals": [
+      "emerald-depths",
+      8,
+      true,
+      true
+     ]
+    },
+    "_comment": "the faint grid tilesprite is part of the motif"
+   },
+   {
+    "name": "wave 16 (sector 4): AMBER WASTES' amber-shimmer (bands + silhouettes), 8 objects",
+    "goto": "scene=Game&seed=1&god=1&tutorial=0&wave=16"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game') && window.game.scene.getScene('Game').waveNumber === 16 && window.game.scene.getScene('Game').motif !== null",
+    "timeout": 10000
+   },
+   {
+    "wait": 1400
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.motifId, g.motif.items.length, g.motif.items.length <= 20]; })()",
+    "expect": {
+     "equals": [
+      "amber-shimmer",
+      8,
+      true
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "M12 motif: the motif SWAPS at the sector boundary (crossfade within budget), and a boss wave keeps its sector's motif",
+  "viewport": "small",
+  "query": "scene=Game&seed=1&god=1&tutorial=0&wave=4",
+  "steps": [
+   {
+    "name": "wave 4 up and past its card",
+    "waitFor": "window.game.scene.getScene('Game') && window.game.scene.getScene('Game').waveNumber === 4 && window.game.scene.getScene('Game').waveCardStart === null",
+    "timeout": 10000
+   },
+   {
+    "name": "nuke the formation until the upgrade screen rises",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); if (!g.upgradeScreen && g.waveCardStart === null) { const ts = [...new Set(g.enemies.group.getChildren().filter((e) => e.active).map((e) => e.type))]; for (const t of ts) g.debugHitType(t, 9); } return !!g.upgradeScreen; })()",
+    "timeout": 30000
+   },
+   {
+    "name": "wait for the cards to finish fading in before picking",
+    "waitFor": "(() => { const s = window.game.scene.getScene('Game').upgradeScreen; return s !== null && s.hitAreas[0].alpha > 0.9; })()",
+    "timeout": 5000
+   },
+   {
+    "name": "pick card 1: wave 5 is the boss — still sector 1, so the motif must NOT change under the WARNING card",
+    "press": "1"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').waveNumber === 5 && window.game.scene.getScene('Game').waveCardStart !== null",
+    "timeout": 10000
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.waveIsBoss, g.motifId, g.motifOutgoing === null]; })()",
+    "expect": {
+     "equals": [
+      true,
+      "azure-wisps",
+      true
+     ]
+    },
+    "_comment": "boss waves keep the sector's motif (no swap, no outgoing fade)"
+   },
+   {
+    "name": "the boss is fighting; kill it through the damage pipeline (pylons, then the core)",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.boss && g.boss.state === 'fighting'; })()",
+    "timeout": 15000
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); g.debugHitType('bossPylon', 12, (e) => e === g.boss.left); g.debugHitType('bossPylon', 12, (e) => e === g.boss.right); return g.debugHitType('bossCore', 25) >= 20; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "the death sequence finishes and the upgrade screen comes up (still azure — the flip rides wave 6's startWave)",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.boss && g.boss.cleared === true && g.upgradeScreen !== null; })()",
+    "timeout": 15000
+   },
+   {
+    "name": "wait for the cards, then pick: wave 6 opens sector 2",
+    "waitFor": "(() => { const s = window.game.scene.getScene('Game').upgradeScreen; return s !== null && s.hitAreas[0].alpha > 0.9; })()",
+    "timeout": 5000
+   },
+   {
+    "press": "1"
+   },
+   {
+    "name": "the boundary flip: rose-petals in, azure-wisps crossfading out, together still within the 20-object budget",
+    "waitFor": "window.game.scene.getScene('Game').waveNumber === 6 && window.game.scene.getScene('Game').motifOutgoing !== null",
+    "timeout": 10000
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.motifId, g.motifOutgoing.id, g.motif.items.length + g.motifOutgoing.items.length, g.motif.items.length + g.motifOutgoing.items.length <= 20]; })()",
+    "expect": {
+     "equals": [
+      "rose-petals",
+      "azure-wisps",
+      18,
+      true
+     ]
+    }
+   },
+   {
+    "name": "1.4s later the crossfade is done: only the rose motif is left",
+    "waitFor": "window.game.scene.getScene('Game').motifOutgoing === null",
+    "timeout": 5000
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.motifId, g.motif.items.length]; })()",
+    "expect": {
+     "equals": [
+      "rose-petals",
+      12
+     ]
+    }
+   }
+  ]
  }
 ]

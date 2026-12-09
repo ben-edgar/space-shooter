@@ -11,6 +11,7 @@ import {
   bossNameForWave, bossHintForWave,
 } from '../../logic/bosses.js';
 import { pickWaveTypes } from '../../logic/roster.js';
+import { setSectorMotif } from './backdropMotif.js';
 import { baseOf } from '../../ui/viewport.js';
 import { neonText } from '../../ui/neonText.js';
 import { playSfx } from '../../audio/Sfx.js';
@@ -42,6 +43,10 @@ export function applySectorPalette(scene, sector) {
   for (const { ts } of scene.starfield.layers) {
     ts.setTint(scene.sectorPalette.star);
   }
+  // v4-M12 backdrop motif ("The place, too"): a no-op inside a sector, so
+  // this appears at the run start and crossfades exactly at the boundary
+  // (boss waves keep their sector's motif — it is quiet enough for that).
+  setSectorMotif(scene, sector);
 }
 
 /**
