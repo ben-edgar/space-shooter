@@ -13,7 +13,7 @@ import { isDemoMode, isDailyMode, requestedWave } from '../urlOptions.js';
 import { dailyKey } from '../logic/daily.js';
 import { startLives } from '../logic/ships.js';
 import { initSfx } from '../audio/Sfx.js';
-import { initMusic } from '../audio/Music.js';
+import { initMusic, playSting } from '../audio/Music.js';
 import { syncMusic } from './game/music.js';
 import { wireMuteToggle } from '../audio/muteKey.js';
 import { onViewportResize, playfieldOf } from '../ui/viewport.js';
@@ -361,15 +361,20 @@ export default class Game extends Phaser.Scene {
     // the ship's live state (move distance / shots / hue) every frame.
     tutorialTick(this);
 
-    if (this.upgradeScreen) return;
-
-    // v3-M9 music: the track follows the wave (boss on the WARNING card),
-    // the key follows the sector and the chain layers follow the chain.
-    // Polled here — never from events — so the pause→Settings overlay
-    // (menu track) hands the game/boss track back on the first resumed
-    // frame, and switching can never stack two tracks (the engine stops
-    // the previous scheduler inside setTrack).
+    // v3-M9 music (v4-M12: the soundtrack follows the wave via
+    // trackForRunWave): the track follows the wave (boss theme on the ⚠
+    // WARNING card), the layers follow the wave-in-sector and the chain
+    // layers follow the chain. Polled here — never from events — so the
+    // pause→Settings overlay (menu track) hands the game track back on the
+    // first resumed frame, and switching can never stack two tracks (the
+    // engine flips pending tracks at the bar line).
     if (!this.attract) syncMusic(this);
+
+    // v4-M12: the music poll KEEPS RUNNING under the upgrade cards — a
+    // boss kill must hand the run back to the next wave's sector theme
+    // while the player is still picking (the engine crossfades at the
+    // bar line). Everything below stays frozen.
+    if (this.upgradeScreen) return;
 
     // Debug seam (?pauseat=<ms>): auto-pause once, for pause screenshots.
     if (this.autoPauseAt !== null && time >= this.autoPauseAt) {
@@ -522,6 +527,10 @@ export default class Game extends Phaser.Scene {
       // v3-M10: the wave cleared — count it for the missions/stats (clean
       // clears, boss tallies); runs through here exactly once per clear.
       noteWaveCleared(this);
+      // v4-M12: the wave-clear sting, in the key of what's playing. Boss
+      // waves skip it — their celebration is the victory sting at death.
+      // Attract/demo backdrops stay silent.
+      if (!this.attract && !this.waveIsBoss) playSting('waveClear');
       // Soft rumble marks the wave-clear moment (not a per-kill shake).
       this.shake(SHAKE_WAVE_CLEAR_MS, SHAKE_WAVE_CLEAR_INTENSITY);
       // v3-M12: burst + "WAVE CLEAR" slide; the upgrade card below waits

@@ -19,6 +19,7 @@ import { HUE_MAGENTA, HUE_CYAN } from '../logic/hues.js';
 import { clamp } from '../logic/layout.js';
 import { SIGIL_GLYPH, SIGIL_TRI } from '../logic/sigils.js';
 import { playSfxInScene } from '../audio/Sfx.js';
+import { playSting } from '../audio/Music.js';
 import { noteChainKill, killPitchSemisOf } from '../scenes/game/chain.js';
 import { haptic } from '../scenes/game/haptics.js';
 import { explodeCapped } from '../logic/particleCap.js';
@@ -1122,6 +1123,11 @@ export default class Boss {
    */
   beginDeath() {
     this.state = 'dying';
+    // v4-M12: the victory sting lands the moment the core dies — in the
+    // key of the boss theme still playing; the sector music returns at the
+    // next bar line once the wave clears (syncMusic's bossDown path).
+    // Attract/demo backdrops stay silent.
+    if (!this.scene.attract) playSting('victory');
     this.coreWarnActive = false;
     this.volleyQueue.length = 0;
     // v4-M11: the fight is over — every telegraph lane goes with it.

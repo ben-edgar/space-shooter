@@ -14,6 +14,7 @@ import { pickWaveTypes } from '../../logic/roster.js';
 import { baseOf } from '../../ui/viewport.js';
 import { neonText } from '../../ui/neonText.js';
 import { playSfx } from '../../audio/Sfx.js';
+import { playSting } from '../../audio/Music.js';
 import { updateAegisVisual } from './hits.js';
 import { noteFormationSpawned } from './callouts.js';
 import { spawnBossWave } from './boss.js';
@@ -103,11 +104,13 @@ export function startWave(scene, n, now) {
   // carries one (startWave only runs after the previous wave fully cleared).
   if (!scene.waveIsBoss) scene.boss = null;
   scene.waveText.setText(`WAVE ${n}`);
-  // v3-M8 card sub-line: "SECTOR n" at every sector boundary and the wave
+  // v3-M8 card sub-line: "SECTOR n — PALETTE NAME" at every sector
+  // boundary (v4-M12: the name joins the number as the new theme starts —
+  // the engine crossfades to it at the next bar line) and the wave
   // modifier's name when one is active (plain-string e2e seam kept below).
   const subParts = [];
   if (!scene.waveIsBoss && isSectorBoundary(n)) {
-    subParts.push(`SECTOR ${scene.sector}`);
+    subParts.push(`SECTOR ${scene.sector} — ${scene.sectorPalette.name}`);
   }
   const waveMod = modifierEffects(scene.waveModifier);
   if (waveMod) subParts.push(waveMod.name);
@@ -128,6 +131,10 @@ export function startWave(scene, n, now) {
   scene.syncPhysicsPause();
   if (scene.attract) return; // Title backdrop: no card, no sound (M6 review)
   playSfx('waveStart');
+  // v4-M12: the ⚠ WARNING card opens with its warning sting (transposed
+  // into the key of the boss theme the engine is crossfading to); normal
+  // waves keep their blip only.
+  if (scene.waveIsBoss) playSting('warning');
   // M7: layered-stroke neon glow (same helper as PAUSED), no box artifact.
   // Boss waves warn in red ("⚠ WARNING"); normal waves keep the hue glow.
   const glow = scene.waveIsBoss ? '#ff3b5c' : hueHex(scene.player.hue);

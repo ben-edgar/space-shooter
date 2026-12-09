@@ -6,7 +6,7 @@
 /* global Phaser */
 import Starfield from '../entities/Starfield.js';
 import { initSfx } from '../audio/Sfx.js';
-import { initMusic, setTrack } from '../audio/Music.js';
+import { initMusic, setTrack, playSting } from '../audio/Music.js';
 import { trackForScene } from '../logic/music.js';
 import { wireMuteToggle } from '../audio/muteKey.js';
 import { wireFullscreen } from '../ui/fullscreen.js';
@@ -69,6 +69,10 @@ export default class GameOver extends Phaser.Scene {
     // v3-M9: game over settles back onto the menu track.
     initMusic();
     setTrack(trackForScene('GameOver'));
+    // v4-M12: the game-over sting, transposed into the key of whatever is
+    // still playing (the engine's current root — the menu key once the
+    // switch lands; recorded in the seam even without audio).
+    playSting('gameOver');
     // Touch devices get the touch retry hint and tap-to-retry (M2).
     this.touch = isTouchDevice();
     this.starfield = new Starfield(this); // keep the neon-night consistency
@@ -163,6 +167,9 @@ export default class GameOver extends Phaser.Scene {
         onComplete: () => {
           this.scoreText.setText(`FINAL SCORE ${result.score}`);
           this.scoreCountDone = true;
+          // v4-M12: the new-best sting lands WITH the flourish when the
+          // count-up finishes (the record moment, in the menu key).
+          playSting('newBest');
           if (!this.reducedFlash) this.burstShimmer();
         },
       });
