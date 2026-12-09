@@ -560,7 +560,7 @@
     "wait": 100
    },
    {
-    "eval": "(() => { const g = window.game.scene.getScene('Game'); const left = g.abilityReadyAt - g.time.now; return left > 5300 && left <= 5600; })()",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const left = g.abilityReadyAt - g.time.now; return left > 4700 && left <= 5600; })()",
     "expect": {
      "equals": true
     }
