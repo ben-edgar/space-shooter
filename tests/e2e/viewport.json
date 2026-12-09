@@ -1,0 +1,129 @@
+[
+  {
+    "name": "viewport: stubbed shorter visualViewport shrinks the canvas to the VISIBLE area (phone)",
+    "viewport": "phone",
+    "query": "scene=Game&tutorial=0&seed=3",
+    "steps": [
+      {"wait": 800},
+      {"expectScene": "Game"},
+      {
+        "eval": "(() => { window.__realVV = window.visualViewport; class Stub extends EventTarget { constructor(w, h, t, l) { super(); this.width = w; this.height = h; this.offsetTop = t; this.offsetLeft = l; } } window.__vvStub = new Stub(390, 600, 120, 0); Object.defineProperty(window, 'visualViewport', { value: window.__vvStub, configurable: true, writable: true }); return 'stub installed'; })()",
+        "expect": {"contains": "stub installed"}
+      },
+      {"wait": 600},
+      {
+        "eval": "window.__vvStub.dispatchEvent(new Event('resize')); 'fired'",
+        "expect": {"contains": "fired"}
+      },
+      {
+        "waitFor": "Math.abs(document.querySelector('canvas').getBoundingClientRect().height - 600) <= 3",
+        "timeout": 3000
+      },
+      {
+        "eval": "document.getElementById('game-shell').getBoundingClientRect().top",
+        "expect": {"equals": 120}
+      },
+      {
+        "eval": "window.game.scale.height",
+        "expect": {"equals": 960}
+      },
+      {
+        "eval": "(() => { const s = window.game.scene.getScene('Game'); return [s.scoreText.y >= 0 && s.scoreText.y <= 40, s.scoreText.getBounds().top >= -1]; })()",
+        "expect": {"equals": [true, true]}
+      },
+      {
+        "eval": "(() => { const s = window.game.scene.getScene('Game'); const p = s.player.sprite; return [p.y > 0 && p.y <= window.game.scale.height, p.y >= window.game.scale.height - 100]; })()",
+        "expect": {"equals": [true, true]}
+      },
+      {
+        "shot": "shots/e2e-viewport-stub-phone.png"
+      },
+      {
+        "eval": "(() => { Object.defineProperty(window, 'visualViewport', { value: window.__realVV, configurable: true, writable: true }); window.dispatchEvent(new Event('resize')); return 'restored'; })()",
+        "expect": {"contains": "restored"}
+      },
+      {
+        "waitFor": "Math.abs(document.querySelector('canvas').getBoundingClientRect().height - window.innerHeight) <= 3",
+        "timeout": 3000
+      },
+      {
+        "eval": "[window.game.scale.height > 960, document.getElementById('game-shell').getBoundingClientRect().top === 0]",
+        "expect": {"equals": [true, true]}
+      }
+    ]
+  },
+  {
+    "name": "viewport: stubbed shorter visualViewport shrinks the canvas to the VISIBLE area (phone-landscape)",
+    "viewport": "phone-landscape",
+    "query": "scene=Game&tutorial=0&seed=3",
+    "steps": [
+      {"wait": 800},
+      {"expectScene": "Game"},
+      {
+        "eval": "(() => { window.__realVV = window.visualViewport; class Stub extends EventTarget { constructor(w, h, t, l) { super(); this.width = w; this.height = h; this.offsetTop = t; this.offsetLeft = l; } } window.__vvStub = new Stub(844, 250, 60, 0); Object.defineProperty(window, 'visualViewport', { value: window.__vvStub, configurable: true, writable: true }); return 'stub installed'; })()",
+        "expect": {"contains": "stub installed"}
+      },
+      {"wait": 600},
+      {
+        "eval": "window.__vvStub.dispatchEvent(new Event('resize')); 'fired'",
+        "expect": {"contains": "fired"}
+      },
+      {
+        "waitFor": "Math.abs(document.querySelector('canvas').getBoundingClientRect().height - 250) <= 3",
+        "timeout": 3000
+      },
+      {
+        "eval": "document.getElementById('game-shell').getBoundingClientRect().top",
+        "expect": {"equals": 60}
+      },
+      {
+        "eval": "window.game.scale.height",
+        "expect": {"equals": 960}
+      },
+      {
+        "eval": "(() => { const s = window.game.scene.getScene('Game'); return s.scoreText.y >= 0 && s.scoreText.y <= 40; })()",
+        "expect": {"equals": true}
+      },
+      {
+        "eval": "(() => { const s = window.game.scene.getScene('Game'); const p = s.player.sprite; return [p.y > 0 && p.y <= window.game.scale.height, p.y >= window.game.scale.height - 100]; })()",
+        "expect": {"equals": [true, true]}
+      },
+      {
+        "shot": "shots/e2e-viewport-stub-landscape.png"
+      },
+      {
+        "eval": "(() => { Object.defineProperty(window, 'visualViewport', { value: window.__realVV, configurable: true, writable: true }); window.dispatchEvent(new Event('resize')); return 'restored'; })()",
+        "expect": {"contains": "restored"}
+      },
+      {
+        "waitFor": "Math.abs(document.querySelector('canvas').getBoundingClientRect().height - window.innerHeight) <= 3",
+        "timeout": 3000
+      },
+      {
+        "eval": "window.game.scale.height >= 960",
+        "expect": {"equals": true}
+      }
+    ]
+  },
+  {
+    "name": "viewport: normal browsers keep the full layout viewport (no stub, no change)",
+    "viewport": "desktop",
+    "query": "scene=Game&tutorial=0&seed=3",
+    "steps": [
+      {"wait": 800},
+      {"expectScene": "Game"},
+      {
+        "waitFor": "Math.abs(document.querySelector('canvas').getBoundingClientRect().height - window.innerHeight) <= 3",
+        "timeout": 3000
+      },
+      {
+        "eval": "[Math.abs(document.getElementById('game-shell').getBoundingClientRect().width - window.innerWidth) <= 3, document.getElementById('game-shell').getBoundingClientRect().top === 0]",
+        "expect": {"equals": [true, true]}
+      },
+      {
+        "eval": "(() => { const s = window.game.scene.getScene('Game'); return s.scoreText.y >= 0 && s.scoreText.getBounds().top >= -1; })()",
+        "expect": {"equals": true}
+      }
+    ]
+  }
+]

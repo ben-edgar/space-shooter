@@ -4,9 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>space-shooter</title>
-  <!-- No flex centering: with Scale.EXPAND the canvas fills the whole page;
-       the 540x960 base play area is centred inside it by the game code. -->
-  <style>html,body{margin:0;height:100%;background:#000;overflow:hidden}</style>
+  <!-- No flex centering: with Scale.EXPAND the canvas fills the whole shell;
+       the 540x960 base play area is centred inside it by the game code.
+       #game-shell is the canvas parent (v4-M1): src/ui/viewportSizing.js
+       sizes it to the VISIBLE viewport (window.visualViewport), which on
+       some browser states is smaller than the layout viewport — the canvas
+       then always sits inside what is actually on screen. -->
+  <style>html,body{margin:0;height:100%;background:#000;overflow:hidden}
+    #game-shell{position:absolute;top:0;left:0;width:100%;height:100%;overflow:hidden}</style>
   <script>
     // Record uncaught errors on <body data-errors> so scripts/shot.sh can report them.
     const recordError = (msg) => {
@@ -21,6 +26,7 @@
   <script src="vendor/sfxr.js"></script>
 </head>
 <body>
+  <div id="game-shell"></div>
   <script type="module" src="src/main.js"></script>
 </body>
 </html>

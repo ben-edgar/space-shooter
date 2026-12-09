@@ -10,6 +10,7 @@ import Stats from './scenes/Stats.js';
 import Settings from './scenes/Settings.js';
 import HowTo from './scenes/HowTo.js';
 import { isDemoMode, isDailyMode, requestedScene } from './urlOptions.js';
+import { startViewportSizing } from './ui/viewportSizing.js';
 
 // Settings and HowTo are OVERLAY scenes (M10): they launch above whatever
 // opened them (Title, or a paused Game), so they register LAST — the scene
@@ -50,6 +51,12 @@ window.game = new Phaser.Game({
     mode: Phaser.Scale.EXPAND,
     width: 540,
     height: 960,
+    // v4-M1: the canvas lives in #game-shell, which src/ui/viewportSizing.js
+    // sizes to the VISIBLE viewport (not the taller-than-screen layout
+    // viewport some browser states report). expandParent: false keeps Phaser
+    // from fighting that explicit sizing with its own 100% height tweaks.
+    parent: 'game-shell',
+    expandParent: false,
   },
   backgroundColor: '#05010f',
   // Headless Chrome (scripts/shot.sh with --virtual-time-budget) does not
@@ -65,3 +72,8 @@ window.game = new Phaser.Game({
   },
   scene: sceneList,
 });
+
+// v4-M1: keep the canvas parent sized to the VISIBLE viewport (visual
+// viewport, offsets, same-origin parent) and re-check it on every resize-
+// like event, with late settles at +100 ms and +400 ms.
+startViewportSizing(window.game);
