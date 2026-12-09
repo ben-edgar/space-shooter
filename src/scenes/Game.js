@@ -245,6 +245,18 @@ export default class Game extends Phaser.Scene {
           layer.setPosition(cx, cy + 44);
         }
       }
+      // v4-M6 boss name card: name 48 px under the label, hint 78 px
+      // under it (startWave placed them at field-centre +8 / +38).
+      if (this.waveCardNameText) {
+        for (const layer of this.waveCardNameText) {
+          layer.setPosition(cx, cy + 48);
+        }
+      }
+      if (this.waveCardHintText) {
+        for (const layer of this.waveCardHintText) {
+          layer.setPosition(cx, cy + 78);
+        }
+      }
     }
     if (this.upgradeScreen) this.upgradeScreen.relayout();
     if (this.pauseOverlay) layoutPauseOverlay(this);

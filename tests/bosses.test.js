@@ -7,9 +7,10 @@ import {
   BOSS_DEFS, BOSS_ROTATION, BOSS_WARNING_MS, BOSS_TELEGRAPH_MS,
   BOSS_LOOP_HP_STEP, BOSS_FLYIN_MS, BOSS_DEATH_MS, BOSS_SLOWMO_MS,
   BOSS_SHIELD_CYCLE_MS, BOSS_SHIELD_EXPOSURE_MS, BOSS_SWAP_INTERVAL_MS,
-  BOSS_SWAP_WARNING_MS,
+  BOSS_SWAP_WARNING_MS, BOSS_HINTS,
   isBossWave, bossIndexForWave, bossLoopForWave, bossIdForWave,
-  bossForWave, bossLoopScale, partHpFor,
+  bossForWave, bossLoopScale, partHpFor, romanNumeral, bossLoopSuffix,
+  bossHintForWave, bossNameForWave,
   radialAngles, radialOffsetDeg, volleyOffsetDeg, offsetAimVelocities,
   alternateHue, segmentHuesFor, shieldCycleHue, hueSwapState,
   sweepGapCenter, sweepWallXs, columnXsForEvent,
@@ -99,9 +100,10 @@ test('Twin Gate matches DESIGN v3-M6: 12/12 pylons, 20 core, 25 shards + 500', (
   assert.equal(def.payout.score, 500);
 });
 
-test('telegraph and warning timings follow DESIGN (400 ms flash, 1.5 s card)', () => {
+test('telegraph and warning timings follow DESIGN (400 ms flash, v4-M6 2.6 s card)', () => {
   assert.equal(BOSS_TELEGRAPH_MS, 400);
-  assert.equal(BOSS_WARNING_MS, 1500);
+  // v4-M6: the WARNING card grew 1.5 s → 2.6 s to carry the name + hint.
+  assert.equal(BOSS_WARNING_MS, 2600);
   assert.equal(BOSS_FLYIN_MS, 1200);
   assert.equal(BOSS_LOOP_HP_STEP, 0.30);
   assert.equal(BOSS_DEATH_MS, 800);
@@ -328,4 +330,77 @@ test('the hue rule the boss is built on: pylon hues are the two game hues', () =
   assert.equal(HUE_MAGENTA, 0xff2bd6);
   assert.equal(HUE_CYAN, 0x22e6ff);
   assert.notEqual(HUE_MAGENTA, HUE_CYAN);
+});
+test('v4-M6: the WARNING card hint table covers the rotation (DESIGN lines)', () => {
+  assert.equal(BOSS_HINTS.twinGate,
+    'BREAK BOTH PYLONS — EACH HAS ITS OWN HUE');
+  assert.equal(BOSS_HINTS.warden,
+    'WAIT FOR THE SHIELD TO DROP — THEN MATCH AND FIRE');
+  assert.equal(BOSS_HINTS.hiveQueen,
+    'MATCH THE GLOW — EACH SEGMENT FLIPS ITS OWN HUE');
+  // Every rotation boss has a hint; lookups follow the wave rotation.
+  for (const id of BOSS_ROTATION) assert.ok(BOSS_HINTS[id]);
+  assert.equal(bossHintForWave(5), BOSS_HINTS.twinGate);
+  assert.equal(bossHintForWave(10), BOSS_HINTS.warden);
+  assert.equal(bossHintForWave(15), BOSS_HINTS.hiveQueen);
+  assert.equal(bossHintForWave(25), BOSS_HINTS.warden); // wave 25 is the Warden of loop 2
+  assert.equal(bossHintForWave(6), null); // non-boss wave: no hint
+});
+
+test('v4-M6: romanNumeral is the standard greedy numeral (1..3999)', () => {
+  assert.equal(romanNumeral(1), 'I');
+  assert.equal(romanNumeral(2), 'II');
+  assert.equal(romanNumeral(3), 'III');
+  assert.equal(romanNumeral(4), 'IV');
+  assert.equal(romanNumeral(9), 'IX');
+  assert.equal(romanNumeral(14), 'XIV');
+  assert.equal(romanNumeral(40), 'XL');
+  assert.equal(romanNumeral(90), 'XC');
+  assert.equal(romanNumeral(400), 'CD');
+  assert.equal(romanNumeral(1994), 'MCMXCIV');
+  assert.equal(romanNumeral(0), null);
+  assert.equal(romanNumeral(-3), null);
+  assert.equal(romanNumeral(4000), null);
+});
+
+test('v4-M6: the loop suffix rides the SAME loop rule as the hp scaling', () => {
+  // bossLoopForWave: 0 for waves 5/10/15, 1 for 20/25/30, 2 for 35/40/45,
+  // 3 for 50/55/60 — identical to what bossLoopScale multiplies the hp by,
+  // so name and hp always agree. The suffix shows from wave 20 on and is
+  // the loop number + 1 in Roman numerals (loop 1 → "II").
+  const suffixes = {
+    5: null, 10: null, 15: null, // first rotation: no suffix
+    20: 'II', 25: 'II', 30: 'II', // loop 2
+    35: 'III', 40: 'III', 45: 'III', // loop 3
+    50: 'IV', 55: 'IV', // loop 4
+  };
+  // The loop index the rule actually yields, pinned per wave so the test
+  // cannot drift with the implementation.
+  const loops = {
+    5: 0, 10: 0, 15: 0, 20: 1, 25: 1, 30: 1,
+    35: 2, 40: 2, 45: 2, 50: 3, 55: 3,
+  };
+  for (const [w, want] of Object.entries(suffixes)) {
+    const wave = Number(w);
+    assert.equal(bossLoopSuffix(wave), want, `wave ${wave}`);
+    assert.equal(bossLoopForWave(wave), loops[w], `loop index, wave ${wave}`);
+    // Same rule as the hp: suffix null exactly when the scale is x1.
+    assert.equal(bossLoopSuffix(wave) === null, bossLoopScale(wave) === 1,
+      `wave ${wave} name/hp loop agreement`);
+  }
+  assert.equal(bossLoopSuffix(6), null); // non-boss wave
+});
+
+test('v4-M6: the card name = def name + suffix from wave 20 on', () => {
+  assert.equal(bossNameForWave(5), 'TWIN GATE');
+  assert.equal(bossNameForWave(10), 'THE WARDEN');
+  assert.equal(bossNameForWave(15), 'HIVE QUEEN');
+  assert.equal(bossNameForWave(20), 'TWIN GATE II');
+  assert.equal(bossNameForWave(25), 'THE WARDEN II');
+  assert.equal(bossNameForWave(30), 'HIVE QUEEN II');
+  assert.equal(bossNameForWave(40), 'THE WARDEN III');
+  assert.equal(bossNameForWave(45), 'HIVE QUEEN III');
+  assert.equal(bossNameForWave(50), 'TWIN GATE IV');
+  assert.equal(bossNameForWave(55), 'THE WARDEN IV');
+  assert.equal(bossNameForWave(7), null); // non-boss wave
 });

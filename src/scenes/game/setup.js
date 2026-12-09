@@ -137,6 +137,13 @@ export function initRunState(scene) {
   scene.sectorAccent = scene.sectorPalette.accent;
   scene.waveCardSub = null;
   scene.waveCardSubText = null;
+  // v4-M6 boss name card: the WARNING card gains the boss NAME + hint
+  // lines; the *BossName/*BossHint strings are the plain-string e2e seam
+  // (boss waves only) and the *Text fields hold their live layers.
+  scene.waveCardBossName = null;
+  scene.waveCardBossHint = null;
+  scene.waveCardNameText = null;
+  scene.waveCardHintText = null;
   // v3-M6 boss waves: every 5th wave replaces the formation with a boss
   // (startWave sets waveIsBoss/waveCardMs from src/logic/bosses.js).
   scene.waveIsBoss = false;

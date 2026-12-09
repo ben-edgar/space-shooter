@@ -10,8 +10,20 @@
     "timeout": 6000
    },
    {
-    "name": "the card reads ⚠ WARNING (red), the wave is flagged as a boss wave, held 8 s (1.5 s card + 8 s), world frozen",
-    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.waveIsBoss, g.waveCardMs === 9500, g.physicsPausedByCard === true, g.waveCardText !== null && g.waveCardText[2].text === '⚠ WARNING']; })()",
+    "name": "the card reads ⚠ WARNING (red), the wave is flagged as a boss wave, held 8 s (2.6 s card + 8 s), world frozen",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.waveIsBoss, g.waveCardMs === 10600, g.physicsPausedByCard === true, g.waveCardText !== null && g.waveCardText[2].text === '⚠ WARNING']; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "v4-M6: the card names the boss — 'TWIN GATE' (24 px) + its hue-rule hint (12 px), no loop suffix on the first rotation",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.waveCardBossName === 'TWIN GATE', g.waveCardBossHint === 'BREAK BOTH PYLONS — EACH HAS ITS OWN HUE', g.waveCardNameText !== null && g.waveCardNameText[2].text === 'TWIN GATE' && g.waveCardNameText[2].style.fontSize === '24px', g.waveCardHintText !== null && g.waveCardHintText[2].text === 'BREAK BOTH PYLONS — EACH HAS ITS OWN HUE' && g.waveCardHintText[2].style.fontSize === '12px']; })()",
     "expect": {
      "equals": [
       true,
@@ -41,10 +53,12 @@
     "timeout": 12000
    },
    {
-    "name": "the card is gone and the freeze released when the boss takes over",
-    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.waveCardText === null, g.physicsPausedByCard === false]; })()",
+    "name": "the card is gone and the freeze released when the boss takes over (name + hint layers destroyed with it)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.waveCardText === null, g.physicsPausedByCard === false, g.waveCardNameText === null, g.waveCardHintText === null]; })()",
     "expect": {
      "equals": [
+      true,
+      true,
       true,
       true
      ]
@@ -832,6 +846,50 @@
     "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.scene.isActive(), g.player.sprite.active]; })()",
     "expect": {
      "equals": [
+      true,
+      true
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "v4-M6: wave 25 (second rotation loop) — the WARNING card names 'THE WARDEN II' with the Warden hint at the 2.6 s duration, and the fight still starts with loop-scaled hp",
+  "viewport": "small",
+  "query": "scene=Game&wave=25&seed=3&god=1&tutorial=0",
+  "steps": [
+   {
+    "name": "the card is up and names the boss with its loop suffix",
+    "waitFor": "window.game.scene.getScene('Game').waveCardStart !== null",
+    "timeout": 6000
+   },
+   {
+    "name": "'THE WARDEN II' + the Warden hint on the card, plain 2.6 s WARNING duration (no holdcard)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.waveCardMs === 2600, g.waveCardBossName === 'THE WARDEN II', g.waveCardBossHint === 'WAIT FOR THE SHIELD TO DROP — THEN MATCH AND FIRE', g.waveCardNameText !== null && g.waveCardNameText[2].text === 'THE WARDEN II']; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "shot": "shots/e2e-m6-warning-loop2.png"
+   },
+   {
+    "name": "the card clears on its own and the fight starts (loop-2 Warden: x1.3 hp)",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.boss && g.boss.state === 'fighting'; })()",
+    "timeout": 12000
+   },
+   {
+    "name": "the boss is the loop-2 Warden at +30% hp (name and hp agree on the same loop rule)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; return [b.def.id === 'warden', Math.abs(b.loopScale - 1.3) < 1e-9, b.shield.maxHp === 21, b.core.maxHp === 39]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
       true,
       true
      ]

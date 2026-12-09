@@ -34,8 +34,10 @@ export function pauseGame(scene) {
   // A WAVE N card caught mid-fade would shine through the translucent dim
   // and collide with the menu rows (M11 QA): hide it while paused and let
   // resumeFromPause bring it back (the card phase itself stays frozen).
-  if (scene.waveCardText) {
-    for (const layer of scene.waveCardText) layer.setVisible(false);
+  for (const key of ['waveCardText', 'waveCardNameText', 'waveCardHintText']) {
+    if (scene[key]) {
+      for (const layer of scene[key]) layer.setVisible(false);
+    }
   }
   scene.physicsPausedByUser = true;
   scene.syncPhysicsPause();
@@ -359,8 +361,10 @@ export function resumeFromPause(scene) {
     scene.input.keyboard.off('keydown', scene.onPauseMenuKey);
   }
   scene.onPauseMenuKey = null;
-  if (scene.waveCardText) {
-    for (const layer of scene.waveCardText) layer.setVisible(true);
+  for (const key of ['waveCardText', 'waveCardNameText', 'waveCardHintText']) {
+    if (scene[key]) {
+      for (const layer of scene[key]) layer.setVisible(true);
+    }
   }
   scene.pauseOverlay.dim.destroy();
   for (const layer of scene.pauseOverlay.label) layer.destroy();

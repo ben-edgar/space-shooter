@@ -6,7 +6,10 @@ import { waveConfig, WAVE_CARD_MS } from '../../logic/waves.js';
 import { sectorFor, paletteForSector, isSectorBoundary } from '../../logic/sectors.js';
 import { pickFormationShape } from '../../logic/formation.js';
 import { rollModifier, modifierEffects } from '../../logic/modifiers.js';
-import { bossForWave, bossIdForWave, BOSS_WARNING_MS } from '../../logic/bosses.js';
+import {
+  bossForWave, bossIdForWave, BOSS_WARNING_MS,
+  bossNameForWave, bossHintForWave,
+} from '../../logic/bosses.js';
 import { pickWaveTypes } from '../../logic/roster.js';
 import { baseOf } from '../../ui/viewport.js';
 import { neonText } from '../../ui/neonText.js';
@@ -64,8 +67,9 @@ export function startWave(scene, n, now) {
   scene.waveNumber = n;
   scene.waveCfg = waveConfig(n);
   // v3-M6: every 5th wave is a BOSS wave — the formation is replaced by a
-  // boss, and the intro card becomes the 1.5 s "⚠ WARNING" (src/logic/
-  // bosses.js owns the rotation and the timings).
+  // boss, and the intro card becomes the "⚠ WARNING" (src/logic/bosses.js
+  // owns the rotation and the timings; v4-M6 stretched it to 2.6 s and
+  // added the boss NAME + hint lines under the warning).
   scene.waveIsBoss = bossForWave(n) !== null;
   // v3-M10 run stats: reaching this wave counts toward the wave/sector
   // missions, the clean-wave clock restarts, and a fresh boss fight starts
@@ -136,6 +140,36 @@ export function startWave(scene, n, now) {
       depth: 20,
     });
   for (const layer of scene.waveCardText) layer.setAlpha(0);
+  // v4-M6 boss name cards: under "⚠ WARNING" the boss NAME (24 px, with
+  // its loop suffix from wave 20 on) and the one-line hue-rule hint
+  // (12 px), both from the pure tables in src/logic/bosses.js. The
+  // plain-string seams (waveCardBossName / waveCardBossHint) mirror
+  // waveCardSub for e2e lookups; only boss waves ever set them.
+  scene.waveCardBossName = scene.waveIsBoss ? bossNameForWave(n) : null;
+  scene.waveCardBossHint = scene.waveIsBoss ? bossHintForWave(n) : null;
+  const warnGlow = '#ff3b5c';
+  if (scene.waveCardBossName) {
+    scene.waveCardNameText = neonText(
+      scene, base.cx, base.y + base.height / 2 + 8, scene.waveCardBossName, {
+        fontSize: '24px',
+        color: '#ffd7de',
+        glow: warnGlow,
+        outer: 5,
+        depth: 20,
+      });
+    for (const layer of scene.waveCardNameText) layer.setAlpha(0);
+  }
+  if (scene.waveCardBossHint) {
+    scene.waveCardHintText = neonText(
+      scene, base.cx, base.y + base.height / 2 + 38, scene.waveCardBossHint, {
+        fontSize: '12px',
+        color: '#ffffff',
+        glow: warnGlow,
+        outer: 4,
+        depth: 20,
+      });
+    for (const layer of scene.waveCardHintText) layer.setAlpha(0);
+  }
   // The sub-line (SECTOR / modifier) rides 46 px under the main label, in
   // the sector accent color — same layered-glow helper, same fade shape.
   if (scene.waveCardSub) {
@@ -207,6 +241,44 @@ export function startWave(scene, n, now) {
       },
     });
   }
+  // v4-M6: the boss name + hint lines fade on the SAME timeline as the
+  // main label (same duration/hold math — see the comment above).
+  if (scene.waveCardNameText || scene.waveCardHintText) {
+    scene.tweens.add({
+      targets: { a: 0 },
+      a: 1,
+      duration: 250,
+      yoyo: true,
+      hold: scene.waveCardMs - 500,
+      onUpdate: (_tween, target) => {
+        if (!scene.waveCardNameText && !scene.waveCardHintText) return;
+        for (const group of [scene.waveCardNameText,
+          scene.waveCardHintText]) {
+          if (!group) continue;
+          group.forEach((layer, i) => {
+            layer.setAlpha(baseAlpha[i] * target.a);
+          });
+        }
+      },
+      onComplete: () => {
+        destroyBossCardLines(scene);
+      },
+    });
+  }
+}
+
+/**
+ * v4-M6: destroy the boss name/hint card layers (idempotent — the tween's
+ * onComplete and launchWave both race it on a throttled loop).
+ * @param {import('../Game.js').default} scene
+ */
+function destroyBossCardLines(scene) {
+  for (const key of ['waveCardNameText', 'waveCardHintText']) {
+    if (scene[key]) {
+      for (const layer of scene[key]) layer.destroy();
+      scene[key] = null;
+    }
+  }
 }
 
 /** The card is done: unfreeze and launch this wave — the boss on a boss
@@ -226,6 +298,7 @@ export function launchWave(scene, now) {
     for (const layer of scene.waveCardSubText) layer.destroy();
     scene.waveCardSubText = null;
   }
+  destroyBossCardLines(scene);
   scene.physicsPausedByCard = false;
   scene.syncPhysicsPause();
   if (scene.waveIsBoss) {
