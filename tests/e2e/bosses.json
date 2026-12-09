@@ -522,7 +522,7 @@
    },
    {
     "name": "a sweep WALL has fired: 6+ bullets in one instant, all straight down above the fire line, with a gap at least one spacing wide (the moving gap is dodgeable)",
-    "waitFor": "(() => { const log = window.game.__shotLog; let cur = []; const walls = []; for (const s of log) { if (!cur.length || Math.abs(s.t - cur[0].t) < 40) cur.push(s); else { if (cur.length >= 6) walls.push(cur); cur = [s]; } } if (cur.length >= 6) walls.push(cur); if (!walls.length) return false; const wall = walls[0]; const xs = wall.map((s) => s.x).sort((a, b) => a - b); let maxGap = 0; for (let i = 1; i < xs.length; i++) maxGap = Math.max(maxGap, xs[i] - xs[i - 1]); const g = window.game.scene.getScene('Game'); const h = window.game.scale.height; const pfY = Math.max(0, Math.floor((h - 960) / 2)); const line = pfY + 960 * 0.9 + 2; return maxGap >= 52 && wall.every((s) => s.vy > 0 && Math.abs(s.vx) < 1e-6 && !s.aimed && s.y <= line); })()",
+    "waitFor": "(() => { const log = window.game.__shotLog; let cur = []; const walls = []; for (const s of log) { if (!cur.length || Math.abs(s.t - cur[0].t) < 40) cur.push(s); else { if (cur.length >= 6) walls.push(cur); cur = [s]; } } if (cur.length >= 6) walls.push(cur); if (!walls.length) return false; const wall = walls[0]; const xs = wall.map((s) => s.x).sort((a, b) => a - b); let maxGap = 0; for (let i = 1; i < xs.length; i++) maxGap = Math.max(maxGap, xs[i] - xs[i - 1]); const g = window.game.scene.getScene('Game'); const h = window.game.scale.height; const pfY = Math.max(0, Math.floor((h - 960) / 2)); const line = pfY + 960 * 0.9 + 2; const spacing = Math.max(8, Math.floor(g.boss.def.attacks.sweep.spacing)); return maxGap >= spacing && wall.every((s) => s.vy > 0 && Math.abs(s.vx) < 1e-6 && !s.aimed && s.y <= line); })()",
     "timeout": 15000
    },
    {
@@ -914,7 +914,7 @@
    },
    {
     "name": "the lane geometry matches the sweep math: actual open span (sweepGapSpan) width, centred inside the field, ends on real bullet grid positions",
-    "eval": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; const lane = b.sweepLanes[0]; const f = g.playfield; const s = b.def.attacks.sweep; const x0 = f.x + 26; const x1 = f.right - 26; const legs = s.volleysPerSweep / 2; const pos = ((lane.volleyIndex % (2 * legs)) + 2 * legs) % (2 * legs); const t = pos < legs ? pos / legs : 1 - (pos - legs) / legs; const c = x0 + t * (x1 - x0); const xs = []; for (let x = x0; x <= x1 + 0.001; x += 52) { if (Math.abs(x - lane.center) >= s.gapHalfWidth) xs.push(x); } let left = x0, right = x1; for (const x of xs) { if (x <= lane.center) left = x; else { right = x; break; } } const bulletsInside = xs.filter((x) => x > left + 1e-6 && x < right - 1e-6); return [lane.volleyIndex === 0, Math.abs(lane.center - c) < 1e-6, Math.abs(lane.left - left) < 1e-6 && Math.abs(lane.right - right) < 1e-6, Math.abs(lane.width - (right - left)) < 1e-6, lane.width > 40 && lane.width <= 2 * s.gapHalfWidth + s.spacing + 1e-6, bulletsInside.length === 0, lane.glyph !== null]; })()",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; const lane = b.sweepLanes[0]; const f = g.playfield; const s = b.def.attacks.sweep; const x0 = f.x + 26; const x1 = f.right - 26; const legs = s.volleysPerSweep / 2; const pos = ((lane.volleyIndex % (2 * legs)) + 2 * legs) % (2 * legs); const t = pos < legs ? pos / legs : 1 - (pos - legs) / legs; const c = x0 + t * (x1 - x0); const xs = []; const step = Math.max(8, Math.floor(s.spacing)); for (let x = x0; x <= x1 + 0.001; x += step) { if (Math.abs(x - lane.center) >= s.gapHalfWidth) xs.push(x); } let left = x0, right = x1; for (const x of xs) { if (x <= lane.center) left = x; else { right = x; break; } } const bulletsInside = xs.filter((x) => x > left + 1e-6 && x < right - 1e-6); return [lane.volleyIndex === 0, Math.abs(lane.center - c) < 1e-6, Math.abs(lane.left - left) < 1e-6 && Math.abs(lane.right - right) < 1e-6, Math.abs(lane.width - (right - left)) < 1e-6, lane.width > 40 && lane.width <= 2 * s.gapHalfWidth + s.spacing + 1e-6, bulletsInside.length === 0, lane.glyph !== null]; })()",
     "expect": {
      "equals": [
       true,
@@ -929,6 +929,18 @@
    },
    {
     "shot": "shots/e2e-m11-sweep-lane-telegraph.png"
+   },
+   {
+    "name": "v4-M11 review: the SAME lane object survives the whole telegraph — it is still alive immediately before its wall fires (pre-fix it was destroyed 200 ms into the 400 ms window and silently rebuilt every frame)",
+    "eval": "(async () => { const g = window.game.scene.getScene('Game'); const b = g.boss; const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); let lane = null; for (let i = 0; i < 400 && !lane; i++) { lane = b.sweepLanes.find((l) => !l.fired) || null; if (!lane) await sleep(20); } if (!lane) return false; for (let i = 0; i < 600 && !lane.fired; i++) { await sleep(20); if (b.sweepLanes.indexOf(lane) === -1 || !lane.gfx.active) return [false, 'lane destroyed mid-telegraph']; } return [b.sweepLanes.indexOf(lane) !== -1, lane.fired === true, lane.gfx.active === true, lane.glyph.active === true]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true,
+      true
+     ]
+    }
    },
    {
     "name": "the wall FIRES: the lane switches to tracking (spawn line + retire deadline set)",
@@ -958,7 +970,7 @@
     }
    },
    {
-    "name": "cleanup: once this lane's wall has left the field, its graphics are destroyed and it leaves the list (walls overlap the next telegraph by design, so we retire ONE lane, not the array)",
+    "name": "cleanup: this lane leaves the list and its graphics die once its wall is done — when the NEXT telegraph opens (a new telegraph clears the stale fired lane) or when its wall has left the field",
     "waitFor": "(() => { const b = window.game.scene.getScene('Game').boss; return !window.__lane.gfx.active && b.sweepLanes.indexOf(window.__lane) === -1; })()",
     "timeout": 15000
    },

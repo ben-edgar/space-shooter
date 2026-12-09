@@ -546,21 +546,29 @@ export default class Boss {
     }
     // A pending sweep lane would fire into a respawn: hold it too, and
     // drop any lane still tracking a wall the player never had to dodge.
+    // (Math.min, not assign: this runs EVERY frame of the death, and a
+    // plain assign would keep pushing the deadline forward forever.)
     for (const lane of this.sweepLanes) {
-      if (lane.fired) lane.clearAt = time + 900;
-      else if (lane.at < time + 700) lane.at = time + 900;
+      if (lane.fired) {
+        lane.clearAt = Math.min(lane.clearAt ?? Infinity, time + 900);
+      } else if (lane.at < time + 700) {
+        lane.at = time + 900;
+      }
     }
   }
 
   /** Telegraphed attacks per boss kind (each obeys the fair-fire rules). */
   runAttacks(time, player) {
+    // v4-M11: retire lanes whose wall has left the field, first thing —
+    // and keep doing so while the ship is wrecked (review fix), so a
+    // pending lane never freezes mid-telegraph through a death and the
+    // deadlines deferAttacks sets are actually honoured.
+    this.retireSweepLanes(time);
+    this.drawSweepLanes(time);
     if (!player || player.dead) {
       this.deferAttacks(time);
       return;
     }
-    // v4-M11: retire lanes whose wall has left the field, first thing.
-    this.retireSweepLanes(time);
-    this.drawSweepLanes(time);
     if (this.kind === 'warden') this.runWardenAttacks(time);
     else if (this.kind === 'hiveQueen') this.runHiveQueenAttacks(time, player);
     else this.runTwinGateAttacks(time, player);
@@ -676,6 +684,10 @@ export default class Boss {
         // The wall is airborne: the lane stays, and the notch now rides
         // the bullets down the field (linear — the wall is unaccelerated).
         lane.fired = true;
+        // The drop/bob clock starts at the FIRE instant: the pending lane
+        // carries at = telegraph START, and reusing it here would jump
+        // the notch 400 ms x bulletSpeed (~74 px) down the field.
+        lane.at = sAt;
         lane.spawnY = this.core.y + 30;
         const fieldH = field.bottom - lane.spawnY;
         const ms = (fieldH / a.sweep.bulletSpeed) * 1000 + 250;
@@ -732,6 +744,16 @@ export default class Boss {
     const existing = this.sweepLanes.find(
       (l) => l.volleyIndex === volleyIndex && !l.fired);
     if (existing) return existing;
+    // Review fix: the previous wall's lane can still be tracking when the
+    // NEXT telegraph opens (flight tail ~0.5 s past the cadence). Clear
+    // the stale fired lane so two gold lanes never stack their fills.
+    for (let i = this.sweepLanes.length - 1; i >= 0; i--) {
+      const old = this.sweepLanes[i];
+      if (!old.fired) continue;
+      if (old.gfx && old.gfx.active) old.gfx.destroy();
+      if (old.glyph && old.glyph.active) old.glyph.destroy();
+      this.sweepLanes.splice(i, 1);
+    }
     const field = playfieldOf(this.scene);
     const x0 = field.x + 26;
     const x1 = field.right - 26;
@@ -772,6 +794,22 @@ export default class Boss {
       if (!g || !g.active) continue;
       g.clear();
       const field = playfieldOf(this.scene);
+      if (!lane.fired) {
+        // Review fix: re-project PENDING lanes from the live field every
+        // frame — a mid-telegraph resize (M1 re-projection) must not let
+        // the lane lie about the dodge. Fired lanes keep their cached
+        // span: their wall is already in flight at the x it fired at.
+        const s = this.def.attacks.sweep;
+        const x0 = field.x + 26;
+        const x1 = field.right - 26;
+        lane.center = sweepGapCenter(lane.volleyIndex, x0, x1,
+          s.volleysPerSweep);
+        const span = sweepGapSpan(x0, x1, s.spacing, lane.center,
+          s.gapHalfWidth);
+        lane.left = span.left;
+        lane.right = span.right;
+        lane.width = span.width;
+      }
       const w = lane.width;
       // The floor lane: from the field top to the bottom, steady.
       g.fillStyle(LANE_GOLD, LANE_FILL_ALPHA);
@@ -809,6 +847,11 @@ export default class Boss {
   retireSweepLanes(time) {
     for (let i = this.sweepLanes.length - 1; i >= 0; i--) {
       const lane = this.sweepLanes[i];
+      // Review fix: ONLY fired lanes retire. A pending lane's clearAt
+      // (telegraph start + 200 ms) predates its own fire time — retiring
+      // it destroyed + rebuilt the lane every frame through the back half
+      // of the telegraph. Pending lanes live until their wall fires.
+      if (!lane.fired) continue;
       if (lane.clearAt === null || time < lane.clearAt) continue;
       if (lane.gfx && lane.gfx.active) lane.gfx.destroy();
       if (lane.glyph && lane.glyph.active) lane.glyph.destroy();
