@@ -64,6 +64,9 @@ export function resetTutorial(scene) {
     scene.input.keyboard.off('keydown', scene.onTutorialKey);
   }
   scene.onTutorialKey = null;
+  // The e2e seam "the save write landed" must not survive into the next
+  // run either, or a spec's waitFor could pass on a stale value.
+  scene.tutorialSaved = false;
   if (scene.tutorialBar) {
     // The objects usually died with the previous run's shutdown already;
     // destroy() only what is somehow still alive.
@@ -105,7 +108,10 @@ export function maybeStartTutorial(scene, runSave) {
   scene.onTutorialKey = (event) => onTutorialKeyDown(scene, event);
   scene.input.keyboard.on('keydown', scene.onTutorialKey);
   scene.events.once('shutdown', () => {
-    scene.input.keyboard.off('keydown', scene.onTutorialKey);
+    // Guarded: off() without a handler removes ALL keydown listeners.
+    if (scene.onTutorialKey) {
+      scene.input.keyboard.off('keydown', scene.onTutorialKey);
+    }
   });
   refreshTutorialBar(scene);
 }
