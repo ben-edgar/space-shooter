@@ -1,0 +1,191 @@
+[
+ {
+  "name": "v4-M9: ability used vibrates [30] — stubbed navigator.vibrate records the call (setting on by default)",
+  "viewport": "small",
+  "query": "scene=Game&ship=whisper&god=1&seed=7&tutorial=0",
+  "storage": {
+   "huebreaker.save.v2": "{\"version\":3,\"settings\":{\"vibration\":true}}"
+  },
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').waveCardStart === null",
+    "timeout": 10000
+   },
+   {
+    "name": "stub the Vibration API BEFORE the event fires (headless Chrome has no navigator.vibrate)",
+    "eval": "(() => { window.__vibes = []; navigator.vibrate = (p) => { window.__vibes.push(p); return true; }; return typeof navigator.vibrate; })()",
+    "expect": {
+     "equals": "function"
+    }
+   },
+   {
+    "name": "the run snapshotted the setting at start (installRunState)",
+    "eval": "window.game.scene.getScene('Game').hapticsEnabled",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "press": "Z"
+   },
+   {
+    "name": "the ability fired exactly once and vibrate was called with the [30] pattern",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.abilityUses, window.__vibes]; })()",
+    "expect": {
+     "equals": [
+      1,
+      [
+       [
+        30
+       ]
+      ]
+     ]
+    }
+   },
+   {
+    "name": "a second Z within the cooldown does nothing at all (no extra buzz)",
+    "press": "Z"
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.abilityUses, window.__vibes.length]; })()",
+    "expect": {
+     "equals": [
+      1,
+      1
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "v4-M9: setting OFF stops the buzz — the ability still fires, navigator.vibrate is never called",
+  "viewport": "small",
+  "query": "scene=Game&ship=whisper&god=1&seed=7&tutorial=0",
+  "storage": {
+   "huebreaker.save.v2": "{\"version\":3,\"settings\":{\"vibration\":false}}"
+  },
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').waveCardStart === null",
+    "timeout": 10000
+   },
+   {
+    "eval": "(() => { window.__vibes = []; navigator.vibrate = (p) => { window.__vibes.push(p); return true; }; return window.game.scene.getScene('Game').hapticsEnabled; })()",
+    "expect": {
+     "equals": false
+    }
+   },
+   {
+    "press": "Z"
+   },
+   {
+    "name": "ability used (proof the gate, not a broken ability, silenced the buzz)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.abilityUses, window.__vibes.length]; })()",
+    "expect": {
+     "equals": [
+      1,
+      0
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "v4-M9: ?demo=1 attract mode never vibrates — the autopilot may use abilities and die, the phone stays silent",
+  "viewport": "small",
+  "query": "scene=Game&demo=1&seed=3",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "eval": "(() => { window.__vibes = []; navigator.vibrate = (p) => { window.__vibes.push(p); return true; }; return window.game.scene.getScene('Game').demo; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "wait until the autopilot has actually used its ability (the gate must hold on a REAL event)",
+    "waitFor": "window.game.scene.getScene('Game').abilityUses > 0",
+    "timeout": 25000
+   },
+   {
+    "name": "and zero vibrate calls so far",
+    "eval": "[window.game.scene.getScene('Game').abilityUses, window.__vibes.length]",
+    "expect": {
+     "truthy": true
+    }
+   },
+   {
+    "eval": "window.__vibes.length",
+    "expect": {
+     "equals": 0
+    }
+   }
+  ]
+ },
+ {
+  "name": "v4-M9: Settings renders the VIBRATION row when navigator.vibrate exists — stub, open Settings from Title, toggle it, verify persistence",
+  "viewport": "phone",
+  "query": "scene=Title",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "name": "stub the Vibration API BEFORE Settings is created (the row renders only where 'vibrate' in navigator)",
+    "eval": "(() => { Object.defineProperty(navigator, 'vibrate', { value: () => true, configurable: true }); return 'vibrate' in navigator; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "open Settings the way a player does: tap the SETTINGS button",
+    "tapObject": "window.game.scene.getScene('Title').settingsHit"
+   },
+   {
+    "waitFor": "window.game.scene.isActive('Settings')",
+    "timeout": 3000
+   },
+   {
+    "name": "six rows and the fresh save defaults the row to ON",
+    "eval": "(() => { const s = window.game.scene.getScene('Settings'); return [s.rowCount, s.vibrateSupported, s.vibrationText.text]; })()",
+    "expect": {
+     "equals": [
+      6,
+      true,
+      "ON"
+     ]
+    }
+   },
+   {
+    "shot": "shots/e2e-haptics-settings.png"
+   },
+   {
+    "name": "tapping the row flips it OFF and persists",
+    "tapObject": "window.game.scene.getScene('Settings').vibrationHit"
+   },
+   {
+    "eval": "window.game.scene.getScene('Settings').vibrationText.text",
+    "expect": {
+     "equals": "OFF"
+    }
+   },
+   {
+    "expectStorage": {
+     "key": "huebreaker.save.v2",
+     "contains": "\"vibration\":false"
+    }
+   },
+   {
+    "shot": "shots/e2e-haptics-settings-off.png"
+   }
+  ]
+ }
+]

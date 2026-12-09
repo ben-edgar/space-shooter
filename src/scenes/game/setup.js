@@ -299,6 +299,10 @@ export function installRunState(scene, data) {
   scene.screenShakeEnabled = scene.shakeStrength > 0;
   scene.reducedFlash = runSave.settings.reducedFlash === true;
   scene.colorblind = runSave.settings.colorblind === true;
+  // v4-M9 haptics: the save's vibration flag, snapshotted at run start so a
+  // Settings change applies to the NEXT run (same door as the fields above).
+  // Feature detection + the demo/hidden gates live in scenes/game/haptics.js.
+  scene.hapticsEnabled = runSave.settings.vibration === true;
   // M10: the saved volume scales the jsfxr-generated sound bank (Sfx
   // re-renders it on the next play if the level changed elsewhere).
   setVolume(volumeFor(runSave));

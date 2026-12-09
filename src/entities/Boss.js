@@ -19,6 +19,7 @@ import { HUE_MAGENTA, HUE_CYAN } from '../logic/hues.js';
 import { clamp } from '../logic/layout.js';
 import { playSfxInScene } from '../audio/Sfx.js';
 import { noteChainKill, killPitchSemisOf } from '../scenes/game/chain.js';
+import { haptic } from '../scenes/game/haptics.js';
 import { explodeCapped } from '../logic/particleCap.js';
 import { startHitStop, spawnDamageNumber } from '../scenes/game/feel.js';
 import {
@@ -1020,6 +1021,9 @@ export default class Boss {
     });
     // v3-M11: the ONE flashing door — Reduced Flashing suppresses it.
     this.scene.flash(180, 255, 255, 255);
+    // v4-M9: the long celebratory buzz lands with the final blast — the
+    // moment the boss defeat completes (pure gate: demo/hidden/setting).
+    haptic(this.scene, 'bossKill');
     if (this.core.active) this.core.destroy();
     // Any part still standing (an unbroken Warden shield, leftover Queen
     // segments) falls with the boss.

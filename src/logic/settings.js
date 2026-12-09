@@ -246,6 +246,21 @@ export function setReducedFlashInSave(save, on) {
 }
 
 /**
+ * A copy of the save with the VIBRATION (haptics) flag set (immutable
+ * updater, v4-M9). The default (fresh save / hostile stored value) is ON:
+ * vibration is feature-gated at every fire site and the Settings row only
+ * renders where navigator.vibrate exists, so ON is inert on desktops.
+ * @param {object} save
+ * @param {boolean} on
+ * @returns {object} a new save
+ */
+export function setVibrationInSave(save, on) {
+  const next = { ...save, settings: { ...save.settings } };
+  next.settings.vibration = Boolean(on);
+  return next;
+}
+
+/**
  * A copy of the save with tutorialDone set (immutable updater, v3-M11):
  * the first-run tutorial never shows again once this is true. A fresh save
  * carries false; the v2 → v3 migration sets it true (v2 players already

@@ -16,6 +16,7 @@ import {
   abilityReadoutSub, abilityReadyPulseDue,
 } from '../../logic/abilities.js';
 import { damageEnemy } from './combat.js';
+import { haptic } from './haptics.js';
 import { explodeCapped } from '../../logic/particleCap.js';
 
 // Dash tuning: the 240px burst plays out over this many ms (fast, but the
@@ -69,6 +70,9 @@ export function tryUseAbility(scene, time = scene.time.now) {
   scene.abilityChargeArmed = true;
   scene.abilityUses = (scene.abilityUses ?? 0) + 1;
   playSfx('upgradePick');
+  // v4-M9: a 30 ms buzz on the ability firing (pure gate: never in
+  // demo/attract, never on a hidden page, never with the setting off).
+  haptic(scene, 'abilityUsed');
   return true;
 }
 
@@ -218,6 +222,9 @@ export function debugAbilityRecharge(scene) {
  */
 function fireReadyPulse(scene) {
   playSfxInScene(scene, 'abilityReady');
+  // v4-M9: a 12 ms tick alongside the chime — the same door, so the pure
+  // gate (demo/hidden/setting) decides for both.
+  haptic(scene, 'abilityReady');
   if (scene.attract || !scene.tweens) return;
   // Ring pulse: a proxy tween drives scene.abilityRingScale, which
   // updateAbilityHud (next frame, and every frame after) applies to the

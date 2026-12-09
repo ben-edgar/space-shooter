@@ -72,6 +72,12 @@ export function defaultSave() {
       shakeStrength: DEFAULT_SHAKE_STRENGTH,
       colorblind: false,
       reducedFlash: false,
+      // v4-M9 haptics: default ON. The "default ON for touch devices" rule
+      // needs NO device sniffing here (sanitize must stay deterministic in
+      // Node): vibration can ONLY happen where navigator.vibrate exists,
+      // and every fire site + the Settings row feature-detect it, so true
+      // is inert on desktops and means "on" on phones — the same outcome.
+      vibration: true,
     },
     // v3-M11 first-run tutorial: false on a fresh save (the first Game runs
     // the three gated hints); v2 saves migrate to true, and the HowTo
@@ -248,6 +254,13 @@ function sanitize(raw) {
     reducedFlash: typeof rawSettings.reducedFlash === 'boolean'
       ? rawSettings.reducedFlash
       : fresh.settings.reducedFlash,
+    // v4-M9 haptics: a real boolean or the fresh default (true — see
+    // defaultSave for why the deterministic default is the touch default).
+    // Hostile values (strings, numbers, null, objects) degrade to the
+    // default; no version bump — pre-M9 saves sanitize to true.
+    vibration: typeof rawSettings.vibration === 'boolean'
+      ? rawSettings.vibration
+      : fresh.settings.vibration,
   };
 
   // v3-M11 first-run tutorial flag: a real boolean or the fresh default.

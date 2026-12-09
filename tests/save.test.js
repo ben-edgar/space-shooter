@@ -61,7 +61,7 @@ test('round-trip: saveGame then loadSave returns the same save', () => {
     ownedCosmetics: [...DEFAULT_COSMETICS, 'color.amber', 'trail.plasma'],
     equippedCosmetics: { color: 'color.amber', trail: 'trail.plasma', boom: 'boom.ring' },
     settings: { volume: 0.35, musicVolume: 0.6, shakeStrength: 40,
-      colorblind: true, reducedFlash: false },
+      colorblind: true, reducedFlash: false, vibration: true },
     tutorialDone: true,
   };
   save.ownedCosmetics.push('boom.ring'); // owned so the equipped id is valid
