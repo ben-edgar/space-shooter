@@ -30,7 +30,9 @@ Progress so far:
   pre-existing flaky coolant countdown bound). Commits bf426b9 + spec fix.
   486 unit, full e2e green. Readout shows Z/✦ + name, countdown/READY, tap
   fires on touch, ready pulse + chime, no overlaps at 3 sizes (checked).
-- [ ] M5 Ship Select abilities (in progress)
+- [x] M5 Ship Select abilities — worker+reviewer (SHIP, no findings beyond
+  cosmetic). Commit 295add0. 488 unit, 179 e2e green.
+- [ ] M6 boss name cards (in progress)
 
 ## Morning summary (overnight-v3)
 
