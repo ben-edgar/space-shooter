@@ -11,6 +11,8 @@ import {
   hueBurstAngles, hueBurstHues, closestDiverDistance, autoUseAbility,
   abilityReadoutLabel, abilityCountdownText, abilityReadoutSub,
   abilityReadyPulseDue,
+  abilityOneLiner, abilityCooldownLabel, abilityLineText,
+  ABILITY_ONE_LINERS,
   COOLANT_REDUCTION_PER_TIER, COOLANT_MAX_TIER, HUE_BURST_SPREAD_DEG,
 } from '../src/logic/abilities.js';
 import { HUE_MAGENTA, HUE_CYAN } from '../src/logic/hues.js';
@@ -171,4 +173,42 @@ test('v4-M4 ready pulse: once per use, never at run start', () => {
   assert.equal(abilityReadyPulseDue({ abilityChargeArmed: true }, true), true);
   // The scene disarms after firing (the flag is its own one-shot latch).
   assert.equal(abilityReadyPulseDue({ abilityChargeArmed: false }, true), false);
+});
+
+// v4-M5: Ship Select shows each ship's ability, from the table only.
+
+test('v4-M5 one-liner table: the DESIGN v4-M5 copy for every ship', () => {
+  const expected = {
+    whisper: 'A QUICK DODGE WITH BRIEF INVULNERABILITY',
+    wasp: 'A 12-SHOT FAN OF ALTERNATING HUES',
+    bulwark: '4 SECONDS OF INVULNERABILITY',
+    prism: 'DAMAGES EVERY ENEMY OF YOUR HUE',
+  };
+  for (const [shipId, line] of Object.entries(expected)) {
+    assert.equal(abilityOneLiner(abilityFor(shipId)), line, `${shipId} one-liner`);
+  }
+  // Every ability id has a one-liner; no orphans either way.
+  for (const def of ABILITIES) {
+    assert.ok(ABILITY_ONE_LINERS[def.id], `${def.id} has a one-liner`);
+  }
+  assert.equal(Object.keys(ABILITY_ONE_LINERS).length, ABILITIES.length);
+  assert.equal(abilityOneLiner(null), '');
+  assert.equal(abilityOneLiner({ id: 'nope' }), '');
+});
+
+test('v4-M5 ability line: NAME — CD <seconds>s, the number from cdMs', () => {
+  const expected = {
+    whisper: 'DASH — CD 8s',
+    wasp: 'HUE BURST — CD 10s',
+    bulwark: 'AEGIS WALL — CD 12s',
+    prism: 'HUE PULSE — CD 9s',
+  };
+  for (const [shipId, line] of Object.entries(expected)) {
+    const def = abilityFor(shipId);
+    assert.equal(abilityLineText(def), line, `${shipId} ability line`);
+    // The cooldown number is derived, never hardcoded.
+    assert.equal(abilityCooldownLabel(def), `CD ${def.cdMs / 1000}s`);
+  }
+  assert.equal(abilityLineText(null), '');
+  assert.equal(abilityCooldownLabel(null), '');
 });

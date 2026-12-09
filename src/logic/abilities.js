@@ -48,6 +48,49 @@ export const ABILITIES = [
 export const HUE_BURST_SPREAD_DEG = 120;
 
 /**
+ * v4-M5: the one-line description shown under the ability name on Ship
+ * Select, keyed by ability id. Pure data; the scene never hardcodes these.
+ */
+export const ABILITY_ONE_LINERS = {
+  dash: 'A QUICK DODGE WITH BRIEF INVULNERABILITY',
+  hueBurst: 'A 12-SHOT FAN OF ALTERNATING HUES',
+  aegisWall: '4 SECONDS OF INVULNERABILITY',
+  huePulse: 'DAMAGES EVERY ENEMY OF YOUR HUE',
+};
+
+/**
+ * The one-line description of an ability (v4-M5), or '' for unknown ones.
+ * @param {?object} def an ABILITIES entry
+ * @returns {string}
+ */
+export function abilityOneLiner(def) {
+  if (!def) return '';
+  return ABILITY_ONE_LINERS[def.id] ?? '';
+}
+
+/**
+ * The cooldown label from the table: `CD 8s` — the number always comes from
+ * cdMs, never hardcoded.
+ * @param {?object} def an ABILITIES entry
+ * @returns {string}
+ */
+export function abilityCooldownLabel(def) {
+  if (!def) return '';
+  return `CD ${def.cdMs / 1000}s`;
+}
+
+/**
+ * The full ability line on Ship Select (v4-M5): `DASH — CD 8s` — name and
+ * cooldown from the table.
+ * @param {?object} def an ABILITIES entry
+ * @returns {string}
+ */
+export function abilityLineText(def) {
+  if (!def) return '';
+  return `${def.name} — ${abilityCooldownLabel(def)}`;
+}
+
+/**
  * The ability of a ship, or null for an unknown ship id.
  * @param {string} shipId
  * @returns {?object} an ABILITIES entry
