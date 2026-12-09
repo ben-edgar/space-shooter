@@ -38,7 +38,12 @@ Progress so far:
 - [x] M7 enemy callouts — worker+reviewer (SHIP; fix: callout deadline now
   pause-shifted). Commits 9dea02b + fix. 503 unit, 185 e2e green. metEnemies
   rides v3 save; HowTo ENEMIES section lists met + starters (firstWave<=5).
-- [ ] M8 auto-pause when the player leaves (in progress)
+- [x] M8 auto-pause — worker+reviewer (SHIP; fix: waveCardSubText pause hide).
+  Commits 6aead08 + fix. Worker also fixed a real pre-existing crash (null
+  enemyCallout target in shiftTimestamps, introduced by the M7 review fix).
+  514 unit, 190 e2e green. Note for README/Final QA: embedded deployments
+  pause when the parent frame takes focus (recoverable, by design).
+- [ ] M9 haptics (in progress)
 
 ## Morning summary (overnight-v3)
 
