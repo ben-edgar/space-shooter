@@ -56,6 +56,9 @@ export function copyFallback(scene, text) {
 
 /** Transient confirmation near the SHARE button (COPIED!), e2e seam. */
 export function showToast(scene, msg = 'COPIED!') {
+  // The share promise can settle after the user left Game Over; never touch
+  // a stopped scene's display list or tween manager.
+  if (!scene.sys.isActive()) return;
   if (scene.toastText && !scene.toastText.destroyed) {
     scene.toastText.destroy();
   }
@@ -83,6 +86,8 @@ export function showToast(scene, msg = 'COPIED!') {
 /** Last-resort fallback: the share text in a selectable textarea over
  *  the canvas (Phaser text is not selectable) — copy it by hand. */
 export function showManualCopyBox(scene, text) {
+  // Same race guard as showToast: no orphan textarea from a dead scene.
+  if (!scene.sys.isActive()) return;
   destroyCopyBox(scene);
   const el = document.createElement('textarea');
   el.value = text;
@@ -141,6 +146,10 @@ export function destroyCopyBox(scene) {
  * @param {number} extra mission-line offset (missionTexts.length * 24)
  */
 export function layoutShare(scene, base, extra) {
+  // Defaults so callers like showToast can place the toast without a
+  // layout pass (was: base.cx of undefined → TypeError on success).
+  base = base ?? baseOf(scene);
+  extra = extra ?? (scene.missionTexts ? scene.missionTexts.length * 24 : 0);
   scene.shareButton.setPosition(base.cx, base.y + 792 + extra);
   scene.shareHit.setPosition(base.cx, base.y + 792 + extra);
   if (scene.toastText && !scene.toastText.destroyed) {

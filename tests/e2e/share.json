@@ -126,8 +126,31 @@
     }
    },
    {
+    "name": "success shows NO manual textarea, and the toast is laid out (not frozen at 0,0)",
+    "eval": "(() => { const go = window.game.scene.getScene('GameOver'); const t = go.toastText; return [!document.querySelector('textarea'), !!(t && !t.destroyed && t.x > 0 && t.y > 0 && t.alpha > 0)]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
     "name": "still on Game Over, no error path",
     "expectScene": "GameOver"
+   },
+   {
+    "wait": 1600,
+    "_comment": "toast lifetime is delay 900 + duration 400; it must clean itself up"
+   },
+   {
+    "name": "the toast is destroyed after its ~1.3 s lifetime",
+    "eval": "(() => { const go = window.game.scene.getScene('GameOver'); return [go.toastText === null || go.toastText === undefined || go.toastText.destroyed === true]; })()",
+    "expect": {
+     "equals": [
+      true
+     ]
+    }
    }
   ]
  },
