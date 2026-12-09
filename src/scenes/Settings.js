@@ -82,6 +82,8 @@ export default class Settings extends Phaser.Scene {
     // v4-M9: the VIBRATION row exists only where the browser has the
     // Vibration API; everywhere else this screen keeps its five rows and
     // the save's settings.vibration stays an inert (feature-gated) flag.
+    // NOTE: headless/desktop Chrome DOES expose navigator.vibrate (a no-op
+    // on desktop), so the six-row layout is the common one in tests.
     this.vibrateSupported = typeof navigator !== 'undefined'
       && 'vibrate' in navigator;
     this.rowCount = this.vibrateSupported ? 6 : 5;

@@ -15,7 +15,7 @@
     "timeout": 10000
    },
    {
-    "name": "stub the Vibration API BEFORE the event fires (headless Chrome has no navigator.vibrate)",
+    "name": "stub navigator.vibrate BEFORE the event fires so calls are capturable (headless Chrome exposes a no-op vibrate; we replace it to count calls)",
     "eval": "(() => { window.__vibes = []; navigator.vibrate = (p) => { window.__vibes.push(p); return true; }; return typeof navigator.vibrate; })()",
     "expect": {
      "equals": "function"
