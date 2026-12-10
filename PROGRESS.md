@@ -1,8 +1,40 @@
 # PROGRESS
 
-**Where I am (updated after every milestone):** M1–M5 done. Next: M6
-(sound: fixed SFX + wave end, richer engine, arrangements) — three worker
-tasks, then the M6 checkpoint FULL SUITE.
+**Where I am (updated after every milestone):** M1–M6 done (checkpoint
+full suite 231/231). Next: M7 (harder enemy types: BINARY, BASTION,
+LANCER, WEAVER).
+
+## M6 — nicer wave end + a great soundtrack (DONE, checkpoint passed)
+
+- Task 1: every sfx pinned to fixed hand-tuned jsfxr literals
+  (src/logic/sfxParams.js), byte-identical every load — including the
+  vendor's noise buffer, which draws from Math.random at render time
+  (Sfx.js swaps in a seeded LCG around toWave). waveClear is now a warm
+  two-chord pad swell + low-passed pluck (centroid 1214 Hz, peak 0.13 vs
+  a kill's 0.3); waveStart/upgradePick retuned warm-low.
+- Task 2: music engine — chord progressions with chord-following bass
+  (src/logic/chords.js), detuned unison voices + filter envelopes,
+  convolver reverb with a generated IR, tempo-synced dotted-eighth delay
+  send, gentle master compressor, kick-synced pad duck, seeded
+  humanized timing/velocity, per-track swing. Voices disconnect onended;
+  perf spec passes.
+- Task 3: arrangements — 8 phrases × 8 bars (≥64 bars), 5 sections per
+  theme, rotated per-wave seeded progressions, 3 hook variants +
+  countermelody, 4 drum patterns; no exact 8-bar repeat within 64 bars
+  (unit-tested on resolved content). Play-following: pure intensityFor
+  (build on WARNING, breakdown on clear, tense on ≥2 divers / last
+  quarter), stings duck+recover on ramps, pause/Settings 650 Hz muffle
+  lifted on both resume paths, Emerald grid motif scrolls again via a
+  wrapped one-transform-per-frame move.
+- Reviewer: all areas pass; three warnings fixed by the orchestrator:
+  centroid bank capped at the decimated Nyquist (aliased bins),
+  last-quarter tension counts pending squads in the wave total,
+  the breakdown e2e now clears the wave for real (debug kill) instead
+  of poking respawnSince.
+- Checks: 668 unit tests; CHECKPOINT FULL SUITE: 231/231 (shots/
+  m6-fullsuite.log). Offline renders: peaks 0.30–0.71 (<0.9), RMS band
+  1.79 (<2.0), sting centroid under limit. DESIGN "Soundtrack (what to
+  listen for)" rewritten track by track.
 
 ## M5 — fair on phones, the pillar fix (DONE)
 

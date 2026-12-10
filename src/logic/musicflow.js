@@ -79,6 +79,42 @@ export function requestDecision(currentId, requestedId) {
     ? 'stop' : 'pending';
 }
 
+// --- play-following tension (v5-M6 Task 3) ------------------------------------
+
+/**
+ * The play-tension levels the engine reads (src/audio/Music.js
+ * setPlayTension → the renderers): 'normal' is the baseline groove,
+ * 'tense' opens the filters and doubles the hats (several divers, or only
+ * a few enemies left), 'breakdown' thins the kit for the wave-clear
+ * moment, 'build' rolls the fill every bar into the boss WARNING.
+ */
+export const PLAY_TENSIONS = ['normal', 'tense', 'breakdown', 'build'];
+
+/**
+ * Hostile input → 'normal'. Pure — tested (tests/arrangements.test.js).
+ * @param {{divers?: number, alive?: number, waveTotal?: number,
+ *   waveClearing?: boolean, bossWarning?: boolean}} state the scene's live
+ *   signals (divers = enemies diving right now; alive/waveTotal = the
+ *   formation's remaining share; waveClearing = cleared, cards coming;
+ *   bossWarning = the ⚠ WARNING card is up)
+ * @returns {'normal'|'tense'|'breakdown'|'build'}
+ */
+export function intensityFor(state) {
+  const s = state && typeof state === 'object' ? state : {};
+  const int = (x, d) => (Number.isFinite(x) ? Math.floor(x) : d);
+  if (s.bossWarning === true) return 'build';
+  if (s.waveClearing === true) return 'breakdown';
+  const divers = int(s.divers, 0);
+  const alive = int(s.alive, 0);
+  const total = int(s.waveTotal, 0);
+  if (divers >= 2) return 'tense';
+  // "Only a few remain": the last quarter of the formation (at least the
+  // last two) still standing — the endgame push.
+  if (total > 0 && alive >= 1
+    && alive <= Math.max(2, Math.ceil(total * 0.25))) return 'tense';
+  return 'normal';
+}
+
 /**
  * Sixteenth steps until the next bar line from `step` (0 AT a bar line —
  * the engine flips pending tracks exactly when this is 0). Pure — tested.

@@ -25,6 +25,16 @@ const IR_DECAY = 3.2;
 const DUCK_FLOOR = 0.45;
 const DUCK_RECOVER_S = 0.3;
 
+// v5-M6 Task 3 — the STING duck (every sting dips the whole track for its
+// length) and the PAUSE/SETTINGS muffle (a low-pass while paused), both
+// ramped so nothing clicks (v4 left the duck rough):
+const STING_DUCK_FLOOR = 0.3; // how far the music dips under a sting
+const STING_DUCK_ATTACK_S = 0.06; // dip down (smooth, never a cut)
+const STING_DUCK_RELEASE_S = 0.45; // come back up after the sting ends
+const MUFFLE_HZ = 650; // the muffled low-pass cutoff
+const OPEN_HZ = 18000; // transparent when unmuffled
+const MUFFLE_TAU_S = 0.07; // ramp time constant (setTargetAtTime)
+
 let noiseBuffer = null; // the drum voices' shared white noise
 let irBuffer = null; // the convolver's generated impulse response
 let bufferCtx = null; // which context the shared buffers were made for
@@ -34,6 +44,8 @@ let delayNode = null;
 let delayTimeS = -1; // the delay time currently scheduled (sync guard)
 let padDuck = null; // persistent gain the pad layer rides through
 let padDuckDest = null; // the mix gain padDuck currently feeds
+let duckInput = null; // v5-M6: the per-track duck/muffle chain input
+let muffleFilter = null; // v5-M6: the pause/settings low-pass
 
 /**
  * Fill one channel of an impulse response: decaying white noise (the
@@ -228,6 +240,78 @@ export function duckPadsAt(t, c) {
   }
 }
 
+// --- the sting duck + the pause muffle (v5-M6 Task 3) ------------------------------
+
+/**
+ * The persistent chain every per-track MIX GAIN rides through:
+ * duckInput -> [muffle low-pass] -> bus. Stings connect straight to the
+ * bus (musicSynth.getStingBus), so a duck or a muffle dips the TRACK but
+ * never the sting on top of it. Returns null without a context/bus.
+ * @param {AudioContext} c
+ * @param {GainNode} bus the music bus
+ * @returns {?GainNode} the duck chain's input
+ */
+export function getDuckInput(c, bus) {
+  try {
+    if (!c || !bus) return null;
+    if (duckInput) return duckInput;
+    duckInput = c.createGain();
+    duckInput.gain.value = 1;
+    muffleFilter = c.createBiquadFilter();
+    muffleFilter.type = 'lowpass';
+    muffleFilter.frequency.value = OPEN_HZ;
+    duckInput.connect(muffleFilter);
+    muffleFilter.connect(bus);
+    return duckInput;
+  } catch {
+    duckInput = null;
+    muffleFilter = null;
+    return null;
+  }
+}
+
+/**
+ * Duck the whole track for a sting: ramp down over 60 ms, hold for
+ * `durS`, ramp back over 450 ms — all linear ramps from the CURRENT
+ * value, so overlapping stings and crossfades never click (v4's duck was
+ * a step; this is the smooth one). No-op without a context.
+ * @param {number} durS the sting's length in seconds
+ * @param {AudioContext} c
+ */
+export function duckMusicFor(durS, c) {
+  try {
+    if (!duckInput || !c) return;
+    const hold = Number.isFinite(durS) && durS > 0
+      ? Math.min(durS, 6) : 0.75;
+    const t = c.currentTime;
+    const g = duckInput.gain;
+    g.cancelScheduledValues(t);
+    g.setValueAtTime(g.value, t);
+    g.linearRampToValueAtTime(STING_DUCK_FLOOR, t + STING_DUCK_ATTACK_S);
+    g.setValueAtTime(STING_DUCK_FLOOR, t + hold);
+    g.linearRampToValueAtTime(1, t + hold + STING_DUCK_RELEASE_S);
+  } catch {
+    // A missed duck beats a dead game.
+  }
+}
+
+/**
+ * The pause/settings muffle: a short low-pass on the whole track (stings
+ * ride above it), lifted with the same ramp when the pause lifts. Pure
+ * ramp — setTargetAtTime, no clicks.
+ * @param {boolean} on muffle while the run is paused / Settings is up
+ * @param {AudioContext} c
+ */
+export function setMuffle(on, c) {
+  try {
+    if (!muffleFilter || !c) return;
+    muffleFilter.frequency.setTargetAtTime(
+      on ? MUFFLE_HZ : OPEN_HZ, c.currentTime, MUFFLE_TAU_S);
+  } catch {
+    // Ignore.
+  }
+}
+
 // --- context swaps (the offline renderer) --------------------------------------------
 
 /**
@@ -237,7 +321,7 @@ export function duckPadsAt(t, c) {
 export function snapshot() {
   return {
     noiseBuffer, irBuffer, bufferCtx, reverbSend, delaySend, delayNode,
-    delayTimeS, padDuck, padDuckDest,
+    delayTimeS, padDuck, padDuckDest, duckInput, muffleFilter,
   };
 }
 
@@ -252,6 +336,8 @@ export function restore(s) {
   delayTimeS = s.delayTimeS;
   padDuck = s.padDuck;
   padDuckDest = s.padDuckDest;
+  duckInput = s.duckInput;
+  muffleFilter = s.muffleFilter;
 }
 
 /** Forget every node/buffer (the offline world starts clean). */
@@ -265,4 +351,6 @@ export function resetForNewContext() {
   delayTimeS = -1;
   padDuck = null;
   padDuckDest = null;
+  duckInput = null;
+  muffleFilter = null;
 }

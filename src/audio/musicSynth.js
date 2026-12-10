@@ -198,11 +198,24 @@ export function duckPadsAt(t) {
   buses.duckPadsAt(t, ctx);
 }
 
+/** Duck the whole track for a sting of `durS` seconds (ramped, no click). */
+export function duckMusicFor(durS) {
+  buses.duckMusicFor(durS, ctx);
+}
+
+/** The pause/settings muffle: a low-pass on the track while `on`. */
+export function setMuffle(on) {
+  buses.setMuffle(Boolean(on), ctx);
+}
+
 // --- mix gains (the crossfade's per-track layer) --------------------------------
 
 /**
- * A GainNode on the bus — one per playing track, so a crossfade can ramp a
- * whole track (and everything scheduled into it) without touching stings.
+ * A GainNode on the music bus — one per playing track, so a crossfade can
+ * ramp a whole track (and everything scheduled into it) without touching
+ * stings. v5-M6 Task 3: mix gains ride the persistent duck/muffle chain
+ * (musicBuses.getDuckInput), so a sting can dip the track and a pause can
+ * muffle it WITHOUT touching the sting bus.
  * @param {number} level the initial gain (0 for a fading-in track)
  * @returns {?GainNode}
  */
@@ -211,7 +224,7 @@ export function makeMixGain(level) {
     if (!ctx || !bus) return null;
     const g = ctx.createGain();
     g.gain.value = level;
-    g.connect(bus);
+    g.connect(buses.getDuckInput(ctx, bus) || bus);
     return g;
   } catch {
     return null;

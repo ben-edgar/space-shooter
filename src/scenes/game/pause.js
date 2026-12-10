@@ -5,6 +5,7 @@
 // bookkeeping; everything visual and menu-related lives here.
 import { PAUSE_ITEMS, cyclePauseIndex, quickPauseAction } from '../../logic/pauseMenu.js';
 import { playSfx } from '../../audio/Sfx.js';
+import { muffleMusic } from '../../audio/Music.js';
 import { isTouchDevice } from '../../ui/touch.js';
 import { baseOf } from '../../ui/viewport.js';
 import { neonText } from '../../ui/neonText.js';
@@ -24,6 +25,10 @@ export function pauseGame(scene) {
   if (scene.gamePaused) return;
   scene.gamePaused = true;
   scene.pausedAt = scene.time.now;
+  // v5-M6 Task 3: muffle the music while the pause menu is up (the
+  // Settings overlay holds its own muffle underneath — the low-pass only
+  // lifts when the LAST holder releases, see Music.muffleMusic).
+  muffleMusic('pause', true);
   // Phaser's own bookkeeping is frozen (no drift): Clock.paused stops
   // timer events (spawn retry, flash clears) while now keeps tracking the
   // loop clock, pauseAll skips tween steps entirely, and the physics world
@@ -420,6 +425,8 @@ export function resumeFromPause(scene) {
   const delta = scene.time.now - scene.pausedAt;
   scene.gamePaused = false;
   scene.pausedAt = null;
+  // Lift the pause muffle (Settings' own hold, if still up, keeps its own).
+  muffleMusic('pause', false);
   if (scene.onPauseMenuKey && scene.input && scene.input.keyboard) {
     scene.input.keyboard.off('keydown', scene.onPauseMenuKey);
   }

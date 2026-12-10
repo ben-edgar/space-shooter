@@ -738,34 +738,70 @@ No new options; existing `?wave`, `?seed`, `?daily`, `?scene`, `?demo`,
 `?god`, `?fps`, `?boss`, `?chain`, `?ship`, `?touch`, `?shards`,
 `?upgrade` all keep working. README keeps the list.
 
-## v4 Soundtrack (what to listen for)
+## Soundtrack (what to listen for) — v5-M6 arrangements
 
-All synthesis is in code (no files, no libraries). Data in `src/logic/soundtrack.js`,
-engine in `src/audio/`. Every track is 3 sections (A 8 bars → B 8 bars → A′ 8 bars,
-A′ raises the hook an octave; B lifts the arp) with drum fills at phrase ends, and
-layers build inside a sector: wave 1 drums+bass → wave 2 +arp → wave 3 +lead hook
-→ wave 4 +pad, plus a shimmer layer from sector 5 on (which also runs +8 BPM).
-Track changes land on a bar line with a 250 ms crossfade; stings ride their own
-bus in the key of whatever is playing.
+All synthesis is in code (no files, no libraries). Voice/timbre data in
+`src/logic/soundtrack.js`, the ARRANGEMENTS in `src/logic/arrangementData.js`
+(model + selectors in `src/logic/arrangements.js`), engine in `src/audio/`.
+
+Every theme (and the menu) is now a 64-BAR ARRANGEMENT: 8 phrases × 8 bars over
+FIVE sections — intro (no hook) → A (the v4 hook, 2 phrases with different
+progressions) → B (hook variant 2, arp an octave up, busier CHORUS kit) →
+bridge (half-time kit, no hook, the COUNTERMELODY carries it) → A′ (the hook
+back an OCTAVE UP over faster chord motion). No two 8-bar phrases in a
+cycle are identical, a chord progression sits under EVERY phrase (the bass
+follows the chords), each theme has 3 hook variants (h1 is the v4 hook you
+know; h2 sequences its opening riff upward, h3 drops every odd bar —
+call-and-response) and 4 drum patterns (verse / chorus / half-time /
+fill; the fill rolls the last bar of every phrase). Layers still build inside
+a sector (wave 1 drums+bass → 2 +arp → 3 +hook → 4 +pad, shimmer +8 BPM from
+sector 5), and the arrangement is SEEDED PER WAVE: which chord rotation and
+which hook variant you hear shifts every wave, so a long run never loops the
+same 8 bars.
+
+WHAT FOLLOWS THE PLAY (pure rule: `musicflow.intensityFor`):
+- several enemies diving at once, or only the last quarter of the formation
+  left → TENSE: the filters open and the hats double;
+- the moment a wave clears → a short BREAKDOWN (kick + hats, the pads carry);
+- the ⚠ WARNING card → a BUILD: the snare fill rolls every bar into the
+  boss theme's bar-line crossfade.
 
 - **AZURE DRIFT — "Azure Drift"** (sector 1, 112 BPM, A aeolian): airy and
-  floaty — half-time kick, wide detuned pads, sparse bell-like hook
-  with long tails. Listen for: the space between the notes.
-- **ROSE NEBULA — "Rose Pulse"** (sector 2, 124 BPM, F# dorian): warm pulse —
-  8th-note bass under a swung-hat 16th arp, soft square lead, a hook that
-  answers itself. Listen for: the swing in the hats.
-- **EMERALD DEPTHS — "Emerald Deep"** (sector 3, 96 BPM, C phrygian): deep and
-  dark — sub bass, off-beat snares, a plucked hook leaning on the minor
-  second, murky low-passed everything. Listen for: the weight.
+  floaty — half-time-feel kick, wide detuned chord pads, the sparse bell-like
+  hook with long tails in the intro-to-A walk, a slow counter line under the
+  bridge. Listen for: the space between the notes, and the A′ lift.
+- **ROSE NEBULA — "Rose Pulse"** (sector 2, 124 BPM, F# dorian, SWUNG):
+  warm pulse — chord-root bass under a swung-hat 16th arp; the chorus kit
+  goes to 16ths, the bridge drops to half-time so the swing disappears with
+  it. Listen for: the swing in the hats, then its absence in the bridge.
+- **EMERALD DEPTHS — "Emerald Deep"** (sector 3, 96 BPM, C phrygian): deep
+  and dark — sub bass following i–iv–VI–v, off-beat snares, the plucked
+  minor-second hook; the half-time bridge is nearly empty (kick, snare on 3,
+  sparse hats). Listen for: the weight, and how quiet the breakdown gets.
+  The grid motif behind it SCROLLS slowly now (moved objects, not a
+  TileSprite — the perf spec still passes).
 - **AMBER WASTES — "Amber Grind"** (sector 4, 138 BPM, D minor): driving and
-  gritty — four-on-floor gallop, square bass, punchy short-decay lead.
-  Listen for: the gallop in the kick.
-- **Bosses**: TWIN GATE — "Gatekeeper" (148, march-like, two alternating-hue
-  motifs answering each other); THE WARDEN — "Iron Choir" (152, chugging
-  minor riff under tolling low hits); HIVE QUEEN — "Queen's Swarm" (156,
-  restless 16th-note swarm arp that keeps rising).
-- **Stings**: warning (with the ⚠ card), victory (boss death, before the
-  sector theme returns), wave clear, new best, game over.
+  gritty — four-on-floor gallop in the verses, the chorus adds an extra kick
+  and 16th hats, the counter line walks down under the bridge. Listen for:
+  the gallop, then the double-time feel of the chorus.
+- **Bosses**: TWIN GATE — "Gatekeeper" (148, march-like; the chorus adds
+  8th hats over the snare march); THE WARDEN — "Iron Choir" (152, chugging
+  riff under tolling low hits; its half-time bridge is just tolls); HIVE
+  QUEEN — "Queen's Swarm" (156, restless swarm arp; the chorus kicks push
+  around the bar). All three get the WARNING build into their first bar.
+- **MENU (Title / Hangar / Settings / Game Over)**: same arrangement care —
+  64 bars, five sections, progressions under every phrase, three bell-hook
+  variants and a counter line — but drumless, ambient by design; the chord
+  pads breathe i–III–VI–v style instead of the old two-tone swell.
+- **Stings**: warning (with the ⚠ card), victory (boss death), wave clear
+  (the warm pad swell), new best, game over — each now DUCKS the music for
+  its length on ramps and brings it back smoothly (v4's duck was a rough
+  step). The wave-clear swell stays dark: low-passed at 1.5 kHz (its
+  spectral centroid measures ~1.2 kHz against ~2–3 kHz for the bright
+  stings — pinned by tests/e2e/m6b-offline.json).
+- **Pause & Settings**: a low-pass muffles the music while paused or in
+  Settings (source-set held: pause AND Settings can overlap), lifted with a
+  ramp on resume.
 - **The place**: each sector adds a quiet code-drawn motif behind the
   starfield — azure wisps, rose petals, emerald grid + bubbles, amber heat
   bands + asteroid silhouettes (≤ 20 objects, Reduced-Flashing safe).

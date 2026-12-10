@@ -40,7 +40,7 @@
 /* global Phaser */
 import { initSfx, playSfx } from '../audio/Sfx.js';
 import { setVolume } from '../audio/Sfx.js';
-import { initMusic, setTrack, setMusicVolume } from '../audio/Music.js';
+import { initMusic, setTrack, setMusicVolume, muffleMusic } from '../audio/Music.js';
 import { trackForScene } from '../logic/music.js';
 import { isTouchDevice } from '../ui/touch.js';
 import { baseOf, onViewportResize } from '../ui/viewport.js';
@@ -81,6 +81,11 @@ export default class Settings extends Phaser.Scene {
     // menu track plays under every non-Game screen (contract: Settings→menu).
     initMusic();
     setTrack(trackForScene('Settings'));
+    // v5-M6 Task 3: the music sits under a low-pass while Settings is up
+    // (paused runs muffle too — the muffle is a source set, so overlapping
+    // holders each release their own on shutdown).
+    muffleMusic('settings', true);
+    this.events.once('shutdown', () => muffleMusic('settings', false));
     this.touch = isTouchDevice();
     // v4-M9 / v5-M2h: the VIBRATION row exists only on TOUCH devices with
     // the Vibration API (shouldShowVibrationRow, pure): desktop Chrome

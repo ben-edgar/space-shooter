@@ -65,6 +65,18 @@
     "expect": { "lt": 0.9 }
    },
    {
+    "name": "v5-M6t3: 20s of EVERY track — no clipping (peak < 0.9) and an even loudness band (every rms in [0.03, 0.15], the seven themes within 2x of each other)",
+    "eval": "(async () => { const ids = ['menu','azure','rose','emerald','amber','gate','warden','hive']; const vals = {}; for (const id of ids) { const r = await window.__musicRenderTrack(id, 20); if (!r) return ['render failed: ' + id]; vals[id] = r; } const fails = []; for (const id of ids) { if (!(vals[id].peak < 0.9)) fails.push(id + ' peak ' + vals[id].peak); if (!(vals[id].rms >= 0.03 && vals[id].rms <= 0.15)) fails.push(id + ' rms ' + vals[id].rms); } const themes = ids.filter((i) => i !== 'menu').map((i) => vals[i].rms); const spread = Math.max.apply(null, themes) / Math.min.apply(null, themes); if (!(spread < 2)) fails.push('theme rms spread ' + spread); return fails; })()",
+    "timeout": 180000,
+    "expect": { "equals": [] }
+   },
+   {
+    "name": "v5-M6t3: the wave-clear pad sting stays DARK — spectral centroid under 1500 Hz (its low-pass sits at 1.5 kHz; the bright stings measure 1900-3000)",
+    "eval": "(async () => { const r = await window.__musicRenderSting('waveClear', 3); if (!r) return ['render failed']; const fails = []; if (!(r.peak < 0.9)) fails.push('peak ' + r.peak); if (!(r.centroid > 0 && r.centroid < 1500)) fails.push('centroid ' + r.centroid); if (!(r.rms > 0.003)) fails.push('rms ' + r.rms); return fails; })()",
+    "timeout": 60000,
+    "expect": { "equals": [] }
+   },
+   {
     "name": "the live session was untouched by all that rendering (seam still honest)",
     "eval": "(() => { const s = window.__musicState(); return [s.track, s.activeTracks.length <= 1, s.voices <= 64]; })()",
     "expect": { "equals": ["menu", true, true] }

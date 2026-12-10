@@ -142,14 +142,76 @@ function peakOfBuffer(buf) {
 }
 
 /**
+ * Root-mean-square loudness of a rendered buffer (the even-band check the
+ * M6 Task 3 spec runs ACROSS tracks). 0 for silence.
+ * @param {AudioBuffer} buf
+ * @returns {number}
+ */
+function rmsOfBuffer(buf) {
+  let sum = 0;
+  let n = 0;
+  for (let ch = 0; ch < buf.numberOfChannels; ch++) {
+    const d = buf.getChannelData(ch);
+    for (let i = 0; i < d.length; i++) {
+      sum += d[i] * d[i];
+      n += 1;
+    }
+  }
+  return n > 0 ? Math.sqrt(sum / n) : 0;
+}
+
+/**
+ * The approximate spectral centroid (Hz) of a rendered buffer: the
+ * energy-weighted mean of a log-spaced Goertzel bank (60 Hz .. the
+ * decimated signal's Nyquist, ≤8 kHz) over an 8×-decimated copy of
+ * channel 0 — cheap, deterministic, and the right instrument for "is the
+ * wave-clear swell dark": the M6 Task 1 pad sting low-passes at 1.5 kHz,
+ * so its centroid sits far below the bright stings'.
+ * @param {AudioBuffer} buf
+ * @returns {number} Hz (0 for silence)
+ */
+function centroidOfBuffer(buf) {
+  const dec = 8;
+  const sr = buf.sampleRate / dec;
+  const d = buf.getChannelData(0);
+  const n = Math.floor(d.length / dec);
+  if (n < 64) return 0;
+  // M6 review fix: cap the bank at the DECIMATED signal's Nyquist — bins
+  // above it alias and made the "bright sting" references unreliable.
+  const nyquist = Math.min(8000, sr / 2);
+  const BINS = 72;
+  let num = 0;
+  let den = 0;
+  for (let b = 0; b < BINS; b++) {
+    const f = 60 * Math.pow(nyquist / 60, b / (BINS - 1));
+    // Goertzel power at f over the decimated signal.
+    const w = (2 * Math.PI * f) / sr;
+    const coeff = 2 * Math.cos(w);
+    let s0 = 0;
+    let s1 = 0;
+    let s2 = 0;
+    for (let i = 0; i < n; i++) {
+      s0 = d[i * dec] + coeff * s1 - s2;
+      s2 = s1;
+      s1 = s0;
+    }
+    const power = Math.max(0, s1 * s1 + s2 * s2 - coeff * s1 * s2);
+    num += f * power;
+    den += power;
+  }
+  return den > 0 ? num / den : 0;
+}
+
+/**
  * Render `seconds` of a track OFFSCREEN at its WORST-CASE layers
- * (everything on, twist tempo, a full chain) and resolve {peak} — the
- * v5-M6 "no clipping" seam (the M6 Task 3 spec extends it). Null when
- * offline rendering is impossible. Deterministic: the renderers are pure
- * functions of the track data + the seeded humanizer.
+ * (everything on, twist tempo, a full chain) and resolve
+ * {peak, rms} — the v5-M6 no-clipping + even-loudness seam (the M6 Task 3
+ * spec reads both). Null when offline rendering is impossible.
+ * Deterministic: the renderers are pure functions of the track data + the
+ * seeded humanizer.
  * @param {string} trackId a TRACKS id, or 'menu'
  * @param {number} seconds
- * @returns {?Promise<?{peak: number}>}
+ * @returns {?Promise<?{peak: number, rms: number}>}
  */
 export function renderTrackOfflineForTests(trackId, seconds) {
   const isMenu = trackId === 'menu';
@@ -160,31 +222,37 @@ export function renderTrackOfflineForTests(trackId, seconds) {
   const steps = Math.max(1, Math.ceil(seconds / stepDur));
   const sel = isMenu ? null : {
     trackId, kind: theme.kind, layers: [...LAYER_ORDER, 'shimmer'],
-    bpm, waveInSector: 1, twist: null,
+    bpm, waveInSector: 1, wave: 3, twist: null,
   };
   return renderOfflineAsync(seconds + 0.5, (mix) => {
     synth.setPadBusDest(mix);
     for (let i = 0; i < steps; i++) {
       const t = 0.05 + stepToTime(i, bpm);
-      if (isMenu) renderMenuStep({ mixGain: mix }, i, t);
-      else renderThemeStep({ trackId, sel, chain: 12, mixGain: mix }, i, t);
+      if (isMenu) renderMenuStep({ mixGain: mix, play: 'normal' }, i, t);
+      else renderThemeStep({ trackId, sel, chain: 12, mixGain: mix,
+        play: 'normal' }, i, t);
     }
-  }).then((buf) => (buf ? { peak: peakOfBuffer(buf) } : null));
+  }).then((buf) => (buf
+    ? { peak: peakOfBuffer(buf), rms: rmsOfBuffer(buf) } : null));
 }
 
 /**
- * Render a sting OFFSCREEN and resolve {peak} (the same no-clipping seam
- * as renderTrackOfflineForTests).
+ * Render a sting OFFSCREEN and resolve {peak, rms, centroid} — the
+ * no-clipping seam plus the brightness (spectral centroid) the M6 Task 3
+ * spec pins the wave-clear swell under.
  * @param {string} stingId a STING_IDS entry
  * @param {number} seconds
- * @returns {?Promise<?{peak: number}>}
+ * @returns {?Promise<?{peak: number, rms: number, centroid: number}>}
  */
 export function renderStingOfflineForTests(stingId, seconds) {
   const st = transposeSting(stingId, 57);
   if (!st) return Promise.resolve(null);
   return renderOfflineAsync(seconds + 0.5, (mix) => {
     scheduleStingNotes(st, synth.getStingBus() || mix, 0.02);
-  }).then((buf) => (buf ? { peak: peakOfBuffer(buf) } : null));
+  }).then((buf) => (buf ? {
+    peak: peakOfBuffer(buf), rms: rmsOfBuffer(buf),
+    centroid: centroidOfBuffer(buf),
+  } : null));
 }
 
 // The e2e seam (tests/e2e/m6b-offline.json): render offscreen, read the

@@ -6,7 +6,7 @@
 /* global Phaser */
 import Starfield from '../entities/Starfield.js';
 import { initSfx } from '../audio/Sfx.js';
-import { initMusic, setTrack, playSting } from '../audio/Music.js';
+import { initMusic, setTrack, playSting, setPlayTension } from '../audio/Music.js';
 import { trackForScene } from '../logic/music.js';
 import { wireMuteToggle } from '../audio/muteKey.js';
 import { wireFullscreen } from '../ui/fullscreen.js';
@@ -69,6 +69,10 @@ export default class GameOver extends Phaser.Scene {
     // v3-M9: game over settles back onto the menu track.
     initMusic();
     setTrack(trackForScene('GameOver'));
+    // v5-M6 Task 3: the run's play tension ends with the run — the menu
+    // track plays its base groove under the game-over sting (whose duck
+    // rides playSting's central ramp).
+    setPlayTension('normal');
     // v4-M12: the game-over sting, transposed into the key of whatever is
     // still PLAYING (the menu flip is pending, so this sounds in the game
     // theme's key — DESIGN: "in the key of what's playing"; recorded in

@@ -1,0 +1,139 @@
+[
+ {
+  "name": "v5-M6 Task 3: the music follows the play — the ⚠ WARNING builds",
+  "viewport": "small",
+  "query": "scene=Game&wave=5&god=1&tutorial=0",
+  "steps": [
+   {
+    "waitForScene": "Game",
+    "timeout": 8000
+   },
+   {
+    "name": "the WARNING card puts the engine in 'build' tension (fill rolls into the boss theme)",
+    "waitFor": "window.__musicState().playTension === 'build'",
+    "timeout": 8000
+   },
+   {
+    "name": "the boss theme is what's queued up behind the build",
+    "waitFor": "window.__musicState().pendingTrack === 'gate' || window.__musicState().track === 'gate'",
+    "timeout": 8000
+   },
+   {
+    "name": "tension is always one of the four levels",
+    "eval": "['normal','tense','breakdown','build'].includes(window.__musicState().playTension)",
+    "expect": {
+     "equals": true
+    }
+   }
+  ]
+ },
+ {
+  "name": "v5-M6 Task 3: a wave clear breaks the music down (short breakdown)",
+  "viewport": "small",
+  "query": "scene=Game&wave=3&god=1&tutorial=0",
+  "steps": [
+   {
+    "waitForScene": "Game",
+    "timeout": 8000
+   },
+   {
+    "name": "the WAVE card is done and the world is live",
+    "wait": 4000
+   },
+   {
+    "name": "clear the wave FOR REAL (debug kill every enemy) — the scene's own clear path sets respawnSince; hold the cards off so the window stays observable",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); for (const e of [...g.enemies.group.getChildren()]) { if (e.active) g.debugKillN(1); } g.waveClearUntil = g.time.now + 10000; return g.enemies.group.countActive(true); })()",
+    "expect": {
+     "equals": 0
+    }
+   },
+   {
+    "name": "the scene's clear signal lands on its own",
+    "waitFor": "window.game.scene.getScene('Game').respawnSince !== null",
+    "timeout": 15000
+   },
+   {
+    "name": "the engine drops to 'breakdown' for the clear",
+    "waitFor": "window.__musicState().playTension === 'breakdown'",
+    "timeout": 4000
+   }
+  ]
+ },
+ {
+  "name": "v5-M6 Task 3: pause and Settings muffle the music; resume lifts it",
+  "viewport": "small",
+  "query": "scene=Game&wave=3&god=1&tutorial=0",
+  "steps": [
+   {
+    "waitForScene": "Game",
+    "timeout": 8000
+   },
+   {
+    "wait": 3500
+   },
+   {
+    "name": "P pauses",
+    "press": "P"
+   },
+   {
+    "name": "the music is muffled",
+    "waitFor": "window.__musicState().muffled === true",
+    "timeout": 3000
+   },
+   {
+    "name": "P again resumes",
+    "press": "P"
+   },
+   {
+    "name": "the muffle lifts",
+    "waitFor": "window.__musicState().muffled === false",
+    "timeout": 3000
+   },
+   {
+    "name": "pause again",
+    "press": "P"
+   },
+   {
+    "name": "cursor to SETTINGS",
+    "press": "ArrowDown"
+   },
+   {
+    "name": "confirm",
+    "press": "Enter"
+   },
+   {
+    "waitForScene": "Settings",
+    "timeout": 4000
+   },
+   {
+    "name": "the overlay holds the muffle too",
+    "waitFor": "window.__musicState().muffled === true",
+    "timeout": 3000
+   },
+   {
+    "name": "BACK",
+    "press": "Escape"
+   },
+   {
+    "waitForNotScene": "Settings",
+    "timeout": 4000
+   },
+   {
+    "name": "BACK leaves Settings but the pause menu still holds the muffle",
+    "eval": "window.__musicState().muffled",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "R resumes from the pause",
+    "press": "R"
+   },
+   {
+    "name": "and the muffle lifts for good",
+    "waitFor": "window.__musicState().muffled === false",
+    "timeout": 3000
+   }
+  ]
+ }
+]

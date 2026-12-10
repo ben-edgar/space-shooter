@@ -34,7 +34,8 @@ import {
   layersForChain, FIXED_KEY_ROOT,
 } from '../logic/music.js';
 import { TRACKS, transposeSting } from '../logic/soundtrack.js';
-import { sectionAt, requestDecision } from '../logic/musicflow.js';
+import { sectionAt, requestDecision, PLAY_TENSIONS } from '../logic/musicflow.js';
+import { arrangementFor, sectionIdAtBar } from '../logic/arrangements.js';
 import { renderMenuStep, renderThemeStep } from './musicTracks.js';
 import { scheduleStingNotes } from './musicOffline.js';
 import * as synth from './musicSynth.js';
@@ -68,6 +69,12 @@ let wasRunningWhenHidden = false;
 let track = null; // the intended/current track id ('menu' | theme | null)
 let initialized = false; // gesture + visibility listeners installed
 let unlocked = false; // a user gesture has happened
+// v5-M6 Task 3: the play-following tension (musicflow.intensityFor's
+// level, pushed by src/scenes/game/music.js) and the pause/settings muffle
+// (a small source set — pause AND Settings can each hold it, and it lifts
+// only when the LAST holder releases).
+let playTension = 'normal';
+const muffleSources = new Set();
 
 
 // --- state seam ---------------------------------------------------------------
@@ -85,6 +92,7 @@ let unlocked = false; // a user gesture has happened
 export function getState() {
   const chainLayers = layersForChain(chain);
   const bar = Math.floor(step / STEPS_PER_BAR);
+  const arr = track ? arrangementFor(track) : null;
   return {
     track,
     pendingTrack: pendingId,
@@ -92,11 +100,13 @@ export function getState() {
     root: track ? currentRoot() : FIXED_KEY_ROOT,
     layers: track && track !== 'menu' ? [...activeThemeLayers()] : [],
     section: track && track !== 'menu'
-      ? sectionAt(bar % 24).id : null,
+      ? (arr ? sectionIdAtBar(arr, bar) : sectionAt(bar % 24).id) : null,
     layerA: chainLayers.layerA,
     layerB: chainLayers.layerB,
     muted,
     musicVolume,
+    playTension,
+    muffled: muffleSources.size > 0,
     // Structurally 0 or 1 (one track, one scheduler). During a crossfade
     // BOTH mix gains are briefly audible by design — fadingTrack names the
     // one ramping out, so the seam never claims more than is true.
@@ -187,7 +197,8 @@ function tick() {
         flipAt(nextTime);
         if (!track) break;
       }
-      const view = { trackId: track, sel: runSel, chain, mixGain };
+      const view = { trackId: track, sel: runSel, chain, mixGain,
+        play: playTension };
       if (track === 'menu') renderMenuStep(view, step, nextTime);
       else if (track) renderThemeStep(view, step, nextTime);
       const stepDur = stepToTime(1, currentBpm());
@@ -342,6 +353,10 @@ export function playSting(id) {
     const dest = synth.getStingBus();
     if (!dest) return true;
     scheduleStingNotes(st, dest, c.currentTime + 0.02);
+    // v5-M6 Task 3: duck the TRACK for the sting's length and ramp back
+    // (stings ride their own bus, so only the music dips — v4's duck was
+    // a rough step; this is ramps from the current value, no clicks).
+    synth.duckMusicFor(st.durMs / 1000 + 0.05);
   } catch {
     // A dropped sting beats a dead game.
   }
@@ -356,6 +371,31 @@ export function playSting(id) {
  */
 export function setChain(n) {
   chain = typeof n === 'number' && Number.isFinite(n) ? n : 0;
+}
+
+/**
+ * v5-M6 Task 3: the play-following tension (musicflow.intensityFor's
+ * level): 'tense' opens the filters and doubles the hats, 'breakdown'
+ * thins the kit on a wave clear, 'build' rolls the fill into the boss
+ * WARNING. Read by the renderers at schedule time. Unknown → 'normal'.
+ * @param {string} level a PLAY_TENSIONS entry
+ */
+export function setPlayTension(level) {
+  playTension = PLAY_TENSIONS.includes(level) ? level : 'normal';
+}
+
+/**
+ * v5-M6 Task 3: hold or release the pause/settings muffle under a named
+ * source (the pause menu and the Settings overlay can overlap — the
+ * low-pass lifts only when the LAST source releases). Idempotent.
+ * @param {string} source 'pause' | 'settings' | any named holder
+ * @param {boolean} on hold the muffle under this source
+ */
+export function muffleMusic(source, on) {
+  const key = String(source);
+  if (on) muffleSources.add(key);
+  else muffleSources.delete(key);
+  synth.setMuffle(muffleSources.size > 0);
 }
 
 /**
@@ -453,4 +493,7 @@ export function resetMusicForTests() {
   unlocked = false;
   wasRunningWhenHidden = false;
   stingLog = [];
+  playTension = 'normal';
+  muffleSources.clear();
+  synth.setMuffle(false);
 }

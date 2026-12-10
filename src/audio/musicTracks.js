@@ -20,14 +20,16 @@
 // duck bus the kicks dip, and arp/hook/pad send a little to the reverb and
 // tempo-delay buses.
 
-import {
-  TRACK_TEMPO, TRACK_PATTERNS, LAYER_PATTERNS, STEPS_PER_BAR,
+import { TRACK_TEMPO, TRACK_PATTERNS, LAYER_PATTERNS, STEPS_PER_BAR,
   stepToTime, noteToFreq, layersForChain, patternAt, FIXED_KEY_ROOT,
 } from '../logic/music.js';
 import { TRACKS, scaleSemisFor } from '../logic/soundtrack.js';
 import {
   sectionAt, isFillBar, hookDegreeShift, hookOnsets,
 } from '../logic/musicflow.js';
+import { arrangementFor } from '../logic/arrangements.js';
+import { renderArrangementStep } from './musicArrangement.js';
+import { MENU_THEME } from '../logic/arrangementData.js';
 import {
   chordForBar, chordStartStepInBar, chordLengthSteps,
   swingDelayS, humanJitter, TIMING_SPAN_S, VELOCITY_SPAN,
@@ -38,12 +40,28 @@ import * as synth from './musicSynth.js';
 const onsetCache = new Map();
 
 /**
- * One 16th step of the MENU track (legacy pattern data, fixed key).
- * @param {{mixGain: ?GainNode}} view the engine's current mix state
+ * One 16th step of the MENU track. v5-M6 Task 3: the menu track got the
+ * same arrangement care as the themes (src/logic/arrangementData.js —
+ * sections, progressions under every phrase, bell-hook variants), so it
+ * renders through the arrangement renderer; the drumless character stays
+ * (its drum patterns are silent) and the chain layers keep staying out of
+ * the menus. The legacy pattern path below only runs if the arrangement
+ * ever goes away.
+ * @param {{mixGain: ?GainNode, play?: ?string}} view the engine's state
  * @param {number} s step index within the track
  * @param {number} t ctx time the step sounds at
  */
 export function renderMenuStep(view, s, t) {
+  const arr = arrangementFor('menu');
+  if (arr) {
+    renderArrangementStep({
+      ...view,
+      sel: { layers: ['bass', 'pad', 'hook'], bpm: TRACK_TEMPO.menu,
+        wave: 0, twist: null },
+      fireChain: false,
+    }, s, t, arr, MENU_THEME);
+    return;
+  }
   const spec = TRACK_PATTERNS.menu;
   if (!spec) return;
   const root = FIXED_KEY_ROOT;
@@ -75,6 +93,15 @@ export function renderMenuStep(view, s, t) {
 export function renderThemeStep(view, s, t) {
   const theme = TRACKS[view.trackId];
   if (!theme) return;
+  // v5-M6 Task 3: every soundtrack theme carries an arrangement (8
+  // phrases × 8 bars, progressions under every phrase, hook variants +
+  // countermelody, 4 drum patterns) — it renders through the arrangement
+  // renderer; the v4 path below is the fallback for data without one.
+  const arrangement = arrangementFor(view.trackId);
+  if (arrangement) {
+    renderArrangementStep(view, s, t, arrangement, theme);
+    return;
+  }
   const sel = view.sel;
   const layers = new Set(sel ? sel.layers : []);
   if (sel && sel.twist && sel.twist.extraLayer) layers.add(sel.twist.extraLayer);
