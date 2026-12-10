@@ -1,0 +1,480 @@
+[
+ {
+  "name": "M7: wave 7 fields BINARY pairs \u2014 two orbs, opposite hues, 2 hp each, linked (beam pair refs)",
+  "viewport": "phone",
+  "query": "scene=Game&wave=7&seed=1&god=1&tutorial=0",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "expectScene": "Game"
+   },
+   {
+    "name": "the formation is in",
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 32",
+    "timeout": 8000
+   },
+   {
+    "name": "8 binaries spawn as 4 pairs; every pair is two DISTINCT orbs of OPPOSITE hues at 2 hp (wave 7: the M3 curve is still 1x)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const bs = g.enemies.group.getChildren().filter((e) => e.active && e.type === 'binary'); const pairs = bs.filter((e) => e.pair); const seen = new Set(); let paired = 0; for (const b of pairs) { if (seen.has(b)) continue; seen.add(b); seen.add(b.pair); if (b.pair.pair === b && b.hue !== b.pair.hue) paired++; } return [bs.length, bs.length % 2 === 0, bs.every((e) => e.hp === 2), paired === bs.length / 2]; })()",
+    "expect": {
+     "equals": [
+      8,
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "shot": "shots/e2e-m7-binary.png"
+   }
+  ]
+ },
+ {
+  "name": "M7: BINARY \u2014 kill one and it goes DOWN; miss the 1.5s window and it REBUILDS at 1 hp",
+  "viewport": "phone",
+  "query": "scene=Game&wave=7&seed=1&god=1&tutorial=0",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 32",
+    "timeout": 8000
+   },
+   {
+    "name": "grab a settled, UNSHIELDED binary orb (a guardian link legitimately blocks all damage \u2014 skip those) and remember its partner's hp",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const b = g.enemies.group.getChildren().find((e) => e.active && e.type === 'binary' && e.pair && e.state === 'formation' && !(e.linkedFrom && e.linkedFrom.active)); if (!b) return false; window.__b1 = b; window.__b2 = b.pair; window.__b2Hp0 = window.__b2.hp; return true; })()",
+    "timeout": 10000
+   },
+   {
+    "name": "one lethal hit DOWNS the orb (not destroyed): state 'down', hp 0, partner untouched",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const applied = g.debugHitType('binary', 99, (e) => e === window.__b1); return [applied >= 1, window.__b1.active, window.__b1.hp === 0, window.__b1.state === 'down', window.__b2.active, window.__b2.hp === window.__b2Hp0]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "shot": "shots/e2e-m7-binary-down.png"
+   },
+   {
+    "name": "the 1.5 s window closes and the orb REBUILDS at 1 hp, back in the formation",
+    "waitFor": "window.__b1.active && window.__b1.state === 'formation' && window.__b1.hp === 1",
+    "timeout": 5000
+   },
+   {
+    "name": "the rebuild is spent: the NEXT kill is final (no second rebuild)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const applied = g.debugHitType('binary', 99, (e) => e === window.__b1); return [applied >= 1, !window.__b1.active]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "M7: BINARY \u2014 kill BOTH inside the 1.5s window and the pair dies for good (desktop)",
+  "viewport": "desktop",
+  "query": "scene=Game&wave=7&seed=1&god=1&tutorial=0",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 32",
+    "timeout": 8000
+   },
+   {
+    "name": "down one orb, then kill its partner INSIDE the window: both die, neither rebuilds",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const free = (e) => e && !(e.linkedFrom && e.linkedFrom.active); const b = g.enemies.group.getChildren().find((e) => e.active && e.type === 'binary' && e.pair && e.pair.pair === e && e.state === 'formation' && free(e) && free(e.pair)); if (!b) return false; const p = b.pair; g.debugHitType('binary', 99, (e) => e === b); const downed = b.state === 'down'; g.debugHitType('binary', 99, (e) => e === p); return downed && !b.active && !p.active && p.pair === null && b.pair === null; })()",
+    "timeout": 10000
+   },
+   {
+    "name": "and nothing rebuilds: after 2s the group holds no downed binaries",
+    "wait": 2000
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').enemies.group.getChildren().filter((e) => e.active && e.type === 'binary' && e.state === 'down').length === 0",
+    "expect": {
+     "equals": true
+    }
+   }
+  ]
+ },
+ {
+  "name": "M7: BASTION \u2014 shell 3 soaks first, then the hue FLIPS to the core and 3 more hits kill it",
+  "viewport": "phone",
+  "query": "scene=Game&wave=9&seed=1&god=1&tutorial=0",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 32",
+    "timeout": 8000
+   },
+   {
+    "name": "a bastion is in with shell 3 over a 3 hp core in the OPPOSITE hue, and the core overlay rides it",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const b = g.enemies.group.getChildren().find((e) => e.active && e.type === 'bastion'); if (!b) return false; window.__bs = b; window.__bsHue0 = b.hue; const coreHue = b.hue === 0xff2bd6 ? 0x22e6ff : 0xff2bd6; return [b.shell === 3, b.hp === 3, !!b.coreImg, b.coreImg.texture.key.includes(coreHue === 0x22e6ff ? 'c' : 'm')]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "shot": "shots/e2e-m7-bastion.png"
+   },
+   {
+    "name": "3 hits soak into the SHELL (core hp untouched), and the break FLIPS the hue + swaps to the solid core",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const b = window.__bs; const applied = g.debugHitType('bastion', 3, (e) => e === b); return [applied, b.shell === 0, b.hp === 3, b.hue !== window.__bsHue0, b.texture.key.startsWith('bastionCore_'), !b.coreImg]; })()",
+    "expect": {
+     "equals": [
+      3,
+      true,
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "shot": "shots/e2e-m7-bastion-core.png"
+   },
+   {
+    "name": "the exposed core takes 3 more hits and dies",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const b = window.__bs; const applied = g.debugHitType('bastion', 3, (e) => e === b); return [applied, !b.active]; })()",
+    "expect": {
+     "equals": [
+      3,
+      true
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "M7: LANCER \u2014 parks, shows the 0.5s LINE telegraph, then charges along it at 3x (780 px/s)",
+  "viewport": "phone",
+  "query": "scene=Game&wave=12&seed=1&god=1&tutorial=0",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 32",
+    "timeout": 8000
+   },
+   {
+    "name": "a lancer settles into the formation (1 hp, parked \u2014 no dive-scheduler eligibility)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const l = g.enemies.group.getChildren().find((e) => e.active && e.type === 'lancer'); if (!l) return false; window.__lc = l; return [l.hp === 1, l.diveEligible === false]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "it opens the telegraph (state 'telegraph' with a locked direction)",
+    "waitFor": "window.__lc.active && window.__lc.state === 'telegraph' && !!window.__lc.lancerDir",
+    "timeout": 15000
+   },
+   {
+    "shot": "shots/e2e-m7-lancer-telegraph.png"
+   },
+   {
+    "name": "then it charges: state 'diving' with a linear velocity of exactly 780 px/s along the locked direction",
+    "waitFor": "window.__lc.state === 'diving'",
+    "timeout": 3000
+   },
+   {
+    "eval": "(() => { const l = window.__lc; const v = l.dive && l.dive.linear; if (!v) return false; const speed = Math.hypot(v.vx, v.vy); const dir0 = Math.atan2(window.__lc.lancerDir.vy, window.__lc.lancerDir.vx); const dir1 = Math.atan2(v.vy, v.vx); return [Math.abs(speed - 780) < 1, Math.abs(dir0 - dir1) < 0.001]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "shot": "shots/e2e-m7-lancer-charge.png"
+   }
+  ]
+ },
+ {
+  "name": "M7: WEAVER \u2014 fires slow sine curtains whose gap ALWAYS fits the ship (>= 64 px at every distance)",
+  "viewport": "phone",
+  "query": "scene=Game&wave=14&seed=1&god=1&tutorial=0",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 32",
+    "timeout": 8000
+   },
+   {
+    "name": "a weaver is in \u2014 2 base hp riding the M3 curve (wave 14: round(2 x 1.56) = 3), its own behavior",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const w = g.enemies.group.getChildren().find((e) => e.active && e.type === 'weaver'); if (!w) return false; window.__wv = w; return [w.hp === 3, w.behavior === 'weaver']; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "a curtain fires: sine-drifted bullets appear across the field",
+    "waitFor": "window.game.scene.getScene('Game').enemyBullets.group.getChildren().some((b) => b.active && b.sine)",
+    "timeout": 15000
+   },
+   {
+    "name": "every curtain's gap is at least the ship width (64 px clears even the Bulwark's 53 px body): the tightest neighbour pair in any one curtain >= 64, everywhere in flight",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const bs = g.enemyBullets.group.getChildren().filter((b) => b.active && b.sine); if (!bs.length) return false; const byCurtain = new Map(); for (const b of bs) { const list = byCurtain.get(b.sine.t0) || []; list.push(b); byCurtain.set(b.sine.t0, list); } let minGap = Infinity; for (const list of byCurtain.values()) { const xs = list.map((b) => b.x).sort((a, b) => a - b); for (let i = 1; i < xs.length; i++) minGap = Math.min(minGap, xs[i] - xs[i - 1]); } return [bs.length >= 4, minGap >= 64 - 0.01]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "shot": "shots/e2e-m7-weaver.png"
+   },
+   {
+    "name": "the sway carries the whole curtain (the bullets MOVE in x on their shared clock \u2014 the gap rides along, invariant)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const b = g.enemyBullets.group.getChildren().find((x) => x.active && x.sine); if (!b) return false; window.__wb = b; window.__wbx0 = b.x; return true; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "wait": 600
+   },
+   {
+    "eval": "(() => { const b = window.__wb; return !b.active || Math.abs(b.x - window.__wbx0) > 1; })()",
+    "expect": {
+     "equals": true
+    }
+   }
+  ]
+ },
+ {
+  "name": "M7: LANCER charge on desktop too (telegraph -> 780 px/s charge)",
+  "viewport": "desktop",
+  "query": "scene=Game&wave=12&seed=1&god=1&tutorial=0",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 32",
+    "timeout": 8000
+   },
+   {
+    "name": "telegraph opens, then the charge launches at 3x",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const l = g.enemies.group.getChildren().find((e) => e.active && e.type === 'lancer'); if (!l) return false; if (l.state === 'telegraph') { window.__lc = l; return true; } return false; })()",
+    "timeout": 15000
+   },
+   {
+    "waitFor": "window.__lc.state === 'diving'",
+    "timeout": 3000
+   },
+   {
+    "eval": "(() => { const v = window.__lc.dive && window.__lc.dive.linear; return v ? Math.abs(Math.hypot(v.vx, v.vy) - 780) < 1 : false; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "shot": "shots/e2e-m7-lancer-desktop.png"
+   }
+  ]
+ },
+ {
+  "name": "M7: wave 16 fields all four new types at once (desktop spawn check)",
+  "viewport": "desktop",
+  "query": "scene=Game&wave=16&seed=17&god=1&tutorial=0",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 32",
+    "timeout": 8000
+   },
+   {
+    "name": "binary, bastion, lancer and weaver are all present; the binaries pair up with opposite hues (an odd leftover may fly solo \u2014 by design the formation count never grows)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const ts = new Set(g.enemies.group.getChildren().filter((e) => e.active).map((e) => e.type)); const bs = g.enemies.group.getChildren().filter((e) => e.active && e.type === 'binary'); const paired = bs.filter((e) => e.pair && e.pair.pair === e && e.hue !== e.pair.hue).length; const unpaired = bs.filter((e) => !e.pair).length; return [['binary', 'bastion', 'lancer', 'weaver'].every((t) => ts.has(t)), paired % 2 === 0 && paired >= bs.length - 1 && unpaired <= 1]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "shot": "shots/e2e-m7-all-four.png"
+   }
+  ]
+ },
+ {
+  "name": "M7: first meeting pops a callout for each new type, one at a time, persisted to the save",
+  "viewport": "phone",
+  "query": "scene=Game&wave=16&seed=17&god=1&tutorial=0",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "name": "every new type gets met as the callouts drain (one at a time, 2.2 s each)",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return ['binary', 'bastion', 'lancer', 'weaver'].every((k) => g.calloutSeen.has(k)); })()",
+    "timeout": 40000
+   },
+   {
+    "name": "the met ids rode into the saved payload",
+    "eval": "(() => { const raw = localStorage.getItem('huebreaker.save.v2'); const met = raw ? JSON.parse(raw).metEnemies : null; return Array.isArray(met) && ['binary', 'bastion', 'lancer', 'weaver'].every((k) => met.includes(k)); })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "shot": "shots/e2e-m7-callout-all.png"
+   }
+  ]
+ },
+ {
+  "name": "M7: How To Play ENEMIES with ALL ids met still pages cleanly (phone 390x844)",
+  "viewport": "phone",
+  "query": "scene=HowTo",
+  "storage": {
+   "huebreaker.save.v2": "{\"version\":3,\"metEnemies\":[\"flinker\",\"guardian\",\"miner\",\"binary\",\"bastion\",\"lancer\",\"weaver\",\"elite\"]}"
+  },
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "waitFor": "window.game.scene.isActive('HowTo')",
+    "timeout": 2000
+   },
+   {
+    "name": "the section is wrapped and paged (3 pages of at most 8 visual lines, starters first)",
+    "eval": "(() => { const h = window.game.scene.getScene('HowTo'); return [h.enemyPages.length === 3, h.enemyPages.every((p) => p.length <= 8), h.enemyPages[0][0].startsWith('DIVER')]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "every line of every page sits inside the base and the section clears the TUTORIAL button",
+    "eval": "(() => { const h = window.game.scene.getScene('HowTo'); const canvasW = window.game.scale.canvas.width; const bx = Math.max(0, Math.floor((canvasW - 540) / 2)); const bad = []; const n = h.enemyPages.length; let lowest = -Infinity; for (let i = 0; i < n; i++) { h.enemyPageIndex = i; h.refreshEnemyPage(); for (const t of h.enemiesTexts) { if (t.x - t.width / 2 < bx || t.x + t.width / 2 > bx + 540) bad.push(t.text); lowest = Math.max(lowest, t.y + t.height / 2); } lowest = Math.max(lowest, h.enemiesPageText.y + h.enemiesPageText.height / 2); } const tutorialTop = h.tutorialButton.y - h.tutorialButton.height / 2; return [bad, lowest < tutorialTop]; })()",
+    "expect": {
+     "equals": [
+      [],
+      true
+     ]
+    }
+   },
+   {
+    "shot": "shots/e2e-m7-howto-phone.png"
+   }
+  ]
+ },
+ {
+  "name": "M7: How To Play ENEMIES with ALL ids met still pages cleanly (desktop 1280x800)",
+  "viewport": "desktop",
+  "query": "scene=HowTo",
+  "storage": {
+   "huebreaker.save.v2": "{\"version\":3,\"metEnemies\":[\"flinker\",\"guardian\",\"miner\",\"binary\",\"bastion\",\"lancer\",\"weaver\",\"elite\"]}"
+  },
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "waitFor": "window.game.scene.isActive('HowTo')",
+    "timeout": 2000
+   },
+   {
+    "name": "paged, inside the base, above the TUTORIAL button \u2014 and the pager flips with the arrow keys",
+    "eval": "(() => { const h = window.game.scene.getScene('HowTo'); const canvasW = window.game.scale.canvas.width; const bx = Math.max(0, Math.floor((canvasW - 540) / 2)); const bad = []; const n = h.enemyPages.length; let lowest = -Infinity; for (let i = 0; i < n; i++) { h.enemyPageIndex = i; h.refreshEnemyPage(); for (const t of h.enemiesTexts) { if (t.x - t.width / 2 < bx || t.x + t.width / 2 > bx + 540) bad.push(t.text); lowest = Math.max(lowest, t.y + t.height / 2); } lowest = Math.max(lowest, h.enemiesPageText.y + h.enemiesPageText.height / 2); } const tutorialTop = h.tutorialButton.y - h.tutorialButton.height / 2; const joined = h.enemyPages.flat().join('|'); return [n >= 2, bad, lowest < tutorialTop, joined.includes('BINARY'), joined.includes('WEAVER')]; })()",
+    "expect": {
+     "equals": [
+      true,
+      [],
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "eval": "window.game.scene.getScene('HowTo').enemyPageIndex = 0",
+    "expect": {
+     "equals": 0
+    }
+   },
+   {
+    "press": "ArrowRight"
+   },
+   {
+    "name": "the pager moved to page 2",
+    "eval": "window.game.scene.getScene('HowTo').enemyPageIndex === 1",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "shot": "shots/e2e-m7-howto-desktop.png"
+   }
+  ]
+ },
+ {
+  "name": "M7: How To Play ENEMIES with ALL ids met still pages cleanly (small 480x640)",
+  "viewport": "small",
+  "query": "scene=HowTo",
+  "storage": {
+   "huebreaker.save.v2": "{\"version\":3,\"metEnemies\":[\"flinker\",\"guardian\",\"miner\",\"binary\",\"bastion\",\"lancer\",\"weaver\",\"elite\"]}"
+  },
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "waitFor": "window.game.scene.isActive('HowTo')",
+    "timeout": 2000
+   },
+   {
+    "name": "same geometry guarantee at the smallest viewport",
+    "eval": "(() => { const h = window.game.scene.getScene('HowTo'); const canvasW = window.game.scale.canvas.width; const bx = Math.max(0, Math.floor((canvasW - 540) / 2)); const bad = []; const n = h.enemyPages.length; let lowest = -Infinity; for (let i = 0; i < n; i++) { h.enemyPageIndex = i; h.refreshEnemyPage(); for (const t of h.enemiesTexts) { if (t.x - t.width / 2 < bx || t.x + t.width / 2 > bx + 540) bad.push(t.text); lowest = Math.max(lowest, t.y + t.height / 2); } lowest = Math.max(lowest, h.enemiesPageText.y + h.enemiesPageText.height / 2); } const tutorialTop = h.tutorialButton.y - h.tutorialButton.height / 2; return [n === 3, bad, lowest < tutorialTop]; })()",
+    "expect": {
+     "equals": [
+      true,
+      [],
+      true
+     ]
+    }
+   }
+  ]
+ }
+]

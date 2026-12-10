@@ -24,9 +24,19 @@ test('the callout table matches DESIGN.md "v4-M7" verbatim', () => {
   assert.equal(ENEMY_CALLOUTS.miner, 'MINER — DROPS MINES. KEEP MOVING');
   assert.equal(ENEMY_CALLOUTS.elite,
     "ELITE — TOUGHER AND FASTER. IT'S WORTH IT");
-  // Exactly the four explained ids — no starters sneak a callout in.
+  // v5-M7: the four harder types join the explained table (DESIGN v5-M7);
+  // the v4-M7 lines above stay verbatim.
+  assert.equal(ENEMY_CALLOUTS.binary,
+    'BINARY — KILL BOTH FAST, OR ONE REBUILDS');
+  assert.equal(ENEMY_CALLOUTS.bastion,
+    'BASTION — FLIP HUE: SHELL FIRST, THEN CORE');
+  assert.equal(ENEMY_CALLOUTS.lancer, 'LANCER — SEE THE LINE? GET OFF IT');
+  assert.equal(ENEMY_CALLOUTS.weaver,
+    'WEAVER — ITS CURTAIN LEAVES A GAP. USE IT');
+  // Exactly the explained ids — no starters sneak a callout in.
   assert.deepEqual(Object.keys(ENEMY_CALLOUTS).sort(),
-    ['elite', 'flinker', 'guardian', 'miner']);
+    ['bastion', 'binary', 'elite', 'flinker', 'guardian', 'lancer',
+      'miner', 'weaver']);
 });
 
 test('starter rule: firstWave <= 5 is exactly the original six types', () => {
@@ -121,6 +131,8 @@ test('enemySectionLines: starters always, met non-starters in order', () => {
   assert.equal(starters.length, STARTER_ENEMY_IDS.length);
   assert.ok(starters.every((l) => !l.startsWith('FLINKER')
     && !l.startsWith('GUARDIAN') && !l.startsWith('MINER')
+    && !l.startsWith('BINARY') && !l.startsWith('BASTION')
+    && !l.startsWith('LANCER') && !l.startsWith('WEAVER')
     && !l.startsWith('ELITE')), 'a fresh save lists starters only');
 
   const some = enemySectionLines(['elite', 'flinker']);
@@ -129,8 +141,12 @@ test('enemySectionLines: starters always, met non-starters in order', () => {
   assert.deepEqual(some.slice(STARTER_ENEMY_IDS.length),
     [ENEMY_CALLOUTS.flinker, ENEMY_CALLOUTS.elite]);
 
-  // Full met list: trio in first-wave order, elite last.
-  const all = enemySectionLines(['miner', 'elite', 'guardian', 'flinker']);
+  // Full met list: every non-starter in CALLOUT_ORDER (v3-M5 trio, v5-M7
+  // quartet, elite last).
+  const all = enemySectionLines([
+    'miner', 'elite', 'guardian', 'flinker',
+    'binary', 'bastion', 'lancer', 'weaver',
+  ]);
   assert.deepEqual(all.slice(STARTER_ENEMY_IDS.length),
     CALLOUT_ORDER.map((id) => ENEMY_CALLOUTS[id]));
 

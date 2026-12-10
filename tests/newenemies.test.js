@@ -49,17 +49,23 @@ test('M5 types carry the DESIGN.md v3-M5 numbers', () => {
   }
 });
 
-test('typeMixFor fields the M5 trio from their first waves, capped by wave 9', () => {
+test('typeMixFor fields the M5 trio from their first waves, capped by wave 9; the v5-M7 quartet caps by 15', () => {
   assert.equal(typeMixFor(5).flinker, 0);
   assert.ok(typeMixFor(6).flinker > 0);
   assert.ok(typeMixFor(7).guardian > 0);
   assert.ok(typeMixFor(8).miner > 0);
-  // Caps land at wave 9: the mix (and economy) is stable from there on.
-  for (let w = 9; w <= 20; w++) {
-    assert.deepEqual(typeMixFor(w), typeMixFor(9));
+  // The M5 trio's caps land at wave 9 — but the v5-M7 quartet (binary 7,
+  // bastion 9, lancer 12, weaver 14) keeps the mix moving until wave 15
+  // (weaver's ramp), so the whole mix is stable from wave 16 on (intended
+  // behavior change, DESIGN v5-M7).
+  for (let w = 16; w <= 25; w++) {
+    assert.deepEqual(typeMixFor(w), typeMixFor(16));
   }
-  // And every M5 type actually appears in real picks from its first wave.
-  for (const [type, first] of [['flinker', 6], ['guardian', 7], ['miner', 8]]) {
+  // And every M5/M7 type actually appears in real picks from its first wave.
+  for (const [type, first] of [
+    ['flinker', 6], ['guardian', 7], ['miner', 8],
+    ['binary', 7], ['bastion', 9], ['lancer', 12], ['weaver', 14],
+  ]) {
     let seen = false;
     for (let seed = 0; seed < 40 && !seen; seed++) {
       const types = pickWaveTypes(32, first, makeRng(seed));

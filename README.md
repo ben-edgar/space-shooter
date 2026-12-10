@@ -377,10 +377,20 @@ Flinkers that flip hue every 2.5 s (a glow swells just before each flip);
 whose linked row-neighbor takes NO damage until the Guardian dies (follow
 the link line); **wide triangles** are Miners that hover high and drop hue
 carrying **mines** — shoot a mine in ITS hue to pop it, any other hue
-passes through. From wave 10, 12% of spawns roll
+passes through. Four more arrive from wave 7 (data in
+`src/logic/v5enemies.js`): **ringed orbs** fly in MAGENTA+CYAN **Binaries**
+joined by a thin beam — kill both within 1.5 s or the dead one REBUILDS at
+1 hp; **hex shells** are slow **Bastions** whose shell hue soaks hits (like
+a Guardian shield) over a core in the other hue, so you must flip hue
+mid-kill; **thin darts** are **Lancers** that park, draw a 0.5 s LINE
+TELEGRAPH and charge along it at ~3× cruise speed — see the line, get off
+it; and **broad moths** are **Weavers** that fire slow sine-wave bullet
+curtains that ALWAYS leave a gap you fit through (drift with it). From
+wave 8, elite spawns ramp from 12% to 30% (by wave 30):
 **Elites**: a pulsing white outline, double hp, double points, +50% drop
 chance and +2 shard value. Kills score by type (10 / 25 / 40 / 15 / 20 / 5 /
-30 / 45 / 35 points, elites ×2); the high score is kept locally.
+30 / 45 / 35 / 30 / 50 / 20 / 35 points, elites ×2); the high score is kept
+locally.
 
 | Key | Action |
 | --- | --- |

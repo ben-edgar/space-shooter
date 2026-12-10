@@ -31,9 +31,9 @@
   ]
  },
  {
-  "name": "M7: wave 8 on a fresh save pops the flinker/guardian/miner callouts ONE AT A TIME, persists metEnemies, and never repeats",
+  "name": "M7 (v5-M7 resseed): wave 8 on a fresh save pops the flinker/guardian/miner + binary callouts ONE AT A TIME, persists metEnemies, and never repeats; wave 9 adds the bastion debut callout (seed moved off 1: the v5-M7 mix reshuffled seed 1 out from under the flinker spec; seeds 1/3/7 each hide a type behind the ELITE callout — calloutKeyFor reports elites as 'elite', so the seed must field flinker, guardian, miner AND binary as plain spawns plus at least one elite somewhere)",
   "viewport": "phone",
-  "query": "scene=Game&wave=8&seed=1&god=1&tutorial=0",
+  "query": "scene=Game&wave=8&seed=4&god=1&tutorial=0",
   "steps": [
    {
     "wait": 800
@@ -46,8 +46,8 @@
     "timeout": 15000
    },
    {
-    "name": "the live callout carries a real table line for a real met id",
-    "eval": "(() => { const c = window.game.scene.getScene('Game').enemyCallout; const texts = ['FLINKER — IT FLIPS HUE. SHOOT ON THE MATCH', 'GUARDIAN — SHIELDS ITS ALLY. KILL IT FIRST', 'MINER — DROPS MINES. KEEP MOVING']; return [texts.includes(c.text), ['flinker', 'guardian', 'miner'].includes(c.key), c.label.visible === true]; })()",
+    "name": "the live callout carries a real table line for a real met id (v5-M7: binary debuts at wave 7, so it joins the queue)",
+    "eval": "(() => { const c = window.game.scene.getScene('Game').enemyCallout; const lines = { elite: 'ELITE — TOUGHER AND FASTER. IT\\'S WORTH IT', flinker: 'FLINKER — IT FLIPS HUE. SHOOT ON THE MATCH', guardian: 'GUARDIAN — SHIELDS ITS ALLY. KILL IT FIRST', miner: 'MINER — DROPS MINES. KEEP MOVING', binary: 'BINARY — KILL BOTH FAST, OR ONE REBUILDS' }; return [lines[c.key] === c.text, Object.keys(lines).includes(c.key), c.label.visible === true]; })()",
     "expect": {
      "equals": [
       true,
@@ -57,15 +57,15 @@
     }
    },
    {
-    "name": "ONE AT A TIME: while the first is live the rest wait in the queue — and v5-M3 (elites from wave 8) means seed 1's lineup also queues the ELITE callout: live + queued are exactly the four keys",
+    "name": "ONE AT A TIME: while the first is live the rest wait in the queue — v5-M3 (elites from wave 8) plus the v5-M7 binary debut means seed 4's lineup queues FIVE keys: live + queued together",
     "eval": "[window.game.scene.getScene('Game').enemyCallout.key, ...window.game.scene.getScene('Game').calloutQueue.map((q) => q.key)].sort().join(',')",
     "expect": {
-     "equals": "elite,flinker,guardian,miner"
+     "equals": "binary,elite,flinker,guardian,miner"
     }
    },
    {
-    "name": "all three types are marked met in the saved payload the moment they are queued",
-    "eval": "(() => { const raw = localStorage.getItem('huebreaker.save.v2'); const met = raw ? JSON.parse(raw).metEnemies : null; return Array.isArray(met) && ['flinker', 'guardian', 'miner'].every((k) => met.includes(k)); })()",
+    "name": "all four types are marked met in the saved payload the moment they are queued",
+    "eval": "(() => { const raw = localStorage.getItem('huebreaker.save.v2'); const met = raw ? JSON.parse(raw).metEnemies : null; return Array.isArray(met) && ['flinker', 'guardian', 'miner', 'binary'].every((k) => met.includes(k)); })()",
     "expect": {
      "equals": true
     }
@@ -86,8 +86,8 @@
     "timeout": 5000
    },
    {
-    "name": "the second callout took its turn: two entries left in the queue (the four: 3 types + elite)",
-    "eval": "window.game.scene.getScene('Game').calloutQueue.length === 2",
+    "name": "the second callout took its turn: three entries left in the queue (the five: 4 types + elite)",
+    "eval": "window.game.scene.getScene('Game').calloutQueue.length === 3",
     "expect": {
      "equals": true
     }
@@ -101,23 +101,29 @@
     "press": "1"
    },
    {
-    "name": "wave 9 fields flinkers/guardians/miners AGAIN",
+    "name": "wave 9 fields flinkers/guardians/miners AGAIN — plus the v5-M7 BASTION debut (wave 9 is its first wave)",
     "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 32",
     "timeout": 30000
    },
    {
-    "name": "let the wave-8 callout chain (now four: 3 types + elite) fully drain first — the last queued entries may still be mid-handover when wave 9 launches",
+    "name": "the already-met types queue NOTHING new, but the bastion debut queues its first callout",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const keys = [g.enemyCallout ? g.enemyCallout.key : null, ...g.calloutQueue.map((q) => q.key)]; return keys.includes('bastion'); })()",
+    "timeout": 25000
+   },
+   {
+    "name": "let the whole chain (five from wave 8 + the bastion debut) fully drain",
     "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.enemyCallout === null && g.calloutQueue.length === 0; })()",
-    "timeout": 20000
+    "timeout": 30000
    },
    {
     "wait": 3200
    },
    {
-    "name": "the same types spawn again but NO callout shows and nothing new is queued",
-    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.waveNumber >= 9, g.enemyCallout === null, g.calloutQueue.length === 0, g.calloutSeen.size === 4]; })()",
+    "name": "six ids are met now (4 wave-8 types + elite + bastion) and NOTHING re-shows: a second wave 9 fields the same types silently",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.waveNumber >= 9, g.enemyCallout === null, g.calloutQueue.length === 0, g.calloutSeen.size === 6, ['flinker', 'guardian', 'miner', 'binary', 'elite', 'bastion'].every((k) => g.calloutSeen.has(k))]; })()",
     "expect": {
      "equals": [
+      true,
       true,
       true,
       true,

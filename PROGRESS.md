@@ -1,8 +1,31 @@
 # PROGRESS
 
-**Where I am (updated after every milestone):** M1–M6 done (checkpoint
-full suite 231/231). Next: M7 (harder enemy types: BINARY, BASTION,
-LANCER, WEAVER).
+**Where I am (updated after every milestone):** M1–M7 done. Next: M8
+(five new bosses + the boss progress bar) — one worker task per boss pair,
+then the bar, then checkpoint-adjacent review; M9 closes with a checkpoint.
+
+## M7 — harder enemy types (DONE)
+
+- Four new types (DESIGN v5-M7 contract, ids additive): BINARY (linked
+  M+C orbs, beam; kill both within 1.5 s or the downed one rebuilds at
+  1 hp, wave 7), BASTION (3-hp shell over an opposite-hue 3-hp core, flip
+  mid-kill, soaks like a Guardian shield, wave 9), LANCER (1-hp dart,
+  parks, 0.5 s solid-line telegraph, 3× charge, wave 12), WEAVER (2-hp
+  moth, sine-wave bullet curtains with a guaranteed ≥ ship-width gap,
+  wave 14). Pure rules in src/logic/v5enemies.js (15 unit tests); fixed
+  sfx per type; callouts + How To Play lines (pager 3/3 at phone size);
+  mix ramps like v3-M5's; hp rides the M3 curve; kamikaze self-launch now
+  honors the diver cap too.
+- Reviewer: contract/saves/determinism/fairness all pass. Fixes by the
+  orchestrator: the pair-clear partner now gets FULL kill credit (points,
+  drop roll, chain step, killsByType — it paid like one kill before,
+  combat.js creditDownedPartner); README elite line updated to the M3
+  rule (was stale: "wave 10, 12%") + new points; the chain-spec reseed
+  (5→2, mix shuffle) documented in-spec.
+- Checks: 683 unit tests; worker's related run 177/178 (one flake fixed
+  in-spec, 12/12 after); post-fix sweep 28/28 (newenemies, enemy-callouts,
+  chain, shards, stats, m4-flip). Screenshots: all four enemies + callout
+  + busy wave-16 phone, looked at.
 
 ## M6 — nicer wave end + a great soundtrack (DONE, checkpoint passed)
 

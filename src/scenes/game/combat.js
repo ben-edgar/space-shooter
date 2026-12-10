@@ -26,6 +26,8 @@ import {
   chainScoreMul, chainDropBonus,
 } from './chain.js';
 import { FROST_TINT } from '../../entities/enemies/constants.js';
+import { bastionCoreTextureKey } from '../../entities/enemies/textures.js';
+import { playSfxInScene } from '../../audio/Sfx.js';
 
 // Wrong-hue spark retrigger gate: one flicker per this many ms per bullet,
 // so a bullet lingering inside a pass-through enemy doesn't strobe.
@@ -169,6 +171,20 @@ export function damageEnemy(scene, enemy, dmg = 1, crit = false) {
     flashEnemy(scene, enemy);
     return true; // the hit LANDED (on the shield); the core is untouched
   }
+  // Bastion shell (v5-M7): the shell SOAKS every damage instance that
+  // reaches here (matching shots land on it; wrong-hue shots never arrive —
+  // the hue rule already passed them through). At 0 the shell BREAKS: the
+  // enemy's hue FLIPS to the core's (the matching rule now reads the core —
+  // the player must flip mid-kill) and the sprite swaps to the solid core
+  // texture. The shell is a pure hp buffer over the core, exactly the
+  // guardian shield's shape — see GUARDIAN_SHIELD_HP in enemyTypes.js.
+  if (enemy.type === 'bastion' && (enemy.shell ?? 0) > 0) {
+    enemy.shell = Math.max(0, enemy.shell - dmg);
+    applyFrost(scene, enemy);
+    flashEnemy(scene, enemy);
+    if (enemy.shell === 0) breakBastionShell(scene, enemy);
+    return true; // the hit LANDED (on the shell); the core is untouched
+  }
   // Frost Rounds (v3 M3): matching hits chill the enemy as they land.
   applyFrost(scene, enemy);
   const hpBefore = enemy.hp; // v5-M4 Overflow: the overkill measure
@@ -184,6 +200,41 @@ export function damageEnemy(scene, enemy, dmg = 1, crit = false) {
     }
     if (crit) critFlash(scene, enemy.x, enemy.y);
     return true;
+  }
+  // v5-M7 BINARY: a lethal hit on a linked orb DOWNS it instead of
+  // destroying it while the pair still owes a rebuild (the DESIGN rule):
+  // the partner must die within BINARY_REBUILD_MS or this orb REVIVES at
+  // 1 hp (behavior.js ticks the window on its own clamped clock). Killing
+  // the partner INSIDE the window destroys both for good; once the rebuild
+  // has happened (rebuilt flag) every later kill is final. An unpaired orb
+  // (the odd leftover of pairBinaryOrbs) skips all of this and dies plainly.
+  if (enemy.type === 'binary' && enemy.pair) {
+    const p = enemy.pair;
+    if (p.active && p.state === 'down') {
+      // The window was HIT: the pair is cleared for good — the downed orb
+      // goes with this kill (no second rebuild, ever). v5-M7 review fix:
+      // the partner is the SECOND kill of the pair and gets its own credit
+      // (killsByType, chain step, drop roll, points) — a pair-clear used to
+      // pay like a single kill. It skips the dmg-dependent payouts (no
+      // overkill exists on a 0-hp orb) and the flip-reward notes (the
+      // primary kill carries them); its kill sound rides enemies.kill.
+      p.pair = null;
+      enemy.pair = null;
+      enemy.rebuilt = true;
+      creditDownedPartner(scene, p);
+    } else if (!enemy.rebuilt && p.active) {
+      // First kill of the pair: this orb goes DOWN (hp 0, not destroyed)
+      // and the 1.5 s window opens on its own down clock.
+      enemy.rebuilt = true;
+      p.rebuilt = true;
+      enemy.hp = 0;
+      enemy.down = true;
+      enemy.state = 'down';
+      enemy.downT = 0;
+      enemy.setAlpha(0.35);
+      playSfxInScene(scene, 'enemyBinary');
+      return true;
+    }
   }
   // Juice: shooting a diver down right next to the ship is a big moment —
   // a short shake for that case only (never on formation kills).
@@ -261,6 +312,63 @@ export function damageEnemy(scene, enemy, dmg = 1, crit = false) {
   applyOverflow(scene, enemy, Math.max(0, dmg - hpBefore));
   if (crit) critFlash(scene, dropX, dropY);
   return true; // the kill landed
+}
+
+/**
+ * v5-M7 review fix: the BINARY pair-clear pays the downed partner as the
+ * second kill of the pair — its own kill-credit (runStats, chain step,
+ * drop roll on the SAME seeded channel, points + popup), then the kill
+ * itself (sound rides enemies.kill). Deliberately skips the dmg-dependent
+ * payouts (a 0-hp orb has no overkill) and the flip-reward notes (the
+ * primary kill carries them), so a pair-clear pays like TWO kills.
+ * @param {import('../Game.js').default} scene
+ * @param {object} p the downed partner (active, state 'down', hp 0)
+ */
+function creditDownedPartner(scene, p) {
+  if (scene.runStats) {
+    scene.runStats.killsByType[p.type]
+      = (scene.runStats.killsByType[p.type] ?? 0) + 1;
+  }
+  noteChainKill(scene, p.x, p.y);
+  dropMarks(scene, p);
+  scene.enemies.kill(p);
+  const eff = scene.runEffects;
+  const mods = mergeDropMods(eff, scene.permDropMods);
+  mods.dropBonus += chainDropBonus(scene);
+  const amount = eff.dropAll
+    ? 1
+    : rollDrop(p.type, scene.dropRng, { ...mods, elite: p.elite === true });
+  const waveDropMul = modifierEffects(scene.waveModifier)?.dropMul ?? 1;
+  if (amount > 0) {
+    scene.shardPickups.spawn(
+      p.x, p.y,
+      Math.max(1, Math.round(amount * (eff.shardMul ?? 1) * waveDropMul)));
+  }
+  const points = Math.max(1, Math.round(
+    effectiveStats(p.type, p.elite === true).points
+    * (eff.scoreMul ?? 1) * chainScoreMul(scene)));
+  scene.score += points;
+  scene.scoreText.setText(`SCORE ${scene.score}`);
+  spawnScorePopup(scene, p.x, p.y, points, p.type);
+}
+
+/**
+ * v5-M7: the bastion's shell just broke — the enemy's hue FLIPS to the
+ * core's (matching now means the OTHER hue: the mid-kill flip the DESIGN
+ * asks for), the core overlay goes away, the sprite becomes the solid core
+ * texture and the break lands with a ring + the bastion thud.
+ * @param {import('../Game.js').default} scene
+ * @param {object} enemy the bastion (shell at 0)
+ */
+function breakBastionShell(scene, enemy) {
+  enemy.hue = flipHue(enemy.hue);
+  if (enemy.coreImg && !enemy.coreImg.destroyed) {
+    enemy.coreImg.destroy();
+  }
+  enemy.coreImg = null;
+  enemy.setTexture(bastionCoreTextureKey(enemy.hue));
+  scene.enemies.expandRing(enemy.x, enemy.y, enemy.hue, 3.4, 380);
+  playSfxInScene(scene, 'enemyBastion');
 }
 
 /**
@@ -410,11 +518,14 @@ export function debugKillN(scene, n = 1) {
   for (const e of [...scene.enemies.group.getChildren()]) {
     if (killed >= n) break;
     if (!e.active || e.hp <= 0) continue;
-    // One lethal hit — except a guardian's shield soaks it first (v3 M5):
-    // keep hitting until the shield falls. A blocked hit (a living
-    // guardian's linked ally) leaves the enemy alive: it just isn't killed.
+    // One lethal hit — except a guardian's shield or a bastion's shell
+    // soaks it first (v3 M5 / v5-M7): keep hitting until the layer falls.
+    // A blocked hit (a living guardian's linked ally) leaves the enemy
+    // alive: it just isn't killed.
     let guard = 0;
-    while (e.active && e.hp + (e.type === 'guardian' ? (e.shield ?? 0) : 0) > 0
+    while (e.active
+      && e.hp + (e.type === 'guardian' ? (e.shield ?? 0) : 0)
+        + (e.type === 'bastion' ? (e.shell ?? 0) : 0) > 0
       && guard < 8) {
       if (!damageEnemy(scene, e, e.hp)) break;
       guard += 1;

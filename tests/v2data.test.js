@@ -45,7 +45,7 @@ test('statsFor falls back to diver for unknown ids', () => {
 });
 
 test('type mix: wave 1 is all divers, tougher types arrive on schedule', () => {
-  assert.deepEqual(typeMixFor(1), { diver: 60, sniper: 0, tank: 0, splitter: 0, kamikaze: 0, flinker: 0, guardian: 0, miner: 0, splitling: 0 });
+  assert.deepEqual(typeMixFor(1), { diver: 60, sniper: 0, tank: 0, splitter: 0, kamikaze: 0, flinker: 0, guardian: 0, miner: 0, binary: 0, bastion: 0, lancer: 0, weaver: 0, splitling: 0 });
   assert.ok(typeMixFor(2).sniper > 0);
   assert.equal(typeMixFor(2).tank, 0);
   assert.ok(typeMixFor(3).tank > 0);
@@ -58,6 +58,15 @@ test('type mix: wave 1 is all divers, tougher types arrive on schedule', () => {
   assert.ok(typeMixFor(7).guardian > 0);
   assert.equal(typeMixFor(7).miner, 0);
   assert.ok(typeMixFor(8).miner > 0);
+  // v5-M7: the harder quartet arrives on its DESIGN schedule (7/9/12/14).
+  assert.equal(typeMixFor(6).binary, 0);
+  assert.ok(typeMixFor(7).binary > 0);
+  assert.equal(typeMixFor(8).bastion, 0);
+  assert.ok(typeMixFor(9).bastion > 0);
+  assert.equal(typeMixFor(11).lancer, 0);
+  assert.ok(typeMixFor(12).lancer > 0);
+  assert.equal(typeMixFor(13).weaver, 0);
+  assert.ok(typeMixFor(14).weaver > 0);
   // divers thin out but never vanish
   assert.ok(typeMixFor(20).diver > 0);
   assert.ok(typeMixFor(20).tank >= typeMixFor(3).tank);

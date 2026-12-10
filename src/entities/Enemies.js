@@ -32,6 +32,18 @@ import {
 import { relayoutFormation } from './enemies/relayoutMgr.js';
 import { boomKillFx, expandRing } from './enemies/deathFx.js';
 
+/**
+ * v5-M7: the per-type signature sound layered over the chain-pitched
+ * explosion on every kill of a new type (fixed entries in
+ * src/logic/sfxParams.js — never randomized).
+ */
+const ENEMY_KILL_SFX = {
+  binary: 'enemyBinary',
+  bastion: 'enemyBastion',
+  lancer: 'enemyLancer',
+  weaver: 'enemyWeaver',
+};
+
 // Kept exported from here for backwards compatibility (M2 split): the
 // texture builders moved to ./enemies/textures.js.
 export {
@@ -208,7 +220,21 @@ export default class Enemies {
       enemy.linkedFrom.linkedAlly = null;
       enemy.linkedFrom = null;
     }
-    for (const key of ['eliteRing', 'shieldRing']) {
+    // v5-M7 binary: a destroyed orb unlinks its partner for good (no more
+    // "the other half" to rebuild toward). The pair-clear path in combat.js
+    // already nulled both refs before calling kill(); this covers every
+    // OTHER destruction path (ram, debug seams, shockwave).
+    if (enemy.type === 'binary' && enemy.pair) {
+      const p = enemy.pair;
+      enemy.pair = null;
+      if (p.active) {
+        // Remember where the beam's other end was: the death effect (which
+        // runs below, after the unlink) pops a ring at it too.
+        enemy.pairFx = { x: p.x, y: p.y, hue: p.hue };
+        p.pair = null;
+      }
+    }
+    for (const key of ['eliteRing', 'shieldRing', 'coreImg']) {
       const ring = enemy[key];
       if (ring) {
         this.scene.tweens.killTweensOf(ring);
@@ -234,6 +260,9 @@ export default class Enemies {
     // (cap +12). The chain was already incremented by noteChainKill in
     // the damage pipeline before kill() runs.
     playSfxInScene(this.scene, 'explosion', killPitchSemisOf(this.scene));
+    // v5-M7: the new types layer their own fixed signature over the boom.
+    const killSfx = ENEMY_KILL_SFX[enemy.type];
+    if (killSfx) playSfxInScene(this.scene, killSfx);
     enemy.destroy();
   }
 

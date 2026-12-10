@@ -23,7 +23,7 @@
    },
    {
     "name": "every enemy's hp matches the DESIGN table: round(base x 2.12) for normal, round(base x 2 x 2.12) for elites (diver 2/4, sniper+flinker+miner 4/8, guardian 6/13, tank 8/17)",
-    "eval": "(() => { const base = { diver: 1, splitling: 1, sniper: 2, kamikaze: 1, tank: 4, splitter: 1, flinker: 2, guardian: 3, miner: 2 }; const mul = 1 + 0.08 * (21 - 7); return window.game.scene.getScene('Game').enemies.group.getChildren().filter((e) => e.active).every((e) => e.hp === Math.max(1, Math.round(base[e.type] * (e.elite ? 2 : 1) * mul))); })()",
+    "eval": "(() => { const base = { diver: 1, splitling: 1, sniper: 2, kamikaze: 1, tank: 4, splitter: 1, flinker: 2, guardian: 3, miner: 2, binary: 2, bastion: 3, lancer: 1, weaver: 2 }; const mul = 1 + 0.08 * (21 - 7); return window.game.scene.getScene('Game').enemies.group.getChildren().filter((e) => e.active).every((e) => e.hp === Math.max(1, Math.round(base[e.type] * (e.elite ? 2 : 1) * mul))); })()",
     "expect": {
      "equals": true
     }
@@ -52,7 +52,7 @@
     "timeout": 8000
    },
    {
-    "eval": "(() => { const g = window.game.scene.getScene('Game'); const base = { diver: 1, splitling: 1, sniper: 2, kamikaze: 1, tank: 4, splitter: 1, flinker: 2, guardian: 3, miner: 2 }; const mul = 1 + 0.08 * (21 - 7); const sq = g.enemies.group.getChildren().filter((e) => e.active && e.squad); return [sq.length === 5, sq.every((e) => e.hp === Math.max(1, Math.round(base[e.type] * (e.elite ? 2 : 1) * mul))), g.squadState.launched === 1, window.__squadLog.length === 1 && window.__squadLog[0][0] === 5]; })()",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const base = { diver: 1, splitling: 1, sniper: 2, kamikaze: 1, tank: 4, splitter: 1, flinker: 2, guardian: 3, miner: 2, binary: 2, bastion: 3, lancer: 1, weaver: 2 }; const mul = 1 + 0.08 * (21 - 7); const sq = g.enemies.group.getChildren().filter((e) => e.active && e.squad); return [sq.length === 5, sq.every((e) => e.hp === Math.max(1, Math.round(base[e.type] * (e.elite ? 2 : 1) * mul))), g.squadState.launched === 1, window.__squadLog.length === 1 && window.__squadLog[0][0] === 5]; })()",
     "expect": {
      "equals": [
       true,
@@ -113,7 +113,7 @@
    },
    {
     "name": "every enemy's hp matches the DESIGN curve at wave 21",
-    "eval": "(() => { const base = { diver: 1, splitling: 1, sniper: 2, kamikaze: 1, tank: 4, splitter: 1, flinker: 2, guardian: 3, miner: 2 }; const mul = 1 + 0.08 * (21 - 7); return window.game.scene.getScene('Game').enemies.group.getChildren().filter((e) => e.active).every((e) => e.hp === Math.max(1, Math.round(base[e.type] * (e.elite ? 2 : 1) * mul))); })()",
+    "eval": "(() => { const base = { diver: 1, splitling: 1, sniper: 2, kamikaze: 1, tank: 4, splitter: 1, flinker: 2, guardian: 3, miner: 2, binary: 2, bastion: 3, lancer: 1, weaver: 2 }; const mul = 1 + 0.08 * (21 - 7); return window.game.scene.getScene('Game').enemies.group.getChildren().filter((e) => e.active).every((e) => e.hp === Math.max(1, Math.round(base[e.type] * (e.elite ? 2 : 1) * mul))); })()",
     "expect": {
      "equals": true
     }
@@ -131,7 +131,7 @@
     "timeout": 8000
    },
    {
-    "eval": "(() => { const g = window.game.scene.getScene('Game'); const base = { diver: 1, splitling: 1, sniper: 2, kamikaze: 1, tank: 4, splitter: 1, flinker: 2, guardian: 3, miner: 2 }; const mul = 1 + 0.08 * (21 - 7); const sq = g.enemies.group.getChildren().filter((e) => e.active && e.squad); return [sq.length === 5, sq.every((e) => e.hp === Math.max(1, Math.round(base[e.type] * (e.elite ? 2 : 1) * mul)))]; })()",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const base = { diver: 1, splitling: 1, sniper: 2, kamikaze: 1, tank: 4, splitter: 1, flinker: 2, guardian: 3, miner: 2, binary: 2, bastion: 3, lancer: 1, weaver: 2 }; const mul = 1 + 0.08 * (21 - 7); const sq = g.enemies.group.getChildren().filter((e) => e.active && e.squad); return [sq.length === 5, sq.every((e) => e.hp === Math.max(1, Math.round(base[e.type] * (e.elite ? 2 : 1) * mul)))]; })()",
     "expect": {
      "equals": [
       true,

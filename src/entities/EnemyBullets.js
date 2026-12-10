@@ -114,6 +114,10 @@ export default class EnemyBullets {
     bullet.dodgeRolled = false;
     bullet.dodged = false;
     bullet.setAlpha(1);
+    // v5-M7 weaver curtains: pooled sprites must never inherit a stale
+    // sine drift — fire() clears it; the weaver sets bullet.sine itself
+    // right after (see maneuvers.fireWeaverCurtain).
+    bullet.sine = null;
     return bullet;
   }
 
@@ -136,9 +140,20 @@ export default class EnemyBullets {
     // small grace past each edge): the starfield-only margin around the
     // field is not play space.
     const field = playfieldOf(this.scene);
+    const now = this.scene.time.now;
     // Iterate a copy: destroy() can mutate the group mid-iteration.
     for (const b of [...this.group.getChildren()]) {
       if (!b.active) continue;
+      // v5-M7 weaver curtains: a bullet with a sine drift sways on its own
+      // clock. vx stays 0 (the physics body never moves it in x) and EVERY
+      // bullet of one curtain shares t0/period/amp, so the whole row shifts
+      // by the SAME offset and the gap width is invariant (guarantee lives
+      // in src/logic/v5enemies.js, unit-tested).
+      if (b.sine) {
+        const t = now - b.sine.t0;
+        b.x = b.sine.baseX
+          + (b.sine.amp ?? 0) * Math.sin((2 * Math.PI * t) / b.sine.periodMs);
+      }
       if (b.y > field.bottom + 16 || b.y < field.y - 16
         || b.x < field.x - 16 || b.x > field.right + 16) {
         b.destroy();

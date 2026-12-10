@@ -24,6 +24,10 @@ const TYPE_SIZES = {
   flinker: 20, // hollow diamond (v3 M5)
   guardian: 28, // hex inside a shield ring (v3 M5)
   miner: 26, // wide triangle (v3 M5)
+  binary: 18, // linked orb: bright ring around a bright core (v5-M7)
+  bastion: 30, // hex SHELL (ring + inner webbing) over a core (v5-M7)
+  lancer: 20, // thin elongated dart (v5-M7)
+  weaver: 30, // broad moth: two wing fans over a body (v5-M7)
 };
 
 /** Texture key for one type+hue pair (generated on demand, both hues eager). */
@@ -158,6 +162,79 @@ const SHAPES = {
     g.fillStyle(0x05010f, 1);
     g.fillRect(cx - 4, s * 0.3 + 2, 8, 4);
   },
+  // v5 M7 -------------------------------------------------------------
+  binary(g, s, hue, stroke) {
+    const cx = s / 2;
+    // A LINK NODE: bright filled core inside a thick hue ring with a dark
+    // gap between — the two ends of the beam read as circuit nodes.
+    g.lineStyle(2.5, hue, 1);
+    g.strokeCircle(cx, cx, s / 2 - 2);
+    g.lineStyle(1, stroke, 0.9);
+    g.strokeCircle(cx, cx, s / 2 - 0.5);
+    g.fillStyle(hue, 1);
+    g.fillCircle(cx, cx, s * 0.22);
+    g.fillStyle(0xffffff, 0.9);
+    g.fillCircle(cx, cx, s * 0.1);
+  },
+  bastion(g, s, hue, stroke) {
+    const cx = s / 2;
+    const r = s / 2 - 2;
+    const pts = [];
+    for (let i = 0; i < 6; i++) {
+      const a = (Math.PI / 3) * i - Math.PI / 2;
+      pts.push({ x: cx + r * Math.cos(a), y: cx + r * Math.sin(a) });
+    }
+    // A SHELL, not a hull: a thick hex BAND with a dark vault inside (the
+    // core image rides the dark centre) and webbing spokes. When the shell
+    // breaks the sprite swaps to the solid bastionCore texture (other hue).
+    g.lineStyle(s * 0.16, hue, 1);
+    g.strokePoints(pts, true);
+    g.lineStyle(1.5, stroke, 1);
+    g.strokePoints(pts, true);
+    // Webbing: faint spokes from the rim to the centre.
+    g.lineStyle(1, hue, 0.45);
+    for (const p of pts) g.lineBetween(cx, cx, p.x, p.y);
+    g.fillStyle(0x05010f, 0.55);
+    g.fillCircle(cx, cx, s * 0.2);
+  },
+  lancer(g, s, hue, stroke) {
+    const cx = s / 2;
+    // THIN ELONGATED dart: a narrow needle pointing down — visibly thinner
+    // and longer-looking than the kamikaze's swept arrow.
+    const pts = [
+      { x: cx, y: s - 1 }, { x: cx + s * 0.16, y: s * 0.3 },
+      { x: cx, y: 1 }, { x: cx - s * 0.16, y: s * 0.3 },
+    ];
+    g.fillStyle(hue, 1);
+    g.fillPoints(pts, true);
+    g.lineStyle(1.5, stroke, 1);
+    g.strokePoints(pts, true);
+    g.fillStyle(0xffffff, 0.85);
+    g.fillCircle(cx, s * 0.32, 1.6);
+  },
+  weaver(g, s, hue, stroke) {
+    const cx = s / 2;
+    // BROAD MOTH: two wide wing fans swept back over a slim central body.
+    for (const dir of [-1, 1]) {
+      const wing = [
+        { x: cx, y: s * 0.3 },
+        { x: cx + dir * (s / 2 - 1), y: s * 0.12 },
+        { x: cx + dir * (s * 0.34), y: s * 0.62 },
+        { x: cx, y: s * 0.52 },
+      ];
+      g.fillStyle(hue, 0.9);
+      g.fillPoints(wing, true);
+      g.lineStyle(1.5, stroke, 1);
+      g.strokePoints(wing, true);
+    }
+    // Body: a slim vertical bar down the middle, nose pointing down.
+    g.fillStyle(0x05010f, 1);
+    g.fillRect(cx - 2, s * 0.18, 4, s * 0.62);
+    g.fillStyle(hue, 1);
+    g.fillRect(cx - 1.2, s * 0.2, 2.4, s * 0.56);
+    g.fillStyle(0xffffff, 0.9);
+    g.fillCircle(cx, s * 0.78, 1.8);
+  },
 };
 
 function buildEnemyTypeTexture(scene, type, hue, marked = false) {
@@ -209,11 +286,48 @@ function drawBodySigil(g, s, sigil) {
   }
 }
 
+/**
+ * v5-M7 bastion CORE texture: a solid filled hex in the CORE's hue — the
+ * exposed core once the shell breaks (the sprite swaps to this key, and
+ * the shell-phase core overlay image rides it while the shell holds).
+ * Idempotent; built alongside the enemy textures.
+ * @param {Phaser.Scene} scene
+ */
+export function bastionCoreTextureKey(hue) {
+  return `bastionCore_${hue === HUE_CYAN ? 'c' : 'm'}`;
+}
+
+export function buildBastionCoreTexture(scene) {
+  for (const hue of [HUE_MAGENTA, HUE_CYAN]) {
+    const key = bastionCoreTextureKey(hue);
+    if (scene.textures.exists(key)) continue;
+    const s = TYPE_SIZES.bastion - 8; // a touch smaller than the shell
+    const c = s / 2;
+    const g = scene.make.graphics({ x: 0, y: 0, add: false });
+    g.fillStyle(hue, 0.16);
+    g.fillCircle(c, c, s / 2);
+    const pts = [];
+    for (let i = 0; i < 6; i++) {
+      const a = (Math.PI / 3) * i - Math.PI / 2;
+      pts.push({ x: c + (s / 2 - 1) * Math.cos(a), y: c + (s / 2 - 1) * Math.sin(a) });
+    }
+    g.fillStyle(hue, 1);
+    g.fillPoints(pts, true);
+    g.lineStyle(1.5, HUE_STYLES[hue].stroke, 1);
+    g.strokePoints(pts, true);
+    g.fillStyle(0x05010f, 1);
+    g.fillCircle(c, c, 3);
+    g.generateTexture(key, s, s);
+    g.destroy();
+  }
+}
+
 export function buildEnemyTexture(scene) {
   for (const type of Object.keys(TYPE_SIZES)) {
     buildEnemyTypeTexture(scene, type, HUE_MAGENTA);
     buildEnemyTypeTexture(scene, type, HUE_CYAN);
   }
+  buildBastionCoreTexture(scene);
 }
 
 /**

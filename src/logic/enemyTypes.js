@@ -14,6 +14,10 @@ export const ENEMY_TYPES = [
   'flinker', // v3 M5: hue-flipping diamond (wave 6+)
   'guardian', // v3 M5: shielded hex whose ally is unkillable (wave 7+)
   'miner', // v3 M5: hovers high and drops mines (wave 8+)
+  'binary', // v5-M7: linked M+C pair, rebuilds unless both die in 1.5 s (7+)
+  'bastion', // v5-M7: hex shell over a core, flip hue mid-kill (9+)
+  'lancer', // v5-M7: stops, telegraphs a line, charges at 3x (12+)
+  'weaver', // v5-M7: slow moth firing sine curtains with a gap (14+)
 ];
 
 /**
@@ -65,6 +69,28 @@ export const ENEMY_STATS = {
   miner: {
     hp: 2, points: 35, dropChance: 0.35, shardValue: 2,
     firstWave: 8, behavior: 'miner',
+  },
+  // --- v5 M7 (DESIGN.md "v5-M7") ---------------------------------------------
+  binary: {
+    // ONE orb of the linked pair: 2 hp each. Killing one opens the 1.5 s
+    // rebuild window (src/logic/v5enemies.js) — kill the partner inside it
+    // or the downed orb comes back at 1 hp.
+    hp: 2, points: 30, dropChance: 0.3, shardValue: 2,
+    firstWave: 7, behavior: 'binary',
+  },
+  bastion: {
+    // CORE hp 3 BEHIND a 3 hp shell (BASTION_SHELL_HP, wave-curve scaled
+    // like every hp) — 6 hits total, and the hue FLIPS between the phases.
+    hp: 3, points: 50, dropChance: 0.35, shardValue: 2,
+    firstWave: 9, behavior: 'bastion',
+  },
+  lancer: {
+    hp: 1, points: 20, dropChance: 0.3, shardValue: 2,
+    firstWave: 12, behavior: 'lancer',
+  },
+  weaver: {
+    hp: 2, points: 35, dropChance: 0.35, shardValue: 2,
+    firstWave: 14, behavior: 'weaver',
   },
 };
 
@@ -262,6 +288,13 @@ export function typeMixFor(wave) {
     flinker: ramp(6, 6),
     guardian: ramp(7, 6),
     miner: ramp(8, 7),
+    // v5-M7: the four harder types ramp in at their DESIGN first waves and
+    // cap a couple of waves later (same ramp pattern — the mix, and the
+    // economy plateau, is stable again from wave 16 on).
+    binary: ramp(7, 6),
+    bastion: ramp(9, 6),
+    lancer: ramp(12, 6),
+    weaver: ramp(14, 7),
     splitling: 0, // only spawned by a splitter's death, never in a wave
   };
 }

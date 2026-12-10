@@ -36,6 +36,15 @@ export const SFX = {
   // v4-M4: the ability came off cooldown mid-run — a soft rising chime,
   // deliberately softer than a purchase and distinct from every pickup.
   abilityReady: { algorithm: 'powerUp', vol: 0.28 },
+  // v5-M7: one fixed signature sound per new enemy type (the params live
+  // in src/logic/sfxParams.js — never randomized). Binary plays on a pair
+  // kill/rebuild, bastion when its shell breaks, lancer when a charge
+  // launches, weaver when a curtain fires — plus layered on every kill of
+  // the type (Enemies.kill).
+  enemyBinary: { algorithm: 'tone', vol: 0.3 },
+  enemyBastion: { algorithm: 'hitHurt', vol: 0.4 },
+  enemyLancer: { algorithm: 'laserShoot', vol: 0.26 },
+  enemyWeaver: { algorithm: 'powerUp', vol: 0.22 },
 };
 
 // name -> jsfxr audio object (from sfxr.toWave(...).getAudio()), or null.

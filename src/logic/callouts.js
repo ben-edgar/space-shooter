@@ -23,6 +23,12 @@ export const ENEMY_CALLOUTS = {
   flinker: 'FLINKER — IT FLIPS HUE. SHOOT ON THE MATCH',
   guardian: 'GUARDIAN — SHIELDS ITS ALLY. KILL IT FIRST',
   miner: 'MINER — DROPS MINES. KEEP MOVING',
+  // v5-M7: the four harder types. These strings are ALSO the How To Play
+  // ENEMIES lines — they wrap to the 32-char column budget (see below).
+  binary: 'BINARY — KILL BOTH FAST, OR ONE REBUILDS',
+  bastion: 'BASTION — FLIP HUE: SHELL FIRST, THEN CORE',
+  lancer: 'LANCER — SEE THE LINE? GET OFF IT',
+  weaver: 'WEAVER — ITS CURTAIN LEAVES A GAP. USE IT',
   [ELITE_CALLOUT_ID]: "ELITE — TOUGHER AND FASTER. IT'S WORTH IT",
 };
 
@@ -52,9 +58,14 @@ export const STARTER_ENEMY_IDS = ENEMY_TYPES.filter(
 
 /**
  * Display order for the non-starter entries of the How To Play section:
- * the v3 M5 trio in their first-wave order, the elite last.
+ * the v3 M5 trio and the v5 M7 quartet in their first-wave order, the
+ * elite last.
  */
-export const CALLOUT_ORDER = ['flinker', 'guardian', 'miner', ELITE_CALLOUT_ID];
+export const CALLOUT_ORDER = [
+  'flinker', 'guardian', 'miner',
+  'binary', 'bastion', 'lancer', 'weaver',
+  ELITE_CALLOUT_ID,
+];
 
 /** Every id the met list may hold: the enemy types plus 'elite'. */
 export const KNOWN_MET_IDS = [...ENEMY_TYPES, ELITE_CALLOUT_ID];

@@ -25,10 +25,18 @@ import {
   MINER_HOVER_RATIO, MINER_DROP_MS, MINER_FIRST_DROP_MS,
   MINER_SWAY_AMPLITUDE, MINER_SWAY_PERIOD_MS,
 } from '../../logic/roster.js';
+import { flipHue } from '../../logic/hues.js';
+import {
+  BINARY_REBUILD_MS, BINARY_REBUILD_HP, binaryInWindow,
+  LANCER_TELEGRAPH_MS, lancerDelayMs,
+  WEAVER_FIRST_SHOT_MS,
+} from '../../logic/v5enemies.js';
+import { bastionCoreTextureKey } from './textures.js';
+import { playSfxInScene } from '../../audio/Sfx.js';
 import { playfieldOf, playfieldDisplayWidth } from '../../ui/viewport.js';
 import {
   reactionGapMinY, reactionGapSlotMaxY,
-  scaledFireIntervalMs,
+  scaledFireIntervalMs, effectiveDiverCap,
 } from '../../logic/playfield.js';
 import {
   ENEMY_W, SPACING_Y, TOP_Y,
@@ -37,6 +45,7 @@ import {
 } from './constants.js';
 import {
   beginKamikazeDive, fireSniperShot, spawnSplitlings, beginReturn,
+  beginLancerCharge, fireWeaverCurtain, weaverNextShotAt,
 } from './maneuvers.js';
 
 /**
@@ -158,6 +167,24 @@ function setupEnemy(mgr, o) {
     enemy.shieldRing = mgr.scene.add.image(start.x, start.y, 'ring')
       .setTint(0xffffff).setDepth(4).setScale(1.6).setAlpha(0.75);
   }
+  if (stats.behavior === 'bastion') {
+    // v5-M7: the shell is a SECOND hp layer over the core (BASTION_SHELL_HP
+    // base, wave-curve + elite + build-pressure scaled like every hp —
+    // spawnHp already composes all three). The core visual is a small
+    // solid hex in the OPPOSITE hue riding the dark vault (it flips out of
+    // sight — and the sprite swaps to the solid core texture — the moment
+    // the shell breaks; see combat.js damageEnemy).
+    enemy.shell = spawnHp(mgr, 'bastion', o.wave, o.elite);
+    enemy.shellMax = enemy.shell;
+    enemy.coreImg = mgr.scene.add.image(
+      start.x, start.y, bastionCoreTextureKey(flipHue(o.hue)))
+      .setDepth(5);
+  }
+  if (stats.behavior === 'lancer') {
+    // v5-M7: one seeded draw per lancer so a group fans out like the
+    // kamikazes (mgr.rng is the seeded enemy channel — ?seed=N holds).
+    enemy.lancerDelayMs = lancerDelayMs(mgr.rng);
+  }
   enemy.baseX = targetX;
   enemy.baseY = targetY;
   // Grid slot index: lets relayout() re-derive baseX/baseY against a new
@@ -208,6 +235,11 @@ function setupEnemy(mgr, o) {
             },
           });
         }
+        if (enemy.behavior === 'weaver') {
+          // v5-M7: weavers hold their grid row and fire sine curtains on
+          // the sniper-style clock (first one shortly after settling).
+          enemy.nextShotAt = mgr.scene.time.now + WEAVER_FIRST_SHOT_MS;
+        }
       }
     },
   });
@@ -241,6 +273,34 @@ function linkGuardians(mgr) {
       enemy.linkedAlly = ally;
       ally.linkedFrom = enemy;
     }
+  }
+}
+
+/**
+ * Binary pairs (v5-M7): every two binaries in the wave link into ONE pair
+ * (slot order), joined by a thin beam drawn each frame in updateFormation.
+ * The pair's two orbs are forced to OPPOSITE hues (the DESIGN read: a
+ * magenta + a cyan orb), the second orb's sprite swapping to match. An odd
+ * leftover binary stays unpaired — it fights like a plain 2-hp foe and dies
+ * like one (no rebuild; documented decision — the formation COUNT stays
+ * exactly what the wave config rolled, which every count-based tool relies
+ * on). Pure bookkeeping over the live group — tested via the e2e specs.
+ * @param {import('../Enemies.js').default} mgr
+ */
+export function pairBinaryOrbs(mgr) {
+  const binaries = mgr.group.getChildren()
+    .filter((e) => e.active && e.type === 'binary' && !e.pair);
+  for (let i = 0; i + 1 < binaries.length; i += 2) {
+    const a = binaries[i];
+    const b = binaries[i + 1];
+    // Force the pair to opposite hues (the wave's cyan ratio may have
+    // handed both orbs the same one): flip the second, swap its texture.
+    if (b.hue === a.hue) {
+      b.hue = flipHue(a.hue);
+      b.setTexture(mgr.textureKeyFor('binary', b.hue));
+    }
+    a.pair = b;
+    b.pair = a;
   }
 }
 
@@ -320,6 +380,7 @@ export function spawnFormation(mgr, cfg = waveConfig(1), rng = Math.random, type
     });
   });
   linkGuardians(mgr);
+  pairBinaryOrbs(mgr);
   return true;
 }
 
@@ -390,6 +451,7 @@ export function spawnSquad(mgr, cfg, size, types = null) {
     });
   }
   linkGuardians(mgr);
+  pairBinaryOrbs(mgr);
   return true;
 }
 
@@ -421,6 +483,30 @@ function diveFireConfig(mgr, fireMul) {
     mgr.diveFireCfg = cfg;
   }
   return cfg;
+}
+
+/**
+ * v5-M7: is there a slot under the v5-M3 concurrent-diver cap for a
+ * SELF-LAUNCHING enemy (kamikaze dive, lancer telegraphed charge) to launch
+ * into? Counts the dives and the lancer telegraphs already in flight (both
+ * occupy the field's dive budget) against effectiveDiverCap. A held launch
+ * simply retries on the next frame — the kamikaze's dive is still its one
+ * and only dive. Pure read of the group — the cap the m3-difficulty spec
+ * holds never depends on the scheduler seeing these launches.
+ * @param {import('../Enemies.js').default} mgr
+ * @param {object} enemy the launcher (excluded from its own count)
+ * @returns {boolean}
+ */
+function selfLaunchSlotOpen(mgr, enemy) {
+  let inFlight = 0;
+  const cap = effectiveDiverCap(mgr.waveCfg.maxDivers ?? 1,
+    playfieldDisplayWidth(mgr.scene));
+  for (const o of mgr.group.getChildren()) {
+    if (!o.active || o.child) continue;
+    if (o.state === 'diving'
+      || (o.state === 'telegraph' && o !== enemy)) inFlight += 1;
+  }
+  return inFlight < cap;
 }
 
 /**
@@ -499,14 +585,57 @@ export function updateFormation(mgr, timeMs, player = null) {
       enemy.shieldRing.setAlpha(sh >= 2 ? 0.75 : 0.4);
       enemy.shieldRing.setScale(sh >= 2 ? 1.6 : 1.35);
     }
+    // v5-M7 bastion: the core hex rides the shell's dark vault and hides
+    // the moment the shell breaks (combat.js flips the hue then).
+    if (enemy.coreImg) {
+      enemy.coreImg.setPosition(enemy.x, enemy.y);
+      enemy.coreImg.setVisible((enemy.shell ?? 0) > 0
+        && enemy.state !== 'down');
+    }
+    // v5-M7 BINARY: a downed orb waits out its 1.5 s rebuild window on its
+    // own clamped, slowed clock (pause-proof like every enemy timer). At
+    // the deadline it REVIVES at 1 hp with an expanding ring + zap — a
+    // shape, never a strobe (Reduced Flashing safe). The window itself is
+    // telegraphed by the closing ring drawn in the linkFx pass below.
+    if (enemy.state === 'down') {
+      enemy.downT = (enemy.downT ?? 0) + dt * slow;
+      if (!binaryInWindow(enemy.downT)) {
+        enemy.state = 'formation';
+        enemy.down = false;
+        enemy.hp = BINARY_REBUILD_HP;
+        enemy.maxHp = BINARY_REBUILD_HP;
+        enemy.swayT = 0;
+        enemy.setAlpha(1);
+        mgr.expandRing(enemy.x, enemy.y, enemy.hue, 2.4, 320);
+        playSfxInScene(mgr.scene, 'enemyBinary');
+      }
+      continue;
+    }
     if (enemy.state === 'formation') {
       if (enemy.behavior === 'kamikaze') {
         // Kamikazes skip the sway: parked dead straight, they launch one
         // dive a short stagger after settling, then stay put afterwards.
+        // v5-M7: the launch respects the v5-M3 concurrent-diver cap like
+        // the scheduler does (a full field just delays the launch a frame —
+        // it is still the one-shot dive), so self-launchers (kamikaze,
+        // lancer) can never push the concurrent count past the cap.
         const delay = enemy.kamiDelayMs;
         if (delay !== null && delay !== undefined && player
-          && timeMs - (enemy.settleTimeMs ?? timeMs) >= delay) {
+          && timeMs - (enemy.settleTimeMs ?? timeMs) >= delay
+          && selfLaunchSlotOpen(mgr, enemy)) {
           beginKamikazeDive(mgr, enemy, player.x);
+        }
+      } else if (enemy.behavior === 'lancer') {
+        // v5-M7 lancers park like kamikazes (no sway — "flies to a stop")
+        // and open their telegraphed charge a short stagger after settling
+        // (one seeded draw each, so a group fans out). The charge IS a
+        // dive for the v5-M3 cap (see selfLaunchSlotOpen): a lancer whose
+        // launch would max the field out holds until a slot opens.
+        const delay = enemy.lancerDelayMs;
+        if (delay !== null && delay !== undefined && player
+          && timeMs - (enemy.settleTimeMs ?? timeMs) >= delay
+          && selfLaunchSlotOpen(mgr, enemy)) {
+          beginLancerCharge(mgr, enemy, player);
         }
       } else {
         // Ramp the sway in from the settle moment: the fly-in tween ends at
@@ -524,6 +653,13 @@ export function updateFormation(mgr, timeMs, player = null) {
         if (enemy.behavior === 'sniper' && player
           && enemy.nextShotAt !== null && timeMs >= enemy.nextShotAt) {
           fireSniperShot(mgr, enemy, player, timeMs, fireMul);
+        }
+        // v5-M7 weavers hold their row and fire one sine curtain per
+        // cooldown (the gap guarantee lives in src/logic/v5enemies.js).
+        if (enemy.behavior === 'weaver' && player
+          && enemy.nextShotAt !== null && timeMs >= enemy.nextShotAt) {
+          fireWeaverCurtain(mgr, enemy, timeMs);
+          enemy.nextShotAt = weaverNextShotAt(mgr, timeMs, fireMul);
         }
       }
     } else if (enemy.state === 'flying-to-hover') {
@@ -546,6 +682,26 @@ export function updateFormation(mgr, timeMs, player = null) {
         && timeMs >= enemy.nextDropAt) {
         mgr.scene.mines.spawn(enemy.x, enemy.y + 16, enemy.hue);
         enemy.nextDropAt = timeMs + MINER_DROP_MS;
+      }
+    } else if (enemy.state === 'telegraph') {
+      // v5-M7 LANCER: the 0.5 s LINE telegraph (drawn in the linkFx pass —
+      // a solid line, never a strobe, so Reduced Flashing keeps it fully
+      // readable). The clock is the clamped, slowed delta; at the deadline
+      // the charge launches dead straight along the locked direction at
+      // LANCER_CHARGE_SPEED (the kamikaze's linear-dive path carries it).
+      enemy.lancerT = (enemy.lancerT ?? 0) + dt * slow;
+      if (enemy.lancerT >= LANCER_TELEGRAPH_MS) {
+        const field2 = playfieldOf(mgr.scene);
+        const endY = field2.bottom - 70;
+        const v = enemy.lancerDir;
+        enemy.state = 'diving';
+        enemy.dive = {
+          linear: v,
+          origin: { x: enemy.x, y: enemy.y },
+          startedAt: timeMs,
+          duration: v.vy > 0 ? ((endY - enemy.y) / v.vy) * 1000 : 600,
+          shotsFired: 0,
+        };
       }
     } else if (enemy.state === 'diving') {
       const d = enemy.dive;
@@ -607,6 +763,8 @@ export function updateFormation(mgr, timeMs, player = null) {
   // whose linked ally is still alive — visible proof of who is shielded.
   // The shielded ally itself gets a faint white ring so the player can see
   // WHICH drone the link protects.
+  // v5-M7 rides the same layer: binary beams between paired orbs (plus the
+  // closing rebuild ring over a downed one) and the lancer's charge line.
   mgr.linkFx.clear();
   for (const enemy of mgr.group.getChildren()) {
     if (!enemy.active || enemy.behavior !== 'guardian') continue;
@@ -617,6 +775,45 @@ export function updateFormation(mgr, timeMs, player = null) {
     mgr.linkFx.lineStyle(1.5, 0xffffff, 0.6);
     mgr.linkFx.lineBetween(enemy.x, enemy.y, ally.x, ally.y);
     mgr.linkFx.strokeCircle(ally.x, ally.y, 20);
+  }
+  const field3 = playfieldOf(mgr.scene);
+  for (const enemy of mgr.group.getChildren()) {
+    if (!enemy.active) continue;
+    if (enemy.type === 'binary' && enemy.pair && enemy.pair.active
+      // Draw each beam once: the lower-slot orb owns it.
+      && enemy.slotIndex < enemy.pair.slotIndex) {
+      const p = enemy.pair;
+      if (enemy.state !== 'down' && p.state !== 'down') {
+        mgr.linkFx.lineStyle(4, 0xffffff, 0.18);
+        mgr.linkFx.lineBetween(enemy.x, enemy.y, p.x, p.y);
+        mgr.linkFx.lineStyle(1.5, enemy.hue, 0.8);
+        mgr.linkFx.lineBetween(enemy.x, enemy.y, p.x, p.y);
+      } else {
+        // The window is open: the surviving orb's beam to the downed one
+        // goes dim and thin — the pair is wounded, not linked.
+        const downed = enemy.state === 'down' ? enemy : p;
+        mgr.linkFx.lineStyle(1, 0xffffff, 0.3);
+        mgr.linkFx.lineBetween(enemy.x, enemy.y, downed.x, downed.y);
+        // Rebuild telegraph: a ring closing in on the downed orb as the
+        // 1.5 s window runs out (a shape, never a strobe).
+        const left = 1 - Math.min(1, (downed.downT ?? 0) / BINARY_REBUILD_MS);
+        mgr.linkFx.lineStyle(2, downed.hue, 0.85);
+        mgr.linkFx.strokeCircle(downed.x, downed.y, 8 + 18 * left);
+      }
+    }
+    if (enemy.behavior === 'lancer' && enemy.state === 'telegraph'
+      && enemy.lancerDir) {
+      // The charge line: from the lancer along its locked direction to the
+      // bottom of the field (locked at the telegraph's opening — the player
+      // has the whole 0.5 s to step off it).
+      const v = enemy.lancerDir;
+      const t = v.vy > 0 ? (field3.bottom - enemy.y) / v.vy : 0;
+      const ex = enemy.x + v.vx * t;
+      mgr.linkFx.lineStyle(3, enemy.hue, 0.35);
+      mgr.linkFx.lineBetween(enemy.x, enemy.y, ex, field3.bottom);
+      mgr.linkFx.lineStyle(1, 0xffffff, 0.8);
+      mgr.linkFx.lineBetween(enemy.x, enemy.y, ex, field3.bottom);
+    }
   }
   mgr.flying = anyFlying;
 }
