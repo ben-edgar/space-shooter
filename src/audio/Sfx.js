@@ -1,6 +1,9 @@
 // Tiny sound-effect wrapper around jsfxr (vendor/sfxr.js, loaded globally by
-// index.html). Sounds are generated ONCE from presets and cached as reusable
-// audio objects; play(name) just fires a fresh playback of the cached sound.
+// index.html). Sounds are generated ONCE from the FIXED, hand-tuned parameter
+// literals in src/logic/sfxParams.js (v5-M6 Task 1 — v4 randomized them with
+// sfxr.generate(preset), so every page load sounded different and some came
+// out shrill) and cached as reusable audio objects; play(name) just fires a
+// fresh playback of the cached sound.
 //
 // Hard rules (headless Chrome and odd browsers must never crash the game):
 // - every jsfxr touch is wrapped in try/catch and existence-checked;
@@ -8,17 +11,21 @@
 // - a module-level mute flag (toggled by `M`) makes play() a no-op.
 //
 // The preset/volume table below is the single place that maps game events to
-// jsfxr presets. `algorithm` is a jsfxr preset name; `vol` is baked into the
-// generated sound (jsfxr sound_vol, default 0.25) to set relative loudness.
+// sounds. `algorithm` names the vendor preset the FIXED parameters in
+// src/logic/sfxParams.js were tuned FROM (provenance only — nothing plays the
+// randomized preset anymore); `vol` is the relative loudness, applied at
+// render time as the jsfxr sound_vol (default 0.25 in the literals).
 /* global sfxr */
+
+import { SFX_PARAMS, sfxNoiseRandom } from '../logic/sfxParams.js';
 
 export const SFX = {
   shoot: { algorithm: 'laserShoot', vol: 0.08 }, // quiet: fired every 220 ms
   explosion: { algorithm: 'explosion', vol: 0.3 }, // enemy kill
   playerDeath: { algorithm: 'hitHurt', vol: 0.5 }, // ship lost
-  waveStart: { algorithm: 'blipSelect', vol: 0.4 }, // WAVE N card
+  waveStart: { algorithm: 'blipSelect', vol: 0.4 }, // WAVE N card (v5-M6: warm low blip)
   hueFlip: { algorithm: 'tone', vol: 0.25 }, // short distinct blip
-  upgradePick: { algorithm: 'blipSelect', vol: 0.35 }, // upgrade card chosen
+  upgradePick: { algorithm: 'blipSelect', vol: 0.35 }, // upgrade card chosen (v5-M6: warm low blip)
   // M6: shard collected — a bright coin chime, deliberately distinct from
   // the enemy-hit explosion (currency feedback never reads as combat).
   shardPickup: { algorithm: 'pickupCoin', vol: 0.3 },
@@ -106,24 +113,47 @@ export function initSfx() {
   }
 }
 
+/**
+ * Render one sound through the vendor with a DETERMINISTIC noise seed
+ * (v5-M6): jsfxr fills its noise buffer from Math.random() at render time,
+ * so without this even fixed parameters would give the noise sounds a new
+ * texture on every load/render. The swap is synchronous and scoped to the
+ * render; Math.random is always restored (a dropped sound beats a broken
+ * RNG). Pure math happens inside sfxr.toWave — nothing else can observe the
+ * swap in this single-threaded tick.
+ * @param {object} params a full jsfxr parameter object
+ * @returns {object} the vendor's wave object (toWave's return)
+ */
+function renderWave(params) {
+  const orig = Math.random;
+  try {
+    Math.random = sfxNoiseRandom();
+    return sfxr.toWave(params);
+  } finally {
+    Math.random = orig;
+  }
+}
+
 /** Render the cached sounds once. Only reached after a user gesture. */
 function generateSounds() {
   if (generated) return;
   generated = true;
   try {
-    if (typeof sfxr === 'undefined' || typeof sfxr.generate !== 'function') return;
+    if (typeof sfxr === 'undefined' || typeof sfxr.toWave !== 'function') {
+      return;
+    }
     for (const [name, spec] of Object.entries(SFX)) {
       try {
-        // toWave renders the sample buffer once; getAudio() returns a small
-        // object whose play() starts a fresh source node from the cached
-        // buffer, so one render serves every playback. The M10 master volume
-        // scales each preset's baked sound_vol, keeping the built-in mix.
-        // The Params object is kept (M7): pitch-stepped variants derive
-        // from it so a semitone step keeps the preset's character.
-        const params = sfxr.generate(
-          spec.algorithm, { sound_vol: spec.vol * volume });
+        // v5-M6: the FIXED parameter literal for this sound (identical every
+        // load), with only sound_vol overridden — the M10 master volume
+        // scales each sound's baked loudness, keeping the built-in mix. The
+        // copy (never the frozen literal) is kept so the M7 pitched variants
+        // can derive from it with a shifted p_base_freq.
+        const fixed = SFX_PARAMS[name];
+        if (!fixed) continue;
+        const params = { ...fixed, sound_vol: spec.vol * volume };
         baseParams.set(name, params);
-        const wave = sfxr.toWave(params);
+        const wave = renderWave(params);
         sounds.set(name, wave.getAudio());
       } catch {
         // One bad preset must not take the others down.
@@ -172,7 +202,7 @@ function pitchedSound(name, semis) {
     const copy = Object.assign({}, base);
     copy.p_base_freq = freqForSemitones(base.p_base_freq, semis);
     copy.sound_vol = spec.vol * volume; // match the current master volume
-    const audio = sfxr.toWave(copy).getAudio();
+    const audio = renderWave(copy).getAudio();
     pitched.set(key, audio);
     return audio;
   } catch {

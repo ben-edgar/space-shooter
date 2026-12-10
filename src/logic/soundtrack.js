@@ -21,6 +21,15 @@
 //   pattern for the LAST bar of every 8-bar phrase.
 // - timbre: { osc, detune (cents), cutoff (Hz), attack (s), decay (s) }
 //   — the lead voice's synth descriptor.
+//
+// v5-M6 optional fields (the v4 tracks omit them and render unchanged):
+// - chords: { barsPerChord: positive int, prog: [[deg, ...], ...] } — a
+//   chord progression in scale degrees; when present the pad plays the
+//   chord tones and the BASS FOLLOWS the chords (its root, an octave
+//   down), replacing the fixed theme.pad/theme.bass lines.
+//   See src/logic/chords.js (chordForBar and friends).
+// - swing: number in (0.5, 0.67] — the per-track swing ratio the
+//   scheduler applies to odd 16th steps (see swingDelayS).
 
 import { sectorFor, SECTOR_WAVES } from './sectors.js';
 import { BOSS_ROTATION } from './bosses.js';
@@ -174,6 +183,7 @@ const rose = {
   id: 'rose', name: 'Rose Pulse', kind: 'sector',
   bpm: 124, scale: { root: 54, mode: 'dorian' },
   timbre: { osc: 'square', detune: 6, cutoff: 1800, attack: 0.02, decay: 0.4 },
+  swing: 0.58, // v5-M6: the "swung hats" this track was designed with
   bass: bar([...eighths(0).slice(0, -1), [14, 4, 1]]),
   arp: { degrees: [0, 2, 4, 7, 4, 2], step: 1 },
   pad: [{ deg: 0, len: 16 }, { deg: 2, len: 16 }, { deg: 5, len: 16 }],
@@ -417,11 +427,35 @@ export const STING_IDS = ['warning', 'victory', 'waveClear', 'newBest', 'gameOve
  * a sting plays in the key of whatever is playing — the engine adds the
  * CURRENT root (degreeToMidi-style, or plain offsets over the root) and
  * switches back to the track on the next bar line. Pure data.
+ *
+ * v5-M6: `waveClear` carries a `pad` spec — a two-chord pad swell with a
+ * soft low-passed pluck, replacing the old bright triangle
+ * root-fifth-octave ping (playtest: "a kind of terrible ping noise").
+ * src/audio/Music.js renders `pad` stings through that spec instead of the
+ * generic sequencer: nothing much above ~2.5 kHz (the low-pass sits at
+ * 1.5 kHz), every voice attacks over ≥ 30 ms, and the peaks are well under
+ * an enemy kill (PEAKS.sting's 0.3). The `offsets`/`stepLen` fields stay
+ * (the seam's contract and the tests read them); the pad renderer owns
+ * playback. Pure data — tests/soundtrack.test.js pins the shape.
  */
 export const STINGS = {
   warning: { id: 'warning', durMs: 1200, osc: 'square', stepLen: 3, offsets: [0, 6, 0, 6] },
   victory: { id: 'victory', durMs: 1800, osc: 'square', stepLen: 4, offsets: [0, 4, 7, 12] },
-  waveClear: { id: 'waveClear', durMs: 600, osc: 'triangle', stepLen: 3, offsets: [0, 7, 12] },
+  waveClear: {
+    id: 'waveClear', durMs: 750, osc: 'triangle', stepLen: 3,
+    offsets: [0, 3, 7], // the tonic triad (kept for the seam contract)
+    pad: {
+      osc: 'triangle',
+      cutoffHz: 1500, // low-passed swell: no content worth hearing above it
+      peak: 0.13, // per-chord total — quieter than an enemy kill (0.3)
+      attackS: 0.04, // ≥ 30 ms soft swell, never a percussive ping
+      chords: [
+        { atS: 0, offsets: [-12, -9, -5] }, // i triad an octave down (root, m3, 5)
+        { atS: 0.32, offsets: [-4, 0, 3] }, // VI (relative major) swells over it
+      ],
+      pluck: { atS: 0.32, offset: 12, cutoffHz: 900, peak: 0.11, decayS: 0.16 },
+    },
+  },
   newBest: { id: 'newBest', durMs: 900, osc: 'triangle', stepLen: 2, offsets: [0, 4, 7, 12, 16] },
   gameOver: { id: 'gameOver', durMs: 1500, osc: 'sawtooth', stepLen: 5, offsets: [12, 10, 7, 3, 0] },
 };
@@ -484,6 +518,14 @@ export function allNotesInScale(trackId) {
       && e[0] >= 0 && e[0] < HOOK_STEPS && e[0] + e[2] <= HOOK_STEPS)
     && t.hook.every((e, i) => i === 0
       || (e[0] >= t.hook[i - 1][0] + t.hook[i - 1][2]));
+  // v5-M6 optional fields: chords + swing (absent = the v4 behavior).
+  const chordsOk = t.chords === undefined
+    || (t.chords && posInt(t.chords.barsPerChord)
+      && Array.isArray(t.chords.prog) && t.chords.prog.length > 0
+      && t.chords.prog.every((c) => Array.isArray(c) && c.length > 0
+        && c.every(int)));
+  const swingOk = t.swing === undefined
+    || (Number.isFinite(t.swing) && t.swing > 0.5 && t.swing <= 2 / 3);
   return timbreOk && bassOk && arpOk && padOk && drumOk(t.drums)
-    && drumOk(t.fill) && hookOk;
+    && drumOk(t.fill) && hookOk && chordsOk && swingOk;
 }

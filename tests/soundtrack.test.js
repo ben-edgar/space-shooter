@@ -252,6 +252,43 @@ test('transposeSting: adds the current key root; junk id → null', () => {
   assert.equal(transposeSting(null, 57), null);
 });
 
+// v5-M6 Task 1: the wave-end rebuild — the pure pad spec src/audio/Music.js
+// renders (two-chord swell + soft low-passed pluck, nothing bright).
+test('waveClear carries the warm two-chord pad spec, pinned', () => {
+  const pad = STINGS.waveClear.pad;
+  assert.ok(pad, 'waveClear has a pad spec');
+  // Two chords, low and diatonic-safe: integer offsets within a warm range
+  // (an octave below the root up to a fifth above), later chord swells over
+  // the first, both inside durMs.
+  assert.equal(pad.chords.length, 2);
+  for (const chord of pad.chords) {
+    assert.ok(Number.isFinite(chord.atS) && chord.atS >= 0 && chord.atS < STINGS.waveClear.durMs / 1000);
+    assert.ok(chord.offsets.length >= 3, 'a chord is at least a triad');
+    for (const off of chord.offsets) {
+      assert.ok(Number.isInteger(off) && off >= -12 && off <= 7,
+        `offset ${off} stays in the low warm register`);
+    }
+  }
+  assert.ok(pad.chords[1].atS > pad.chords[0].atS, 'the swell moves');
+  // Warmth contract (DESIGN v5-M6): low-passed well under 2.5 kHz, attack
+  // ≥ 30 ms, quieter than an enemy kill (the sting bus peak is 0.3).
+  assert.equal(pad.osc, 'triangle');
+  assert.ok(pad.cutoffHz > 0 && pad.cutoffHz <= 2500, 'cutoff under 2.5 kHz');
+  assert.ok(pad.attackS >= 0.03, 'attack ≥ 30 ms — never a percussive ping');
+  assert.ok(pad.peak > 0 && pad.peak <= 0.15, 'quieter than an enemy kill');
+  // The pluck: soft, harder-low-passed, lands with the second chord.
+  const pl = pad.pluck;
+  assert.ok(pl, 'there is a pluck');
+  assert.ok(pl.cutoffHz > 0 && pl.cutoffHz <= pad.cutoffHz, 'pluck is low-passed under the pad');
+  assert.ok(pl.peak > 0 && pl.peak <= 0.15);
+  assert.ok(pl.decayS > 0 && pl.decayS <= 0.3, 'a pluck, not a note');
+  assert.ok(Number.isFinite(pl.atS) && pl.atS >= 0);
+  // Only waveClear rides the pad path today (the others keep the sequencer).
+  for (const id of STING_IDS) {
+    if (id !== 'waveClear') assert.equal(STINGS[id].pad, undefined, `${id} keeps the generic renderer`);
+  }
+});
+
 // --- scale discipline -------------------------------------------------------------
 
 test('every track\'s every note resolves inside its scale', () => {

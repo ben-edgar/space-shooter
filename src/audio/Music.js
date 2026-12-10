@@ -11,9 +11,13 @@
 // exactly at the next bar boundary (pure decision rules in
 // src/logic/musicflow.js) — never stacked, never mid-note.
 //
-// The three files: THIS file (scheduler + public API + state seam),
-// src/audio/musicTracks.js (the step renderers) and
-// src/audio/musicSynth.js (the Web Audio voice builders).
+// The files: THIS file (scheduler + public API + state seam),
+// src/audio/musicTracks.js (the step renderers),
+// src/audio/musicSynth.js (the Web Audio voice builders),
+// src/audio/musicBuses.js (the persistent send/duck bus graph) and
+// src/audio/musicOffline.js (the offline no-clipping test seam); the pure
+// rules live in src/logic/music.js, soundtrack.js, musicflow.js and
+// chords.js.
 //
 // Hard rules (mirroring src/audio/Sfx.js):
 // - the AudioContext is created only AFTER a real user gesture;
@@ -26,12 +30,13 @@
 //   running when we hid.
 
 import {
-  TRACK_TEMPO, STEPS_PER_BAR, stepToTime, noteToFreq,
+  TRACK_TEMPO, STEPS_PER_BAR, stepToTime,
   layersForChain, FIXED_KEY_ROOT,
 } from '../logic/music.js';
 import { TRACKS, transposeSting } from '../logic/soundtrack.js';
 import { sectionAt, requestDecision } from '../logic/musicflow.js';
 import { renderMenuStep, renderThemeStep } from './musicTracks.js';
+import { scheduleStingNotes } from './musicOffline.js';
 import * as synth from './musicSynth.js';
 import { loadSave } from '../logic/save.js';
 import { musicVolumeFor } from '../logic/settings.js';
@@ -163,7 +168,11 @@ function flipAt(t) {
   pendingSel = null;
   step = 0;
   mixGain = track ? synth.makeMixGain(0) : null;
-  if (mixGain) synth.rampMixGain(mixGain, t, 1, CROSSFADE_S);
+  if (mixGain) {
+    synth.rampMixGain(mixGain, t, 1, CROSSFADE_S);
+    // v5-M6: the pad duck bus follows the NEW track's mix gain.
+    synth.setPadBusDest(mixGain);
+  }
 }
 
 /** Schedule everything inside the lookahead horizon (one tick). */
@@ -181,7 +190,11 @@ function tick() {
       const view = { trackId: track, sel: runSel, chain, mixGain };
       if (track === 'menu') renderMenuStep(view, step, nextTime);
       else if (track) renderThemeStep(view, step, nextTime);
-      nextTime += stepToTime(1, currentBpm());
+      const stepDur = stepToTime(1, currentBpm());
+      // v5-M6: the delay bus stays tempo-synced to the playing track
+      // (guarded inside: unchanged tempos touch nothing).
+      synth.syncTempoS(stepDur);
+      nextTime += stepDur;
       step += 1;
     }
   } catch {
@@ -200,6 +213,8 @@ function startScheduler() {
     step = 0;
     nextTime = c.currentTime + START_LEAD_S;
     if (track && !mixGain) mixGain = synth.makeMixGain(1);
+    if (mixGain) synth.setPadBusDest(mixGain);
+    synth.syncTempoS(stepToTime(1, currentBpm()));
     timer = setInterval(tick, TICK_MS);
   } catch {
     timer = null;
@@ -311,6 +326,8 @@ export function getTrack() {
  * in the seam's sting log even without audio (the headless checks read the
  * intent); silent — and never creating a context — before the first
  * gesture. Stings ride the sting bus, so a track crossfade can't fade one.
+ * v5-M6: a sting with a `pad` spec (waveClear) renders as the warm
+ * two-chord swell instead of the generic sequenced blips.
  * @param {string} id a STING_IDS entry
  * @returns {boolean} whether the sting was known (and logged)
  */
@@ -324,15 +341,7 @@ export function playSting(id) {
   try {
     const dest = synth.getStingBus();
     if (!dest) return true;
-    const t0 = c.currentTime + 0.02;
-    const interval = st.durMs / st.offsets.length / 1000;
-    st.offsets.forEach((off, i) => {
-      synth.playNote(t0 + i * interval,
-        noteToFreq(st.root + off), interval * 0.9,
-        { osc: st.osc, cutoff: 5200, attack: 0.008, decay: 0.25,
-          peak: synth.PEAKS.sting },
-        dest);
-    });
+    scheduleStingNotes(st, dest, c.currentTime + 0.02);
   } catch {
     // A dropped sting beats a dead game.
   }
