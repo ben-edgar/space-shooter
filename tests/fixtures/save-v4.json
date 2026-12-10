@@ -1,0 +1,88 @@
+{
+  "version": 3,
+  "shards": 1873,
+  "unlockedShips": [
+    "whisper",
+    "wasp",
+    "bulwark",
+    "prism"
+  ],
+  "equippedShip": "prism",
+  "perm": {
+    "hull": 2,
+    "precision": 3,
+    "magnetism": 2,
+    "scavenger": 1,
+    "coolant": 2
+  },
+  "ownedCosmetics": [
+    "color.neon",
+    "trail.dot",
+    "boom.burst",
+    "color.amber",
+    "color.void",
+    "trail.plasma",
+    "boom.supernova"
+  ],
+  "equippedCosmetics": {
+    "color": "color.void",
+    "trail": "trail.plasma",
+    "boom": "boom.supernova"
+  },
+  "settings": {
+    "volume": 0.55,
+    "musicVolume": 0.35,
+    "shakeStrength": 40,
+    "colorblind": true,
+    "reducedFlash": true,
+    "vibration": false
+  },
+  "tutorialDone": true,
+  "highScore": 48210,
+  "bestChain": 37,
+  "metEnemies": [
+    "diver",
+    "splitling",
+    "sniper",
+    "kamikaze",
+    "tank",
+    "splitter",
+    "flinker",
+    "guardian",
+    "miner",
+    "elite"
+  ],
+  "stats": {
+    "runs": 64,
+    "bestWave": 23,
+    "bosses": {
+      "twinGate": 9,
+      "warden": 5,
+      "hiveQueen": 3
+    },
+    "ships": {
+      "whisper": 20,
+      "wasp": 11,
+      "bulwark": 8,
+      "prism": 25
+    }
+  },
+  "missions": {
+    "active": [
+      "bossFlawless",
+      "abilities3",
+      "wave5"
+    ],
+    "progress": {
+      "bossFlawless": 0,
+      "abilities3": 1,
+      "wave5": 1
+    },
+    "completed": []
+  },
+  "dailyBests": {
+    "2026-12-06": 12040,
+    "2026-12-07": 20110,
+    "2026-12-08": 31555
+  }
+}
