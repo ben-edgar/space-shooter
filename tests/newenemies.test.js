@@ -7,8 +7,13 @@ import assert from 'node:assert/strict';
 import {
   ENEMY_TYPES, ENEMY_STATS, statsFor, typeMixFor, pickTypeFor,
   GUARDIAN_SHIELD_HP,
-  ELITE_FIRST_WAVE, ELITE_CHANCE, ELITE_HP_MUL, ELITE_POINTS_MUL,
+  ELITE_FIRST_WAVE, ELITE_CHANCE, ELITE_CHANCE_MAX,
+  ELITE_CHANCE_LAST_WAVE, eliteChanceFor,
+  ELITE_HP_MUL, ELITE_POINTS_MUL,
   ELITE_DROP_MUL, ELITE_SHARD_BONUS, rollElite, effectiveStats,
+  hpMulForWave, scaledHp,
+  HP_CURVE_FROM_WAVE, HP_CURVE_STEP, HP_CURVE_CAP,
+  buildPressureMul, BUILD_PRESSURE_STEP, BUILD_PRESSURE_CAP,
 } from '../src/logic/enemyTypes.js';
 import {
   FLINKER_FLIP_MS, FLINKER_TELEGRAPH_MS, flinkerPhase, flinkerHueFor,
@@ -152,31 +157,99 @@ test('mine drift: 70 px/s down, ±20 px/s sway, deterministic closed form', () =
 
 // --- elites -------------------------------------------------------------------------
 
-test('elite constants match DESIGN v3-M5 (12% from wave 10)', () => {
-  assert.equal(ELITE_FIRST_WAVE, 10);
-  assert.equal(ELITE_CHANCE, 0.12);
+test('elite constants match DESIGN v5-M3 (12% -> 30% from wave 8)', () => {
+  assert.equal(ELITE_FIRST_WAVE, 8); // was 10 (v3-M5)
+  assert.equal(ELITE_CHANCE, 0.12); // the chance AT wave 8
+  assert.equal(ELITE_CHANCE_MAX, 0.3);
+  assert.equal(ELITE_CHANCE_LAST_WAVE, 30);
   assert.equal(ELITE_HP_MUL, 2);
   assert.equal(ELITE_POINTS_MUL, 2);
   assert.equal(ELITE_DROP_MUL, 1.5);
   assert.equal(ELITE_SHARD_BONUS, 2);
 });
 
-test('rollElite: never before wave 10, ~12% from wave 10 on, deterministic', () => {
+test('v5-M3: eliteChanceFor lerps 12% -> 30% across waves 8..30, 0 below', () => {
+  for (let w = 1; w < ELITE_FIRST_WAVE; w++) {
+    assert.equal(eliteChanceFor(w), 0, `wave ${w}`);
+  }
+  assert.ok(Math.abs(eliteChanceFor(8) - 0.12) < 1e-9);
+  assert.ok(Math.abs(eliteChanceFor(19) - 0.21) < 1e-9); // halfway
+  assert.ok(Math.abs(eliteChanceFor(30) - 0.3) < 1e-9);
+  assert.equal(eliteChanceFor(40), 0.3); // cap holds
+  // Monotone and bounded.
+  let prev = 0;
+  for (let w = 1; w <= 40; w++) {
+    const c = eliteChanceFor(w);
+    assert.ok(c >= prev && c <= 0.3 + 1e-9, `wave ${w}: ${c}`);
+    prev = c;
+  }
+});
+
+test('rollElite: never before wave 8, the wave\u2019s share after, deterministic', () => {
   for (let wave = 1; wave < ELITE_FIRST_WAVE; wave++) {
     for (const r of [0, 0.01, 0.5, 0.999]) {
       assert.equal(rollElite(wave, () => r), false, `wave ${wave} rolled elite`);
     }
   }
-  assert.equal(rollElite(10, () => 0.11), true);
-  assert.equal(rollElite(10, () => 0.12), false);
-  assert.equal(rollElite(25, () => 0.119), true);
-  // ~12% of draws over many seeds (channel-stable: same seed, same stream).
-  let elites = 0;
-  const n = 20000;
-  for (let seed = 0; seed < n; seed++) {
-    if (rollElite(12, makeRngChannels(seed, 8)[6])) elites++;
+  // Wave 8 rolls at exactly the 12% start share.
+  assert.equal(rollElite(8, () => 0.11), true);
+  assert.equal(rollElite(8, () => 0.12), false);
+  assert.equal(rollElite(25, () => 0.119), true); // chance at 25 is ~25.9%
+  // The share tracks eliteChanceFor over many seeds (channel-stable: same
+  // seed, same stream — the ?seed reproducibility contract).
+  for (const w of [8, 12, 30]) {
+    let elites = 0;
+    const n = 20000;
+    for (let seed = 0; seed < n; seed++) {
+      if (rollElite(w, makeRngChannels(seed, 8)[6])) elites++;
+    }
+    assert.ok(Math.abs(elites / n - eliteChanceFor(w)) < 0.01,
+      `wave ${w}: share ${elites / n} vs ${eliteChanceFor(w)}`);
   }
-  assert.ok(Math.abs(elites / n - ELITE_CHANCE) < 0.01, `share ${elites / n}`);
+});
+
+test('v5-M3 HP curve: constants, checkpoints and the x3 cap', () => {
+  assert.equal(HP_CURVE_FROM_WAVE, 8);
+  assert.equal(HP_CURVE_STEP, 0.08);
+  assert.equal(HP_CURVE_CAP, 3);
+  // Waves 1-7 untouched.
+  for (let w = 1; w <= 7; w++) assert.equal(hpMulForWave(w), 1, `wave ${w}`);
+  // The raw curve: min(3, 1 + 0.08 x (wave - 7)).
+  assert.ok(Math.abs(hpMulForWave(8) - 1.08) < 1e-9);
+  assert.ok(Math.abs(hpMulForWave(15) - 1.64) < 1e-9); // DESIGN: 1.64 -> 2
+  assert.ok(Math.abs(hpMulForWave(22) - 2.2) < 1e-9);
+  assert.ok(Math.abs(hpMulForWave(32) - 3) < 1e-9);
+  assert.equal(hpMulForWave(40), 3); // cap holds
+  // Per-enemy rounding lands the DESIGN checkpoints on 1 hp enemies:
+  // a diver is 2 HP by wave 15 (from wave 14, mul 1.56) — DESIGN's
+  // "3 HP by wave 22 (2.64)" is unreachable with its own 0.08/wave
+  // formula; the landed 3 HP wave is 26 (mul 2.52), inside OVERNIGHT-v5's
+  // "3 by about wave 30".
+  assert.equal(scaledHp('diver', 7), 1);
+  assert.equal(scaledHp('diver', 13), 1); // mul 1.48 still rounds to 1
+  assert.equal(scaledHp('diver', 14), 2); // 1.56 -> 2, "by wave 15"
+  assert.equal(scaledHp('diver', 15), 2);
+  assert.equal(scaledHp('diver', 25), 2); // 2.44 -> 2
+  assert.equal(scaledHp('diver', 26), 3); // 2.52 -> 3
+  assert.equal(scaledHp('diver', 40), 3);
+  // Multi-hp enemies scale smoothly (product rounding, elite first).
+  assert.equal(scaledHp('tank', 7), 4);
+  assert.equal(scaledHp('tank', 14), 6); // 4 x 1.56 = 6.24 -> 6
+  assert.equal(scaledHp('tank', 27), 10); // 4 x 2.6 = 10.4 -> 10
+  assert.equal(scaledHp('tank', 14, true), 12); // elite 8 x 1.56 = 12.48
+  assert.equal(scaledHp('splitling', 1), 1); // never below 1, never scaled early
+});
+
+test('v5-M3 build pressure: +3% per upgrade level held, capped at 1.45', () => {
+  assert.equal(BUILD_PRESSURE_STEP, 0.03);
+  assert.equal(BUILD_PRESSURE_CAP, 1.45);
+  assert.equal(buildPressureMul(), 1);
+  assert.equal(buildPressureMul(0), 1);
+  assert.ok(Math.abs(buildPressureMul(1) - 1.03) < 1e-9);
+  assert.ok(Math.abs(buildPressureMul(10) - 1.3) < 1e-9);
+  assert.equal(buildPressureMul(15), 1.45); // the cap lands exactly at 15
+  assert.equal(buildPressureMul(50), 1.45);
+  assert.equal(buildPressureMul(-3), 1); // junk clamps to no pressure
 });
 
 test('effectiveStats: elite doubles hp/points, ×1.5 drop (cap 1), +2 value', () => {

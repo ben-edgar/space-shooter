@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 
 import {
   BOSS_DEFS, BOSS_ROTATION, BOSS_WARNING_MS, BOSS_TELEGRAPH_MS,
-  BOSS_LOOP_HP_STEP, BOSS_FLYIN_MS, BOSS_DEATH_MS, BOSS_SLOWMO_MS,
+  BOSS_LOOP_HP_STEP, BOSS_BASE_HP_MUL, BOSS_PASSED_HP_STEP, bossHpMul,
+  BOSS_FLYIN_MS, BOSS_DEATH_MS, BOSS_SLOWMO_MS,
   BOSS_SHIELD_CYCLE_MS, BOSS_SHIELD_EXPOSURE_MS, BOSS_SWAP_INTERVAL_MS,
   BOSS_SWAP_WARNING_MS, BOSS_HINTS,
   isBossWave, bossIndexForWave, bossLoopForWave, bossIdForWave,
@@ -57,7 +58,7 @@ test('the rotation is twinGate, warden, hiveQueen — wave/5 - 1 mod 3', () => {
   assert.equal(bossForWave(1), null);
 });
 
-test('bossLoopForWave counts full rotation loops (DESIGN: +30% hp per loop)', () => {
+test('bossLoopForWave counts full rotation loops (DESIGN: +60% hp per loop since v5-M3)', () => {
   assert.equal(bossLoopForWave(5), 0);
   assert.equal(bossLoopForWave(15), 0);
   assert.equal(bossLoopForWave(20), 1);
@@ -65,25 +66,50 @@ test('bossLoopForWave counts full rotation loops (DESIGN: +30% hp per loop)', ()
   assert.equal(bossLoopForWave(6), 0); // non-boss: no loop
 });
 
-test('bossLoopScale: +30% per completed rotation loop, x1 inside loop 1', () => {
+test('bossLoopScale: +60% per completed rotation loop (v5-M3), x1 inside loop 1', () => {
   assert.equal(bossLoopScale(6), 1); // non-boss waves never scale
   assert.equal(bossLoopScale(5), 1); // the first boss is unscaled
   // The real rotation: waves 5/10/15 are the three DIFFERENT bosses at x1.
   assert.equal(bossLoopScale(10), 1);
   assert.equal(bossLoopScale(15), 1);
-  // Loop 2 (waves 20/25/30) lands at x1.3, loop 3 (35/40/45) at x1.6.
-  assert.ok(Math.abs(bossLoopScale(20) - 1.3) < 1e-9);
-  assert.ok(Math.abs(bossLoopScale(30) - 1.3) < 1e-9);
-  assert.ok(Math.abs(bossLoopScale(35) - 1.6) < 1e-9);
-  assert.ok(Math.abs(bossLoopScale(50) - 1.9) < 1e-9);
+  // Loop 2 (waves 20/25/30) lands at x1.6, loop 3 (35/40/45) at x2.2,
+  // loop 4 (50/55/60) at x2.8 (v5-M3 raised the step from +30% to +60%).
+  assert.ok(Math.abs(bossLoopScale(20) - 1.6) < 1e-9);
+  assert.ok(Math.abs(bossLoopScale(30) - 1.6) < 1e-9);
+  assert.ok(Math.abs(bossLoopScale(35) - 2.2) < 1e-9);
+  assert.ok(Math.abs(bossLoopScale(50) - 2.8) < 1e-9);
 });
 
-test('partHpFor rounds the scaled hp (12 pylons x1.3 = 16, core x1.3 = 26)', () => {
+test('v5-M3: bossHpMul = 1.6 base, x1.35 per passed boss, +60% per loop', () => {
+  assert.equal(BOSS_BASE_HP_MUL, 1.6);
+  assert.equal(BOSS_PASSED_HP_STEP, 0.35);
+  assert.equal(BOSS_LOOP_HP_STEP, 0.60);
+  // Every boss starts at x1.6, and the 4th boss of a run (3 already
+  // passed) is 1.6 x 1.35^3 = x3.94 — about 2.5x the first, the DESIGN's
+  // "much tougher every time" contract.
+  assert.ok(Math.abs(bossHpMul(0, 1) - 1.6) < 1e-9);
+  assert.ok(Math.abs(bossHpMul(1, 1) - 1.6 * 1.35) < 1e-9);
+  assert.ok(Math.abs(bossHpMul(3, 1) - 1.6 * Math.pow(1.35, 3)) < 1e-9);
+  // Loop term: x1 on the first rotation, +60% per loop after it.
+  assert.ok(Math.abs(bossHpMul(0, 2) - 1.6 * 1.6) < 1e-9);
+  assert.ok(Math.abs(bossHpMul(0, 3) - 1.6 * 2.2) < 1e-9);
+  // Defensive: loop < 1 clamps to the x1 term; negative passes clamp to 0.
+  assert.ok(Math.abs(bossHpMul(0, 0) - 1.6) < 1e-9);
+  assert.ok(Math.abs(bossHpMul(-2, 1) - 1.6) < 1e-9);
+  // Wiring identity: the scene composes bossHpMul(0, loop+1) from the same
+  // 0-based loop rule the suffix and bossLoopScale use.
+  for (const w of [5, 10, 15, 20, 25, 30, 35, 50]) {
+    assert.ok(Math.abs(bossHpMul(0, bossLoopForWave(w) + 1)
+      - BOSS_BASE_HP_MUL * bossLoopScale(w)) < 1e-9, `wave ${w}`);
+  }
+});
+
+test('partHpFor rounds the scaled hp (12 pylons x1.6 = 19, core x1.6 = 32)', () => {
   assert.equal(partHpFor(12, 1), 12);
-  assert.equal(partHpFor(12, bossLoopScale(20)), 16);
-  assert.equal(partHpFor(20, bossLoopScale(20)), 26);
-  assert.equal(partHpFor(30, bossLoopScale(20)), 39); // Warden core x1.3
-  assert.equal(partHpFor(5, 1.3), 7); // Queen segment 5 x1.3 rounds to 7
+  assert.equal(partHpFor(12, bossLoopScale(20)), 19);
+  assert.equal(partHpFor(20, bossLoopScale(20)), 32);
+  assert.equal(partHpFor(30, bossLoopScale(20)), 48); // Warden core x1.6
+  assert.equal(partHpFor(5, 1.6), 8); // Queen segment 5 x1.6 rounds to 8
   assert.equal(partHpFor(12, 0), 1); // never below 1
 });
 
@@ -105,7 +131,7 @@ test('telegraph and warning timings follow DESIGN (400 ms flash, v4-M6 2.6 s car
   // v4-M6: the WARNING card grew 1.5 s → 2.6 s to carry the name + hint.
   assert.equal(BOSS_WARNING_MS, 2600);
   assert.equal(BOSS_FLYIN_MS, 1200);
-  assert.equal(BOSS_LOOP_HP_STEP, 0.30);
+  assert.equal(BOSS_LOOP_HP_STEP, 0.60); // v5-M3: was 0.30
   assert.equal(BOSS_DEATH_MS, 800);
   assert.equal(BOSS_SLOWMO_MS, 500);
   // Every Twin Gate attack telegraphs at least as long as the flash.

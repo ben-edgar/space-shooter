@@ -57,10 +57,10 @@
     }
    },
    {
-    "name": "ONE AT A TIME: while the first is live, the other two wait in the queue",
-    "eval": "window.game.scene.getScene('Game').calloutQueue.length === 2",
+    "name": "ONE AT A TIME: while the first is live the rest wait in the queue — and v5-M3 (elites from wave 8) means seed 1's lineup also queues the ELITE callout: live + queued are exactly the four keys",
+    "eval": "[window.game.scene.getScene('Game').enemyCallout.key, ...window.game.scene.getScene('Game').calloutQueue.map((q) => q.key)].sort().join(',')",
     "expect": {
-     "equals": true
+     "equals": "elite,flinker,guardian,miner"
     }
    },
    {
@@ -86,21 +86,15 @@
     "timeout": 5000
    },
    {
-    "name": "the second callout took its turn: one entry left in the queue",
-    "eval": "window.game.scene.getScene('Game').calloutQueue.length === 1",
+    "name": "the second callout took its turn: two entries left in the queue (the four: 3 types + elite)",
+    "eval": "window.game.scene.getScene('Game').calloutQueue.length === 2",
     "expect": {
      "equals": true
     }
    },
    {
-    "name": "clear the formation (debug kill) so the next wave can spawn",
-    "eval": "(() => { const g = window.game.scene.getScene('Game'); for (const e of [...g.enemies.group.getChildren()]) { if (e.active) g.enemies.kill(e); } return true; })()",
-    "expect": {
-     "equals": true
-    }
-   },
-   {
-    "waitFor": "window.game.scene.getScene('Game').upgradeScreen !== null",
+    "name": "clear the formation (debug kill) so the next wave can spawn — the v5-M3 wave-8 reinforcement squad arrives on the wipe, so keep chipping until the wave truly clears",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); if (g.upgradeScreen === null && g.enemies.group.countActive(true) > 0) { for (const e of [...g.enemies.group.getChildren()]) { if (e.active) g.enemies.kill(e); } } return g.upgradeScreen !== null; })()",
     "timeout": 15000
    },
    {
@@ -112,11 +106,16 @@
     "timeout": 30000
    },
    {
+    "name": "let the wave-8 callout chain (now four: 3 types + elite) fully drain first — the last queued entries may still be mid-handover when wave 9 launches",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.enemyCallout === null && g.calloutQueue.length === 0; })()",
+    "timeout": 20000
+   },
+   {
     "wait": 3200
    },
    {
     "name": "the same types spawn again but NO callout shows and nothing new is queued",
-    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.waveNumber >= 9, g.enemyCallout === null, g.calloutQueue.length === 0, g.calloutSeen.size === 3]; })()",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.waveNumber >= 9, g.enemyCallout === null, g.calloutQueue.length === 0, g.calloutSeen.size === 4]; })()",
     "expect": {
      "equals": [
       true,

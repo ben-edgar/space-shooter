@@ -1,7 +1,8 @@
 // Pure boss definitions and rotation rules for v3-M6 (DESIGN.md
 // "v3-M6: bosses"). Every 5th wave (5, 10, 15, 20, ...) is a BOSS wave
 // that replaces the formation. The rotation is bosses[(wave/5 - 1) % 3]
-// and each loop adds +30% hp. No Phaser here so it can be tested in Node.
+// and each loop adds +60% hp (v5-M3). No Phaser here so it can be tested
+// in Node.
 
 /**
  * The "⚠ WARNING" intro card duration before a boss flies in (ms).
@@ -14,8 +15,12 @@ export const BOSS_WARNING_MS = 2600;
 export const BOSS_TELEGRAPH_MS = 400;
 /** Boss fly-in duration after the WARNING card (ms). */
 export const BOSS_FLYIN_MS = 1200;
-/** Each rotation loop adds this share of hp to every boss part. */
-export const BOSS_LOOP_HP_STEP = 0.30;
+/** Each rotation loop adds this share of hp to every boss part (v5-M3: 0.3 → 0.6). */
+export const BOSS_LOOP_HP_STEP = 0.60;
+/** v5-M3: every boss starts at ×1.6 of the def's base hp. */
+export const BOSS_BASE_HP_MUL = 1.6;
+/** v5-M3: +35% per boss the run has ALREADY passed. */
+export const BOSS_PASSED_HP_STEP = 0.35;
 /** The staged core-death explosion window (ms, DESIGN: ~800). */
 export const BOSS_DEATH_MS = 800;
 /** The slow-mo beat after the core dies (ms). */
@@ -273,7 +278,7 @@ export function bossIndexForWave(wave) {
 
 /**
  * The full-rotation loop a boss wave belongs to: 0 for waves 5/10/15, 1 for
- * 20/25/30, ... (DESIGN: each loop adds +30% hp).
+ * 20/25/30, ... (DESIGN: each loop adds +60% hp since v5-M3).
  * @param {number} wave
  * @returns {number} 0 for non-boss waves and the first rotation
  */
@@ -304,9 +309,29 @@ export function bossForWave(wave) {
 }
 
 /**
- * The hp multiplier for a boss wave. DESIGN v3-M6: +30% per completed
- * rotation loop — wave 20 is the first Twin Gate of loop 2 and lands at
- * ×1.3, wave 35 starts loop 3 at ×1.6.
+ * The full hp multiplier for a boss fight (v5-M3 DESIGN "Bosses get much
+ * more HP, every time"):
+ * `1.6 × 1.35^bossesPassed × (1 + 0.60 × (loop − 1))`, loop 1-based (the
+ * first rotation is loop 1; loop < 1 clamps to 1, giving the ×1 loop term).
+ * The scene tracks bossesPassed (bosses the run has already passed) and
+ * passes the 1-based loop (bossLoopForWave(wave) + 1).
+ * @param {number} [bossesPassed=0] bosses the run already beat
+ * @param {number} [loop=1] 1-based rotation loop (1 = first rotation)
+ * @returns {number}
+ */
+export function bossHpMul(bossesPassed = 0, loop = 1) {
+  const passed = Math.max(0, Math.floor(bossesPassed) || 0);
+  const l = Math.max(1, Math.floor(loop) || 1);
+  return BOSS_BASE_HP_MUL
+    * Math.pow(1 + BOSS_PASSED_HP_STEP, passed)
+    * (1 + BOSS_LOOP_HP_STEP * (l - 1));
+}
+
+/**
+ * The hp multiplier for a boss wave. DESIGN v3-M6: loop scaling only (the
+ * v5-M3 bossesPassed term rides bossHpMul, which the scene composes). +60%
+ * per completed rotation loop (v5-M3, was +30%): wave 20 is the first Twin
+ * Gate of loop 2 and lands at ×1.6, wave 35 starts loop 3 at ×2.2.
  * @param {number} wave
  * @returns {number} 1 for non-boss waves and the first rotation
  */
@@ -319,9 +344,10 @@ export function bossLoopScale(wave) {
 
 /**
  * A part's hp after loop scaling (rounded, never below 1): 12 pylons at
- * ×1.3 land on 16, the 20 hp core on 26.
+ * ×1.6 land on 19, the 20 hp core on 32.
  * @param {number} baseHp the def's unscaled hp
- * @param {number} loopScale from bossLoopScale
+ * @param {number} loopScale from bossLoopScale (or bossHpMul once the scene
+ *   composes the bossesPassed term into it)
  * @returns {number}
  */
 export function partHpFor(baseHp, loopScale) {

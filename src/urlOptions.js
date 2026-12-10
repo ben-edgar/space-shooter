@@ -3,6 +3,9 @@
 // ?scene=<Key>   start directly in that scene (case-insensitive)
 // ?pauseat=<ms>  debug seam: auto-pause the Game once at that scene time
 // ?wave=N        debug seam: the Game starts at wave N (clamped to 1..999)
+// ?bosses=N      debug seam: the run's bossesPassed counter starts at N
+//                (clamped to 0..99), so the next boss scales as if the run
+//                had already passed N bosses (e.g. wave 15 + bosses=2)
 // ?seed=N        debug seam: deterministic seeded RNG for gameplay randomness
 // ?god=1         debug seam: the player is invulnerable (for testing tough
 //                waves and the debug damage helpers in tests/e2e)
@@ -277,6 +280,30 @@ export function tutorialDisabled() {
  */
 export function requestedShipId() {
   return getParams().get('ship');
+}
+
+/**
+ * Parse a ?bosses=N-style debug value: a non-negative integer clamped to
+ * 0..99, or 0 when absent/invalid. Pure (the URL read lives in
+ * requestedBossesStart) so the seam's edge cases stay unit-testable.
+ * @param {string|null} raw the raw param value
+ * @returns {number} 0 when absent/invalid, else the clamped floor
+ */
+export function parseBossesStart(raw) {
+  if (raw === null) return 0;
+  const n = Number(raw);
+  if (!Number.isFinite(n)) return 0;
+  return Math.min(99, Math.max(0, Math.floor(n)));
+}
+
+/**
+ * The ?bosses=N value (v5-M3 debug seam): seed the run's bossesPassed
+ * counter so the next boss fight measures as if the run had already passed
+ * N bosses (bossHpMul scales the next boss by 1.35^N). Clamped to 0..99.
+ * @returns {number} 0, or the clamped starting count
+ */
+export function requestedBossesStart() {
+  return parseBossesStart(getParams().get('bosses'));
 }
 
 /**

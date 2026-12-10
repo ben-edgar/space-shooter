@@ -22,6 +22,19 @@ export function maybeStartDive(scene, time) {
   // normal schedule.
   if (scene.tutorial && scene.tutorial.active) return;
   const alive = scene.enemies.group.getChildren().filter((e) => e.active);
+  // v5-M3 simultaneous-diver cap (waveConfig.maxDivers: 1 / 2 / 3 / 4 at
+  // waves <8 / 8 / 16 / 25). Checked BEFORE the scheduler runs, so nothing
+  // is drawn while the cap holds (the ?seed= stream stays a function of the
+  // dive sequence, not the frame count). Splitlings (children) dive on
+  // their own one-shot paths and don't count; kamikaze dives DO (they are
+  // real dives). A pincer pair may momentarily push one past the cap —
+  // the pair is a single scheduling decision.
+  const maxDivers = scene.waveCfg.maxDivers ?? 1;
+  let diving = 0;
+  for (const e of alive) {
+    if (e.state === 'diving' && !e.child) diving++;
+  }
+  if (diving >= maxDivers) return;
   const result = pickDiveCandidates(
     alive.map((e, i) => ({
       index: i,

@@ -839,9 +839,12 @@ A squad is 4–6 extra enemies that fly in on the existing fly-in paths when
 the standing formation drops to the squad's trigger share of the wave's
 base count. Triggers per squad slot: 40%, 22%, 8% (a squad only flies when
 the one before it has arrived). Squad caps by wave: 1 from wave 6, 2 from
-wave 12, 3 from wave 20, 4 from wave 28. Squad size: 4 (waves 6–15), 5
-(waves 16–27), 6 (wave 28+). Squads count toward the wave's enemy total and
+wave 10, 3 from wave 20, 4 from wave 28. Squad size: 4 (waves 6–11), 5
+(waves 12–27), 6 (wave 28+). Squads count toward the wave's enemy total and
 follow the same HP curve; they never roll as splitters' parents.
+(v5 implementation note: the caps/sizes moved from the first draft — 2 from
+10 not 12, size 5 from 12 not 16 — because those breakpoints land every
+expected total below EXACTLY; the totals are the contract.)
 
 Expected totals (base grid + full squad spend): w5 = 24, w10 = 40,
 w15 = 42, w20 = 47 narrow / 65 wide, w30 = 56 narrow / 74 wide. (The w15
@@ -851,9 +854,11 @@ enemies onto a 390 px phone reads as noise, not difficulty.)
 
 ### Tougher enemies
 
-- **HP curve**: from wave 8, every enemy's hp × round-to-integer of
-  `min(3, 1 + 0.08 × (wave − 7))`. A 1 HP diver: 2 HP by wave 15
-  (1.64 → 2), 3 HP by wave 22 (2.64 → 3); the cap ×3 holds from wave 23.
+- **HP curve**: from wave 8, every enemy's hp is rounded to the nearest
+  integer of `hp × min(3, 1 + 0.08 × (wave − 7))` (per-enemy product
+  rounding). Checkpoints for a 1 HP diver: 2 HP by wave 14 (1.56 → 2),
+  3 HP by wave 26 (2.52 → 3); the ×3 cap holds from wave 32. (First-draft
+  checkpoints of 15/22 were unreachable under the 0.08/wave step.)
 - **Build pressure**: enemy hp ALSO × `min(1.45, 1 + 0.03 × levelsHeld)`,
   where `levelsHeld` is the total upgrade LEVELS the run holds at spawn
   time. Stacking upgrades early raises the pressure that follows you.
@@ -879,7 +884,8 @@ enemies onto a 390 px phone reads as noise, not difficulty.)
   tougher than the first).
 - The loop step (wave 45+, "… II") rises +30% → **+60%** per loop.
 - Targets (typical build): 30–45 s at wave 5, 45–70 s at wave 15, 60–90 s
-  at wave 30+. Measured times are recorded in PROGRESS.md.
+  at wave 30+. Measured times are recorded in PROGRESS.md — see there for
+  the method, the variance warning and the open pacing question.
 
 ## v5-M4: upgrades that reward flipping
 

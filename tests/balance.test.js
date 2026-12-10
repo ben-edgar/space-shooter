@@ -206,10 +206,11 @@ test('difficulty: dive pressure rises to the wave-7 plateau, then keeps growing 
   });
   assert.deepEqual(waveConfig(7).fire, { firstShotMs: 300, intervalMs: 380, maxShots: 5 });
   // Past the plateau (v3-M8) the gaps shrink ×0.97/wave to a 600 ms floor,
-  // the fire interval ×0.98/wave to a 260 ms floor and the enemy bullet
-  // speed climbs +1%/wave to a +40% cap — projected over waves 8-25.
+  // the fire interval ×0.98/wave to the v5-M3 200 ms floor (was 260) and the
+  // enemy bullet speed climbs +1%/wave to the v5-M3 +70% cap (was +40%).
   let prevMin = waveConfig(7).dive.minGapMs;
   let prevInt = waveConfig(7).fire.intervalMs;
+  let prevDur = waveConfig(7).dive.durationMinMs;
   for (let w = 8; w <= 25; w++) {
     const g = w - 7; // growth steps past the plateau
     const cfg = waveConfig(w);
@@ -218,25 +219,33 @@ test('difficulty: dive pressure rises to the wave-7 plateau, then keeps growing 
     assert.equal(cfg.dive.maxGapMs,
       Math.max(600, Math.round(1600 * Math.pow(0.97, g))), `maxGap w${w}`);
     assert.equal(cfg.fire.intervalMs,
-      Math.max(260, Math.round(380 * Math.pow(0.98, g))), `interval w${w}`);
-    assert.ok(Math.abs(cfg.bulletSpeedMul - Math.min(1.4, 1 + 0.01 * g)) < 1e-9,
+      Math.max(200, Math.round(380 * Math.pow(0.98, g))), `interval w${w}`);
+    assert.ok(Math.abs(cfg.bulletSpeedMul - Math.min(1.7, 1 + 0.01 * g)) < 1e-9,
       `bulletSpeedMul w${w}`);
+    // v5-M3: the dive DURATION floor lerps 1600 -> 1100 across waves 7-25.
+    assert.equal(cfg.dive.durationMinMs, Math.max(1100,
+      Math.round(1600 - 500 * (w - 7) / 18)), `durationMin w${w}`);
     // Monotone tightening that never crosses its floor...
     assert.ok(cfg.dive.minGapMs <= prevMin, `minGap rose at w${w}`);
     assert.ok(cfg.fire.intervalMs <= prevInt, `interval rose at w${w}`);
+    assert.ok(cfg.dive.durationMinMs <= prevDur, `duration rose at w${w}`);
     prevMin = cfg.dive.minGapMs;
     prevInt = cfg.fire.intervalMs;
+    prevDur = cfg.dive.durationMinMs;
   }
   // ...and the floors are the landing zone: gaps floor around wave 21, the
-  // fire interval around wave 25-26 (DESIGN: "reaches final values ≈ wave 25").
+  // v5-M3 fire floor (200 ms) at wave 39, the duration floor (1100) at 25.
   assert.equal(waveConfig(21).dive.minGapMs, 600);
-  assert.equal(waveConfig(25).fire.intervalMs, 264);
-  assert.equal(waveConfig(26).fire.intervalMs, 260);
-  assert.equal(waveConfig(60).bulletSpeedMul, 1.4);
+  assert.equal(waveConfig(25).fire.intervalMs, 264); // still decaying past 25
+  assert.equal(waveConfig(26).fire.intervalMs, 259);
+  assert.equal(waveConfig(39).fire.intervalMs, 200);
+  assert.equal(waveConfig(25).dive.durationMinMs, 1100);
+  assert.equal(waveConfig(40).dive.durationMinMs, 1100);
+  assert.equal(waveConfig(77).bulletSpeedMul, 1.7);
+  assert.equal(waveConfig(99).bulletSpeedMul, 1.7);
   // The knobs the growth deliberately does NOT touch stay at their plateau.
   for (let w = 8; w <= 25; w++) {
     assert.equal(waveConfig(w).dive.firstDelayMs, 1200);
-    assert.equal(waveConfig(w).dive.durationMinMs, 1600);
     assert.equal(waveConfig(w).dive.durationJitterMs, 350);
     assert.equal(waveConfig(w).fire.firstShotMs, 300);
     assert.equal(waveConfig(w).fire.maxShots, 5);

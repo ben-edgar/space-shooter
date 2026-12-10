@@ -26,7 +26,8 @@ import { explodeCapped } from '../logic/particleCap.js';
 import { startHitStop, spawnDamageNumber } from '../scenes/game/feel.js';
 import {
   BOSS_FLYIN_MS, BOSS_TELEGRAPH_MS, BOSS_SLOWMO_MS, BOSS_SLOWMO_SCALE,
-  BOSS_DEATH_MS, partHpFor, radialAngles, radialOffsetDeg,
+  BOSS_DEATH_MS, BOSS_LOOP_HP_STEP, bossLoopForWave, partHpFor,
+  radialAngles, radialOffsetDeg,
   volleyOffsetDeg, offsetAimVelocities, alternateHue, segmentHuesFor,
   shieldCycleHue, sweepGapCenter, sweepWallXs, sweepGapSpan,
   columnXsForEvent,
@@ -250,7 +251,9 @@ export default class Boss {
    * Create the parts, the health bar and the attack schedule, then start
    * the fly-in (state 'entering').
    * @param {object} def a BOSS_DEFS entry (src/logic/bosses.js)
-   * @param {number} loopScale bossLoopScale(wave) — hp multiplier
+   * @param {number} loopScale the FULL hp multiplier for the fight —
+   *   bossHpMul(bossesPassed, loop) since v5-M3 (the scene composes the
+   *   bossesPassed term in); every part hp runs through partHpFor
    * @param {number} wave the wave number (label/telemetry only)
    * @param {number} now scene time in ms
    */
@@ -1283,8 +1286,12 @@ export default class Boss {
   /** Build the bar graphics + label; positioned by layoutBar(). */
   buildBar() {
     this.barGfx = this.scene.add.graphics().setDepth(10);
-    const suffix = this.loopScale > 1
-      ? ` +${Math.round((this.loopScale - 1) * 100)}%`
+    // v5-M3: the suffix announces the LOOP bonus only (the ×1.6 base and
+    // the per-boss-passed term ride the same multiplier but are not a
+    // "loop" — keying off loopScale > 1 would mislabel loop 1's ×1.6).
+    const loop = bossLoopForWave(this.wave ?? 0);
+    const suffix = loop >= 1
+      ? ` +${Math.round(BOSS_LOOP_HP_STEP * 100 * loop)}%`
       : '';
     this.barLabel = this.scene.add.text(0, 0, `${this.def.name}${suffix}`, {
       fontFamily: 'monospace',

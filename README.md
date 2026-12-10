@@ -537,6 +537,9 @@ Then open <http://localhost:8080>.
 - `?pauseat=<ms>` — debug seam: auto-pause the Game once at that scene time.
 - `?wave=N` — start the Game at wave N (clamped to 1..999). Multiples of 5
   from wave 5 on are boss waves (see "Boss waves" below).
+- `?bosses=N` — debug seam: seed the run's bosses-passed counter at N
+  (clamped to 0..99), so the next boss fight scales as if the run had
+  already passed N bosses (e.g. `?scene=Game&wave=15&bosses=2`).
 - `?holdcard=1` — debug seam: stretch the WAVE / "⚠ WARNING" intro card to
   8 s so the frozen-world intro can be screenshotted or asserted on.
 - `?seed=N` — deterministic randomness: gameplay randomness (enemy hue

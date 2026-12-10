@@ -619,6 +619,23 @@ export function takeUpgrade(stacks, id) {
 }
 
 /**
+ * The TOTAL upgrade LEVELS a run holds (v5-M3 build pressure): the sum of
+ * every stack's level in the freshStacks/takeUpgrade state. This counts the
+ * RUN's cards only — permanent save tracks live elsewhere (permStats) and
+ * are deliberately NOT part of "the levels the run holds".
+ * @param {Object<string, number>} [stacks] run levels (freshStacks shape)
+ * @returns {number}
+ */
+export function totalStackLevels(stacks = {}) {
+  let total = 0;
+  for (const id of Object.keys(stacks)) {
+    const l = stacks[id];
+    if (Number.isInteger(l) && l > 0) total += l;
+  }
+  return total;
+}
+
+/**
  * The evolution to offer right now: the evolved id when BOTH halves of a
  * pair are at level 3 (MAX_LEVEL) and the evolved card is not yet taken.
  * Only ONE offer at a time; if several pairs qualify, `rng` picks.

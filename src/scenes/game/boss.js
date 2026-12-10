@@ -4,7 +4,7 @@
 // wave-clear gate. The boss entity itself is src/entities/Boss.js; the pure
 // rules are src/logic/bosses.js.
 import Boss from '../../entities/Boss.js';
-import { bossForWave, bossLoopScale } from '../../logic/bosses.js';
+import { bossForWave, bossHpMul, bossLoopForWave } from '../../logic/bosses.js';
 import { noteBulletTouched, noteWrongHueTouch } from './chain.js';
 import { explodeCapped } from '../../logic/particleCap.js';
 
@@ -22,7 +22,14 @@ export function spawnBossWave(scene, now) {
   const def = bossForWave(scene.waveNumber);
   if (!def) return; // defensive: launchWave only calls this on boss waves
   scene.boss = new Boss(scene, scene.enemyBullets);
-  scene.boss.spawn(def, bossLoopScale(scene.waveNumber), scene.waveNumber, now);
+  // v5-M3: boss hp scales with BOTH the bosses this run already passed and
+  // the rotation loop — bossHpMul(passed, loop) = 1.6 × 1.35^passed ×
+  // (1 + 0.6 × (loop − 1)); the scene tracks bossesPassed (initRunState
+  // starts it at 0, every boss-wave clear increments it). bossesPassed is
+  // NOT persisted: a fresh run (and the demo loop) starts at 0.
+  const loop = bossLoopForWave(scene.waveNumber) + 1;
+  scene.boss.spawn(def, bossHpMul(scene.bossesPassed ?? 0, loop),
+    scene.waveNumber, now);
 }
 
 /**

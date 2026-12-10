@@ -46,7 +46,7 @@ import {
   onEnemyBulletHitPlayer, onDivingEnemyHitPlayer, consumeAegis,
   debugEndRun, respawnPlayer, hitPlayer, updateAegisVisual,
 } from './game/hits.js';
-import { startWave, launchWave } from './game/wave.js';
+import { startWave, launchWave, tickSquads } from './game/wave.js';
 import { noteWaveCleared, runStatsSnapshot } from './game/runstats.js';
 import { bossBlocksWaveClear, onBulletHitBossPart } from './game/boss.js';
 import { showUpgradeScreen, applyForcedStacks } from './game/cards.js';
@@ -500,6 +500,9 @@ export default class Game extends Phaser.Scene {
       this.shieldRegenAt = time + this.runEffects.shieldRegenMs;
     }
     this.enemies.update(time, this.player.dead ? null : this.player.sprite);
+    // v5-M3 reinforcement squads: fly the next squad in when the standing
+    // formation drops to its trigger share (src/scenes/game/wave.js).
+    tickSquads(this);
     // The boss (v3-M6): fly-in, sway, telegraphed attacks, health bar.
     if (this.boss) {
       this.boss.update(time, this.player.dead ? null : this.player.sprite);
@@ -540,6 +543,9 @@ export default class Game extends Phaser.Scene {
       // v3-M10: the wave cleared — count it for the missions/stats (clean
       // clears, boss tallies); runs through here exactly once per clear.
       noteWaveCleared(this);
+      // v5-M3: a boss the run just beat raises the next boss's hp
+      // (bossHpMul ×1.35^bossesPassed). Not persisted — reset per run.
+      if (this.waveIsBoss) this.bossesPassed += 1;
       // v4-M12: the wave-clear sting, in the key of what's playing. Boss
       // waves skip it — their celebration is the victory sting at death.
       // Attract/demo backdrops stay silent.

@@ -45,6 +45,32 @@ export function relayoutFormation(mgr, oldField = null, newField = null) {
     SWAY_AMPLITUDE, (field.width - 24 - formW) / 2));
   for (const enemy of active) {
     const slot = slots[enemy.slotIndex];
+    if (!slot && enemy.squad) {
+      // v5-M3 squad member: its slot lives in the row BELOW the grid (the
+      // base slots array does not reach it) — re-project the squad row the
+      // same way spawnSquad placed it.
+      const squadSpacing = mgr.spacingFor(field.width, enemy.squadCols);
+      const squadFormW = (enemy.squadCols - 1) * squadSpacing + ENEMY_W;
+      enemy.baseX = centerX + (enemy.slotCol
+        - Math.floor((cols - enemy.squadCols) / 2)
+        - (enemy.squadCols - 1) / 2) * squadSpacing;
+      enemy.baseY = field.y + TOP_Y + rows * SPACING_Y;
+      enemy.swayAmplitude = Math.max(0, Math.min(
+        SWAY_AMPLITUDE, (field.width - 24 - squadFormW) / 2));
+      if (enemy.state === 'entering' || enemy.state === 'returning') {
+        // Same snap rule as the grid: the tween targets the OLD slot.
+        mgr.scene.tweens.killTweensOf(enemy);
+        enemy.flyInTween = null;
+        enemy.setPosition(enemy.baseX, enemy.baseY);
+        enemy.state = 'formation';
+        enemy.settleTimeMs = mgr.scene.time.now;
+        enemy.swayT = 0;
+        if (enemy.behavior === 'sniper') {
+          enemy.nextShotAt = enemy.settleTimeMs + SNIPER_FIRST_SHOT_MS;
+        }
+      }
+      continue;
+    }
     if (slot) {
       enemy.baseX = centerX + slot.x;
       enemy.baseY = field.y + TOP_Y + slot.y;

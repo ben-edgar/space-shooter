@@ -2,7 +2,7 @@
 // retry (extracted from src/scenes/Game.js unchanged — M2 split).
 import { hueHex } from '../../logic/hues.js';
 import { holdCardMs, requestedModifier, requestedShape } from '../../urlOptions.js';
-import { waveConfig, WAVE_CARD_MS } from '../../logic/waves.js';
+import { waveConfig, squadPlan, WAVE_CARD_MS } from '../../logic/waves.js';
 import { sectorFor, paletteForSector, isSectorBoundary } from '../../logic/sectors.js';
 import { pickFormationShape } from '../../logic/formation.js';
 import { rollModifier, modifierEffects } from '../../logic/modifiers.js';
@@ -12,7 +12,7 @@ import {
 } from '../../logic/bosses.js';
 import { pickWaveTypes } from '../../logic/roster.js';
 import { setSectorMotif } from './backdropMotif.js';
-import { baseOf } from '../../ui/viewport.js';
+import { baseOf, playfieldOf } from '../../ui/viewport.js';
 import { neonText } from '../../ui/neonText.js';
 import { playSfx } from '../../audio/Sfx.js';
 import { playSting } from '../../audio/Music.js';
@@ -24,6 +24,11 @@ import { spawnBossWave } from './boss.js';
 // (ms). Should never happen in normal play; better loud-and-safe than a
 // silently skipped wave.
 const SPAWN_RETRY_MS = 250;
+
+// v5-M3: a playfield at least this wide lets the GRID grow past 4x8 from
+// wave 12 (waveConfig opts.wide); narrower playfields keep 4x8 forever and
+// get their extra enemies from reinforcement squads instead.
+export const WIDE_PLAYFIELD_PX = 620;
 
 /**
  * Apply the sector palette (v3-M8): the camera background takes the
@@ -72,7 +77,9 @@ export function refreshEnemyBulletSpeed(scene) {
  */
 export function startWave(scene, n, now) {
   scene.waveNumber = n;
-  scene.waveCfg = waveConfig(n);
+  // v5-M3: the GRID may grow past 4x8 only on WIDE playfields (>= 620 px).
+  // The scene owns the playfield; the pure waveConfig takes the flag.
+  scene.waveCfg = waveConfig(n, { wide: playfieldOf(scene).width >= WIDE_PLAYFIELD_PX });
   // v3-M6: every 5th wave is a BOSS wave — the formation is replaced by a
   // boss, and the intro card becomes the "⚠ WARNING" (src/logic/bosses.js
   // owns the rotation and the timings; v4-M6 stretched it to 2.6 s and
@@ -103,6 +110,10 @@ export function startWave(scene, n, now) {
   // v3-M8 growth: enemy bullet speed follows the wave's growth curve.
   scene.waveBulletSpeedMul = scene.waveCfg.bulletSpeedMul ?? 1;
   refreshEnemyBulletSpeed(scene);
+  // v5-M3: squads arm per formation spawn (spawnFormation); clear any
+  // stale plan from the previous wave right here.
+  scene.squadState = null;
+  scene.waveShapedCfg = null;
   scene.waveCardMs = (scene.waveIsBoss ? BOSS_WARNING_MS : WAVE_CARD_MS)
     + holdCardMs(); // ?holdcard=1 stretches the card for tests/screenshots
   // A finished boss is done: drop the reference so a normal wave never
@@ -349,5 +360,60 @@ export function spawnFormation(scene, time, cfg = scene.waveCfg) {
   // v4-M7: first-encounter callouts — queue + persist the met types of
   // this formation (no-op in attract/demo/tutorial; starters never queue).
   noteFormationSpawned(scene);
+  // v5-M3 reinforcement squads: arm the wave's squad plan (pure squadPlan;
+  // squad 0 flies when the standing formation drops to the first trigger
+  // share of the BASE grid count). Boss waves never arm one.
+  scene.waveShapedCfg = shaped;
+  scene.squadState = scene.waveIsBoss ? null
+    : { plan: squadPlan(shaped.wave), baseCount: shaped.count,
+      launched: 0, flying: false };
   scene.diveNextAt = time + scene.waveCfg.dive.firstDelayMs;
+}
+
+/**
+ * v5-M3 reinforcement squads (DESIGN "Reinforcement squads"): while a
+ * formation wave fights, fly extra squads in on the NORMAL fly-in paths
+ * (Enemies.spawnSquad) when the standing formation drops to the next
+ * squad's trigger share of the wave's BASE grid count. Rules (pure plan in
+ * src/logic/waves.js squadPlan):
+ * - squad `i` triggers at triggers[min(i, len-1)] of the base count;
+ * - a squad only flies once the PREVIOUS one has ARRIVED (every member
+ *   settled — no 'entering' members left);
+ * - squad members count toward the wave total (they live in the same
+ *   group), ride the same HP/elite curve and never burst as splitters
+ *   (Enemies.spawnSquad sets noSplit).
+ * Called from Game.update once per frame, after the formation updates.
+ * @param {import('../Game.js').default} scene
+ */
+export function tickSquads(scene) {
+  const st = scene.squadState;
+  if (!st || scene.waveIsBoss) return;
+  if (!st.plan || st.plan.squadCount <= 0) return;
+  if (st.launched >= st.plan.squadCount) return;
+  if (st.flying) {
+    // The squad is in the air: it counts as ARRIVED once none of its
+    // members is still flying in (state 'entering').
+    const stillEntering = scene.enemies.group.getChildren()
+      .some((e) => e.active && e.squad && e.state === 'entering');
+    if (stillEntering) return;
+    st.flying = false;
+  }
+  // "Standing" = alive formation members minus transient splitlings
+  // (children have no slot and peel off after one dive — they are not part
+  // of the standing formation).
+  let standing = 0;
+  for (const e of scene.enemies.group.getChildren()) {
+    if (e.active && !e.child) standing++;
+  }
+  const share = st.plan.triggers[
+    Math.min(st.launched, st.plan.triggers.length - 1)];
+  if (standing > share * st.baseCount) return;
+  // Fly in: types ride the dedicated type channel (event-fixed draws),
+  // hues/elite rolls ride theirs — ?seed=N stays reproducible.
+  const types = pickWaveTypes(st.plan.squadSize, scene.waveNumber,
+    scene.typeRng);
+  if (scene.enemies.spawnSquad(scene.waveShapedCfg, st.plan.squadSize, types)) {
+    st.launched += 1;
+    st.flying = true;
+  }
 }

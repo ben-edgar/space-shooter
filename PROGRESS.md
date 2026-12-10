@@ -1,8 +1,47 @@
 # PROGRESS
 
-**Where I am (updated after every milestone):** M1 done+reviewed, M2 done.
-Next: M3 (difficulty curve) per DESIGN.md "v5-M3", then the M3 checkpoint
-full suite (waves.js is broad → full suite, timeout 3600).
+**Where I am (updated after every milestone):** M1 done+reviewed, M2 done,
+M3 built (worker A logic + worker B wiring + reviewer + fix-up worker);
+M3 checkpoint FULL SUITE running — commit+push when it passes, then M4.
+
+## M3 — a real difficulty curve (code complete; checkpoint suite pending)
+
+- Logic (worker A): `waveConfig(n,{wide})` — wide (≥620 px) grids 4×9/5×9/
+  5×10 from waves 12/16/20, narrow stays 4×8; `squadPlan(wave)` (triggers
+  40/22/8% of base count; caps 1@6, 2@10, 3@20, 4@28; sizes 4@6–11, 5@12–
+  27, 6@28+ — breakpoints moved from the DESIGN first draft to land every
+  expected total exactly; totals are the contract); `maxDivers` 1/2/3/4 at
+  8/16/25; dive floor 1100@25; `swayMul` cap 1.45; bullet cap 1.7; fire
+  floor 200. `scaledHp`/`hpMulForWave` (×min(3, 1+0.08(w−7)) from w8, per-
+  enemy rounding: 1 HP diver → 2 HP @14, 3 @26, cap @32), `buildPressureMul`
+  (min 1.45, run levels only — perm tiers excluded), elites from w8 12%→30%.
+  `bossHpMul(passed, loop)` = 1.6×1.35^passed×(1+0.6(loop−1)); loop step
+  0.3→0.6. DESIGN.md updated with the final numbers.
+- Wiring (worker B): wide detection in startWave; squad fly-ins on the
+  existing paths, one at a time after the previous lands, no splitter
+  parents, seeded; spawn HP = round(scaledHp × buildPressure); diver cap in
+  the scheduler (pincer pair may exceed by 1); sway ×swayMul; per-run
+  `bossesPassed` (not persisted). New e2e tests/e2e/m3-difficulty.json
+  (wave 21 = wave 20's plan; w20 is a boss wave) + seeded-spec number
+  updates (checks kept).
+- Reviewer: contract, wiring, regressions, pooling all PASS. Open item:
+  boss pacing (below).
+- Fix-up: `?bosses=N` debug seam (seeds bossesPassed; README updated),
+  trailing newlines restored in 17 files.
+- **Boss fight times (autopilot ?demo=1&god=1, 1280×800, seed 1, ±0.5 s).**
+  With seeded upgrade builds (6–16 levels): TWIN GATE w5 27.6 s, HIVE QUEEN
+  w15 9.7 s (passed=0, fresh ?wave), w30 9.6 s — floors, not targets.
+  With NO upgrades (the "typical build" question): fights run 200–400+ s
+  or never finish, and reruns vary wildly (one HQ clear at 410.7 s, a
+  timeout on an identical rerun). CONCLUSION: upgrade level dominates
+  fight length; the autopilot is not a usable proxy for a human build.
+  The CONTRACTUAL hp formula (×1.6, +35%/passed, +60%/loop) is implemented
+  and unit-pinned; the 30–45/45–70/60–90 s targets are left to the morning
+  playtest to judge (STUCK-RULE note: three measurement attempts, no
+  reliable number — not burned more time on it).
+- Checks: 603 unit tests pass. Related e2e (worker B): 30 files, 160/160
+  summaries pass (shots/m3-final.log). Checkpoint FULL SUITE: running
+  (shots/m3-fullsuite.log) — record the result in the commit message.
 
 ## Working notes (overnight-v5, in progress)
 

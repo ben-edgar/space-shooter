@@ -16,6 +16,7 @@ import {
 import { shipById } from '../src/logic/ships.js';
 import {
   UPGRADE_POOL, draftUpgrades, freshStacks, takeUpgrade, upgradeById,
+  totalStackLevels,
 } from '../src/logic/upgrades.js';
 import { makeRngChannels } from '../src/logic/rng.js';
 import {
@@ -25,6 +26,19 @@ import { gainLife } from '../src/logic/lives.js';
 import { baseRect } from '../src/logic/layout.js';
 
 const s = (id, stacks) => ({ ...freshStacks(), [id]: stacks });
+
+// --- v5-M3 build pressure: total levels a run holds -------------------------
+
+test('totalStackLevels sums every run level and ignores the rest', () => {
+  assert.equal(totalStackLevels(), 0);
+  assert.equal(totalStackLevels(freshStacks()), 0);
+  assert.equal(totalStackLevels(s('bulletSpeed', 2)), 2);
+  // three levels of one id + one of another = 4
+  const two = { ...s('bulletSpeed', 3), moveSpeed: 1 };
+  assert.equal(totalStackLevels(two), 4);
+  // garbage never counts
+  assert.equal(totalStackLevels({ weird: 2.5, bad: 'x', ok: 1 }), 1);
+});
 
 // --- base behavior ------------------------------------------------------------
 

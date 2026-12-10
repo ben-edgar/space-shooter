@@ -1,6 +1,6 @@
 [
  {
-  "name": "M5: ?wave=8&seed=1 fields flinkers, guardians and miners; guardians carry shield 2 + a linked ally; no elites before wave 10",
+  "name": "M5/v5-M3: ?wave=8&seed=1 fields flinkers, guardians and miners; guardians carry shield 2 + a linked ally; elites now roll FROM wave 8 (seed=1 pins exactly 6 of the 32 spawns)",
   "viewport": "small",
   "query": "scene=Game&wave=8&seed=1&god=1&tutorial=0",
   "steps": [
@@ -43,10 +43,13 @@
     }
    },
    {
-    "name": "no elites before wave 10",
-    "eval": "window.game.scene.getScene('Game').enemies.group.getChildren().every((e) => !e.active || e.elite !== true)",
+    "name": "v5-M3: the elite gate moved to wave 8 — seed=1 rolls exactly 6 elites among the 32 spawns (was: none before wave 10), and every elite wears its ring",
+    "eval": "(() => { const alive = window.game.scene.getScene('Game').enemies.group.getChildren().filter((e) => e.active); const els = alive.filter((e) => e.elite === true); return [els.length === 6, els.every((e) => !!e.eliteRing)]; })()",
     "expect": {
-     "equals": true
+     "equals": [
+      true,
+      true
+     ]
     }
    },
    {
@@ -325,7 +328,7 @@
   ]
  },
  {
-  "name": "M5: elites exist at wave 12 — flagged, ringed, with doubled hp",
+  "name": "M5/v5-M3: elites exist at wave 12 — flagged, ringed, hp = the elite doubling under the wave curve (round(base x 2 x 1.4))",
   "viewport": "small",
   "query": "scene=Game&wave=12&seed=1&god=1&tutorial=0",
   "steps": [
@@ -349,8 +352,8 @@
     }
    },
    {
-    "name": "the elite's hp is exactly double its type's base hp",
-    "eval": "(() => { const base = { diver: 1, sniper: 2, kamikaze: 1, tank: 4, splitter: 1, flinker: 2, guardian: 3, miner: 2 }; window.__elHp = window.__el.hp; return base[window.__el.type] * 2 === window.__elHp; })()",
+    "name": "the elite's hp is its type's base doubled, then the v5-M3 wave curve on top: round(base x 2 x 1.4) at wave 12 (mul = 1 + 0.08 x 5)",
+    "eval": "(() => { const base = { diver: 1, sniper: 2, kamikaze: 1, tank: 4, splitter: 1, flinker: 2, guardian: 3, miner: 2 }; window.__elHp = window.__el.hp; return Math.max(1, Math.round(base[window.__el.type] * 2 * 1.4)) === window.__elHp; })()",
     "expect": {
      "equals": true
     }

@@ -1,0 +1,227 @@
+[
+ {
+  "name": "v5-M3: wave 21 on DESKTOP (wide 1280px) — the grid grew to 5x10=50, every hp matches the DESIGN curve (mul 2.12 at wave 21), reinforcement squads fly in at the 40%/22%/8% trigger shares of the BASE count (3 squads of 5), and the concurrent-diver cap (3) holds",
+  "viewport": "desktop",
+  "query": "scene=Game&wave=21&seed=1&god=1&tutorial=0",
+  "steps": [
+   {
+    "name": "the wide grid launched at 5x10 = 50 with the v5-M3 knobs",
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 50",
+    "timeout": 9000
+   },
+   {
+    "name": "waveCfg: 5x10 grid (wide >= 620px), maxDivers 3, swayMul 1.21, squad plan 3x5 over a base of 50",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const c = g.waveCfg; return [c.rows === 5 && c.cols === 10 && c.count === 50, c.maxDivers === 3, Math.abs(c.swayMul - 1.21) < 1e-9, g.squadState.baseCount === 50 && g.squadState.plan.squadCount === 3 && g.squadState.plan.squadSize === 5]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "every enemy's hp matches the DESIGN table: round(base x 2.12) for normal, round(base x 2 x 2.12) for elites (diver 2/4, sniper+flinker+miner 4/8, guardian 6/13, tank 8/17)",
+    "eval": "(() => { const base = { diver: 1, splitling: 1, sniper: 2, kamikaze: 1, tank: 4, splitter: 1, flinker: 2, guardian: 3, miner: 2 }; const mul = 1 + 0.08 * (21 - 7); return window.game.scene.getScene('Game').enemies.group.getChildren().filter((e) => e.active).every((e) => e.hp === Math.max(1, Math.round(base[e.type] * (e.elite ? 2 : 1) * mul))); })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "instrument: log every squad spawn and the max concurrent divers seen (the recorder samples the dive states)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); window.__squadLog = []; const orig = g.enemies.spawnSquad.bind(g.enemies); g.enemies.spawnSquad = (cfg, size, types) => { const r = orig(cfg, size, types); window.__squadLog.push([size, r]); return r; }; window.__maxDivers = 0; window.__rec = setInterval(() => { let d = 0; for (const e of g.enemies.group.getChildren()) { if (e.active && e.state === 'diving' && !e.child) d++; } if (d > window.__maxDivers) window.__maxDivers = d; }, 150); return true; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "wait for at least 2 real dives, then kill 31 of the 50 — the standing formation hits the 40% trigger (<= 20) and squad 1 flies in on the normal fly-in path",
+    "waitFor": "window.game.scene.getScene('Game').diveLog.length >= 2",
+    "timeout": 12000
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').debugKillN(31)",
+    "expect": {
+     "gte": 31
+    }
+   },
+   {
+    "name": "squad 1 arrived: 5 members flagged squad, on the same hp curve, launched counted",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.enemies.group.getChildren().some((e) => e.active && e.squad && e.state === 'formation'); })()",
+    "timeout": 8000
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const base = { diver: 1, splitling: 1, sniper: 2, kamikaze: 1, tank: 4, splitter: 1, flinker: 2, guardian: 3, miner: 2 }; const mul = 1 + 0.08 * (21 - 7); const sq = g.enemies.group.getChildren().filter((e) => e.active && e.squad); return [sq.length === 5, sq.every((e) => e.hp === Math.max(1, Math.round(base[e.type] * (e.elite ? 2 : 1) * mul))), g.squadState.launched === 1, window.__squadLog.length === 1 && window.__squadLog[0][0] === 5]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "kill down past the 22% trigger (<= 11) — squad 2 flies (only after squad 1 landed; the loop keeps chipping because a guardian's link can block a debug kill)",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const sq = g.squadState; if (sq.launched < 2 && g.enemies.group.countActive(true) > 2) g.debugKillN(4); return sq.launched >= 2; })()",
+    "timeout": 15000
+   },
+   {
+    "name": "kill down past the 8% trigger (<= 4), once squad 2 has landed — squad 3 flies; the wave is capped at 3 squads",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const sq = g.squadState; if (sq.launched === 2 && !sq.flying && sq.launched < 3 && g.enemies.group.countActive(true) > 2) g.debugKillN(4); return sq.launched >= 3; })()",
+    "timeout": 20000
+   },
+   {
+    "name": "three squads of 5 flew in over a base of 50 — the wave's total enemy population reached the DESIGN w20-wide expectation (50 + 15 = 65); the cap holds (a 4th squad never flies at wave 21)",
+    "eval": "(() => { clearInterval(window.__rec); const g = window.game.scene.getScene('Game'); const total = 50 + window.__squadLog.filter(([, ok]) => ok).reduce((a, [n]) => a + n, 0); return [window.__squadLog.length === 3, window.__squadLog.every(([n, ok]) => n === 5 && ok), total === 65, g.squadState.launched === 3, window.__maxDivers >= 1 && window.__maxDivers <= 4]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "shot": "shots/e2e-m3-squads-desktop.png"
+   }
+  ]
+ },
+ {
+  "name": "v5-M3: wave 21 on a PHONE (390px, narrow) — the grid stays 4x8=32 (never wider) and the SAME 3x5 squad plan supplies the extra enemies the DESIGN table promises (32 + 15 = 47)",
+  "viewport": "phone",
+  "query": "scene=Game&wave=21&seed=1&god=1&tutorial=0",
+  "steps": [
+   {
+    "name": "the narrow grid launched at 4x8 = 32 with the v5-M3 knobs",
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 32",
+    "timeout": 9000
+   },
+   {
+    "name": "waveCfg: the grid did NOT grow (4x8), maxDivers 3, squad plan 3x5 over a base of 32",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const c = g.waveCfg; return [c.rows === 4 && c.cols === 8 && c.count === 32, c.maxDivers === 3, g.squadState.baseCount === 32 && g.squadState.plan.squadCount === 3]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "every enemy's hp matches the DESIGN curve at wave 21",
+    "eval": "(() => { const base = { diver: 1, splitling: 1, sniper: 2, kamikaze: 1, tank: 4, splitter: 1, flinker: 2, guardian: 3, miner: 2 }; const mul = 1 + 0.08 * (21 - 7); return window.game.scene.getScene('Game').enemies.group.getChildren().filter((e) => e.active).every((e) => e.hp === Math.max(1, Math.round(base[e.type] * (e.elite ? 2 : 1) * mul))); })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "kill 20 of the 32 — the standing formation hits the 40% trigger (<= 12.8) and squad 1 flies in",
+    "eval": "window.game.scene.getScene('Game').debugKillN(20)",
+    "expect": {
+     "gte": 20
+    }
+   },
+   {
+    "name": "squad 1 arrived: 5 members flagged squad on the hp curve",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.enemies.group.getChildren().some((e) => e.active && e.squad && e.state === 'formation'); })()",
+    "timeout": 8000
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const base = { diver: 1, splitling: 1, sniper: 2, kamikaze: 1, tank: 4, splitter: 1, flinker: 2, guardian: 3, miner: 2 }; const mul = 1 + 0.08 * (21 - 7); const sq = g.enemies.group.getChildren().filter((e) => e.active && e.squad); return [sq.length === 5, sq.every((e) => e.hp === Math.max(1, Math.round(base[e.type] * (e.elite ? 2 : 1) * mul)))]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "kill down past the 22% trigger (17 standing -> <= 7) — squad 2 flies (kill-down loop: a guardian's link can block a debug kill)",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const sq = g.squadState; if (sq.launched < 2 && g.enemies.group.countActive(true) > 2) g.debugKillN(4); return sq.launched >= 2; })()",
+    "timeout": 15000
+   },
+   {
+    "name": "kill down past the 8% trigger (<= 2.56), once squad 2 has landed — squad 3 flies: the narrow wave reaches the DESIGN w20-narrow total (32 + 15 = 47)",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const sq = g.squadState; if (sq.launched === 2 && !sq.flying && sq.launched < 3 && g.enemies.group.countActive(true) > 2) g.debugKillN(4); return sq.launched >= 3; })()",
+    "timeout": 20000
+   },
+   {
+    "name": "all 3 squads flew in over the narrow base — 47 total enemies for the wave",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.squadState.launched === 3, g.squadState.plan.squadCount === 3 && g.squadState.plan.squadSize === 5, 32 + 3 * 5 === 47]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "shot": "shots/e2e-m3-squads-phone.png"
+   }
+  ]
+ },
+ {
+  "name": "v5-M3: the elite gate — wave 7 (below the new first elite wave 8) rolls NO elites even with 32 spawns",
+  "viewport": "small",
+  "query": "scene=Game&wave=7&seed=1&god=1&tutorial=0",
+  "steps": [
+   {
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 32",
+    "timeout": 9000
+   },
+   {
+    "eval": "(() => { const alive = window.game.scene.getScene('Game').enemies.group.getChildren().filter((e) => e.active); return [alive.length >= 32, alive.every((e) => e.elite !== true)]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "v5-M3: bosses passed THIS RUN — a fresh run starts at 0, and beating the wave-5 boss through the damage pipeline raises it to 1 (bossHpMul scales the NEXT boss by 1.35^this; not persisted)",
+  "viewport": "small",
+  "query": "scene=Game&wave=5&seed=7&god=1&tutorial=0",
+  "steps": [
+   {
+    "name": "the fight begins at bossesPassed 0 (fresh run) with the x1.6 base hp",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.boss && g.boss.state === 'fighting'; })()",
+    "timeout": 12000
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.bossesPassed === 0, Math.abs(g.boss.loopScale - 1.6) < 1e-9]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "kill it through the damage pipeline (pylons, then the core)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); g.invulnUntil = g.time.now + 600000; g.debugHitType('bossPylon', 19, (e) => e === g.boss.left); g.debugHitType('bossPylon', 19, (e) => e === g.boss.right); return g.debugHitType('bossCore', 40) >= 30; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "the boss is cleared and bossesPassed counted it exactly once",
+    "waitFor": "window.game.scene.getScene('Game').boss.cleared === true",
+    "timeout": 8000
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').bossesPassed",
+    "expect": {
+     "equals": 1
+    }
+   }
+  ]
+ }
+]

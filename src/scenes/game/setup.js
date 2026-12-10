@@ -10,7 +10,7 @@ import Mines from '../../entities/Mines.js';
 import ShardPickups from '../../entities/ShardPickups.js';
 import {
   godMode, requestedShipId, runShardGrant, requestedChain,
-  requestedSeed,
+  requestedSeed, requestedBossesStart,
 } from '../../urlOptions.js';
 import { shipById, STARTER_SHIP_ID } from '../../logic/ships.js';
 import { dailyShipId, dailyKey, resolveRunSeed } from '../../logic/daily.js';
@@ -150,6 +150,16 @@ export function initRunState(scene) {
   scene.waveCardMs = WAVE_CARD_MS; // startWave refreshes per wave
   /** The live Boss (src/entities/Boss.js) or null. */
   scene.boss = null;
+  // v5-M3: bosses the RUN has already passed (each boss-wave clear
+  // increments it; bossHpMul scales the next boss by 1.35^this). Never
+  // persisted — a fresh run (and every demo-loop restart) starts at 0.
+  // The ?bosses=N debug seam seeds the counter (e.g. wave 15 + bosses=2
+  // measures the fight as a real third-loop-rotation boss).
+  scene.bossesPassed = requestedBossesStart();
+  // v5-M3 reinforcement squads: the armed plan for the current formation
+  // wave (spawnFormation arms it; tickSquads flies the squads).
+  scene.squadState = null;
+  scene.waveShapedCfg = null;
 
   // Pause state (M6). The loop clock keeps running while paused; every
   // timestamp this scene records is shifted forward on resume so no

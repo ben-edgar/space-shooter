@@ -5,7 +5,9 @@ import { divePath, chooseDiveSide, sweepPath, pincerPath } from '../../logic/div
 import { modifierEffects } from '../../logic/modifiers.js';
 import {
   statsFor, SPLITTER_CHILD, SPLITTER_CHILD_COUNT,
+  scaledHp, buildPressureMul,
 } from '../../logic/enemyTypes.js';
+import { totalStackLevels } from '../../logic/upgrades.js';
 import {
   aimVelocity, kamikazeVelocity, tankDiveDurationMs,
   splitlingDiveParams, SNIPER_COOLDOWN_MS,
@@ -159,7 +161,12 @@ export function spawnSplitlings(mgr, x, y, hue) {
     e.hue = hue;
     e.type = SPLITTER_CHILD;
     e.behavior = statsFor(SPLITTER_CHILD).behavior;
-    e.hp = statsFor(SPLITTER_CHILD).hp;
+    // v5-M3: splitlings ride the SAME hp curve as every other spawn —
+    // wave curve × the run's build pressure, rounded per enemy (never
+    // elite: the roll stays formation/squad-only).
+    const wave = mgr.waveCfg?.wave ?? 1;
+    e.hp = Math.max(1, Math.round(scaledHp(SPLITTER_CHILD, wave)
+      * buildPressureMul(totalStackLevels(mgr.scene.runStacks ?? {}))));
     e.maxHp = e.hp; // v3-M12 damage-number gate reads maxHp
     e.child = true; // no grid slot: leaves the screen after its dive
     e.slotIndex = -1;
