@@ -16,8 +16,7 @@ music is good but plain. You are the only one who writes the game's code (see
 2. Act on the playtest (M3 to M9): a real difficulty curve, upgrades that
    reward flipping, fair phone layouts, a nicer wave end and a much better
    soundtrack, harder enemies, five new bosses and five new ships.
-3. Polish (M10 to M17): game feel, readability, run summary, codex, daily
-   ghost, gamepad, menus.
+3. Polish (M10 to M15): game feel, readability, run summary, codex, menus.
 
 Read the top of `PROGRESS.md`, `README.md` and `DESIGN.md` to learn what
 exists (v3-M12 already added hit-stop, damage numbers and boss death
@@ -33,8 +32,8 @@ instead of redoing it). Hue matching stays the core rule.
   alongside the old ones.
 - **Test scope** (`AGENTS.md` definition of done, item 3): each milestone
   runs all unit tests plus the related e2e specs, generously chosen. The
-  orchestrator runs the full suite at the checkpoints after M3, M6, M9, M12
-  and M15, and in Final QA. Always give a full-suite bash call
+  orchestrator runs the full suite at the checkpoints after M3, M6, M9 and
+  M12, and in Final QA. Always give a full-suite bash call
   `"timeout": 3600`.
 - **Phones count as much as desktop.** Check every new enemy, boss, ship,
   upgrade and screen at 390×844 as well as desktop and phone-landscape.
@@ -125,8 +124,8 @@ met, their 42-character lines land in the right-hand column (centered at
 +140 px) and run past the edge on 540-wide portrait screens; with 9 or 10 lines
 on keyboard the last row overlaps the TUTORIAL button and sits in its hit zone.
 Wrap or shorten the lines and keep everything clear of the button at all three
-sizes. Screenshot it with all enemies met. (M6 and M7 add more enemies: build
-it so more lines still fit, e.g. pages or a scrolling list.)
+sizes. Screenshot it with all enemies met. (M7 adds more enemies: build it so
+more lines still fit, e.g. pages or a scrolling list.)
 
 **f. Cancelling the share sheet still copies.** Any rejection from
 `navigator.share`, including the player's own cancel, falls through to the
@@ -243,7 +242,7 @@ switch at all. It kind of sucks because I like it, but maybe we remove it."
   straight to the finger, so move-speed upgrades do nothing. When a run starts
   with touch controls (not demo), leave Thrust and any other upgrade whose only
   effect is move speed out of every draft and the card shop for that whole
-  run; keyboard and gamepad runs keep them. The same goes for the speed stat on
+  run; keyboard runs keep them. The same goes for the speed stat on
   Ship Select (hide or grey it on touch). Unit test the draft filter; an e2e on
   a phone viewport drafts many seeded waves and never sees Thrust, and the same
   seeds on desktop do.
@@ -397,8 +396,8 @@ refine the names if you like.
 Playtest: "Let's add five more ship types." There are four today (Whisper,
 Wasp, Bulwark, Prism) at up to 400 shards, and long-time players have more
 shards than things to buy. Add five, priced above Prism (about 600, 800,
-1000, 1300 and 1600 shards), each with its own hull, stats, ability (Z / ✦ /
-gamepad) and Ship Select preview. Touch steering is direct, so ships must
+1000, 1300 and 1600 shards), each with its own hull, stats, ability (Z /
+✦) and Ship Select preview. Touch steering is direct, so ships must
 differ by more than speed. Keep these concepts, original names:
 
 1. **LANCET**: slow, hard-hitting needle shots that pierce one enemy. Ability
@@ -478,41 +477,16 @@ A CODEX screen reachable from the Title and How to Play: every enemy type
 (including M7's), elite, boss (all eight) and run modifier, shown as a
 silhouette with "???" until met (build on `metEnemies`), then drawn in its own
 colors with its name, one line on how to beat it, and how many you've
-destroyed. Bosses show your best kill time. Keyboard, touch and (after M16)
-gamepad navigable; fits all three sizes. New save fields ride the current
+destroyed. Bosses show your best kill time. Keyboard and touch navigable;
+fits all three sizes. New save fields ride the current
 format with defaults (AGENTS.md "Saves are sacred").
 
-### M15. Race your best daily
-
-The daily run is the same for everyone each day. Record the player's input
-trace for their best daily run of the day (the save already keeps run data and
-the daily seed is fixed), and on a replay of that day's daily show a
-translucent ghost ship flying the recorded run, with a small "GHOST +1,240"
-score difference in the HUD. The ghost never collides or scores. Store only
-today's best trace and keep the save small (check the size); old traces are
-dropped. A Settings toggle "DAILY GHOST ON/OFF". Unit-test the trace
-record/replay determinism; e2e: play a short daily, replay it, see the ghost
-move. Checkpoint after this milestone: full suite.
-
-### M16. Gamepad support and remappable keys
-
-- Standard gamepads work everywhere: left stick or d-pad moves, A fires (hold),
-  X flips hue, B or Y uses the ability, Start pauses, and every menu is
-  navigable with the d-pad and A/B. Use Phaser's gamepad plugin; check it in
-  `docs/phaser-3.90.0.d.ts`.
-- A CONTROLS screen in Settings to remap keyboard keys (move, fire, hue flip,
-  ability, pause), saved, with a reset to defaults; no two actions on one key.
-- How to Play and the tutorial show the player's actual bindings (keyboard or
-  gamepad, whichever was used last).
-- e2e: drive a gamepad through a stubbed `navigator.getGamepads`, and remap a
-  key and use it in a run.
-
-### M17. Menus that feel finished
+### M15. Menus that feel finished
 
 - Screens change with a short transition (a quick hue wipe or fade) instead of
   a hard cut, under 250 ms, and input is ignored during it.
 - Buttons have a hover and press state (scale and brightness) and a soft UI
-  click sound; the focused button is obvious when using keys or a gamepad.
+  click sound; the focused button is obvious when using the keyboard.
 - The Title screen's attract demo shows off v5's features (banking ship, hit
   feedback, a boss bar, a new enemy) and the game's name pulses gently with
   the menu music.
@@ -524,8 +498,8 @@ move. Checkpoint after this milestone: full suite.
 - Run the full suite (`"timeout": 3600`) and fix what fails.
 - Play the whole loop with specs on desktop, phone and phone-landscape,
   including the tutorial, a late wave with squads, a boss fight start to
-  finish (old and new bosses), each new ship, a daily with its ghost, a share,
-  the codex and a gamepad run. Screenshot every screen and gameplay at all
+  finish (old and new bosses), each new ship, a daily run, a share and the
+  codex. Screenshot every screen and gameplay at all
   three sizes, look at each one, and fix what's wrong.
 - Saves: a v4 save must load with nothing lost (`tests/saveCompat.test.js`
   and `tests/e2e/save-compat.json` pass). Then generate a populated
@@ -536,7 +510,7 @@ move. Checkpoint after this milestone: full suite.
 
 ## Pacing a long run
 
-- This is a long run (17 milestones). That's fine: keep going until it's done.
+- This is a long run (15 milestones). That's fine: keep going until it's done.
 - Hand reading, coding and screenshot-checking to subagents. Ask every
   subagent for a report under 250 words: what changed, the checks run and
   their result lines, anything left. Don't paste logs into your own context:
