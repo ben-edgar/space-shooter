@@ -75,6 +75,14 @@ let unlocked = false; // a user gesture has happened
 // only when the LAST holder releases).
 let playTension = 'normal';
 const muffleSources = new Set();
+// v5-M8 task 4: THE BAR-GRID seam. The ctx time the CURRENT track's step
+// 0 sounded at (and the bpm it was set at) — the scheduler's clock, from
+// which getBarBeat() derives the bar/beat the CONDUCTOR's volleys land
+// on. Set at scheduler start and at every bar-line track flip; null when
+// no scheduler is running (pre-gesture / no audio — the boss then falls
+// back to its own musical clock).
+let gridAnchorS = null;
+let gridAnchorBpm = 0;
 
 
 // --- state seam ---------------------------------------------------------------
@@ -111,6 +119,9 @@ export function getState() {
     // BOTH mix gains are briefly audible by design — fadingTrack names the
     // one ramping out, so the seam never claims more than is true.
     activeTracks: track ? [track] : [],
+    // v5-M8 task 4: the bar-grid seam's position (null when the scheduler
+    // is not running) — the e2e specs read it alongside the volley log.
+    barBeat: getBarBeat(),
     fadingTrack: fadingFrom,
     // Honesty for the e2e seam: whether the scheduler is actually running
     // and how many voices exist right now (bounded: each voice is stopped
@@ -177,6 +188,10 @@ function flipAt(t) {
   pendingId = null;
   pendingSel = null;
   step = 0;
+  // v5-M8 task 4: the new track's step 0 sounds AT t — re-anchor the
+  // bar grid so getBarBeat() counts bars on the new tempo from here.
+  gridAnchorS = t;
+  gridAnchorBpm = currentBpm();
   mixGain = track ? synth.makeMixGain(0) : null;
   if (mixGain) {
     synth.rampMixGain(mixGain, t, 1, CROSSFADE_S);
@@ -223,6 +238,9 @@ function startScheduler() {
     synth.setBusLevel(muted ? 0 : musicVolume);
     step = 0;
     nextTime = c.currentTime + START_LEAD_S;
+    // v5-M8 task 4: step 0 sounds at nextTime — anchor the bar grid here.
+    gridAnchorS = nextTime;
+    gridAnchorBpm = currentBpm();
     if (track && !mixGain) mixGain = synth.makeMixGain(1);
     if (mixGain) synth.setPadBusDest(mixGain);
     synth.syncTempoS(stepToTime(1, currentBpm()));
@@ -374,6 +392,36 @@ export function setChain(n) {
 }
 
 /**
+ * v5-M8 Task 4: THE BAR-GRID seam (THE CONDUCTOR reads it): the current
+ * bar and step on the SCHEDULER'S clock — the same clock the notes are
+ * scheduled on, so the grid stays exact with the music MUTED or the
+ * MUSIC slider at 0 (mute only zeroes the bus gain; the scheduler keeps
+ * ticking and ctx time keeps running). Returns null when no scheduler is
+ * running (before the first gesture, no audio, or the menu track) — the
+ * boss then runs its own musical clock instead.
+ * @returns {?{bar: number, stepInBar: number, stepsPerBar: number,
+ *   bpm: number, barMs: number}}
+ */
+export function getBarBeat() {
+  const c = synth.getCtx();
+  if (!c || timer === null || !track || track === 'menu'
+      || gridAnchorS === null) return null;
+  const bpm = gridAnchorBpm;
+  const stepDur = stepToTime(1, bpm);
+  if (!(stepDur > 0)) return null;
+  const posSteps = Math.max(0, (c.currentTime - gridAnchorS) / stepDur);
+  const bar = Math.floor(posSteps / STEPS_PER_BAR);
+  const stepInBar = posSteps - bar * STEPS_PER_BAR;
+  return {
+    bar,
+    stepInBar,
+    stepsPerBar: STEPS_PER_BAR,
+    bpm,
+    barMs: STEPS_PER_BAR * stepDur * 1000,
+  };
+}
+
+/**
  * v5-M6 Task 3: the play-following tension (musicflow.intensityFor's
  * level): 'tense' opens the filters and doubles the hats, 'breakdown'
  * thins the kit on a wave clear, 'build' rolls the fill into the boss
@@ -496,4 +544,6 @@ export function resetMusicForTests() {
   playTension = 'normal';
   muffleSources.clear();
   synth.setMuffle(false);
+  gridAnchorS = null;
+  gridAnchorBpm = 0;
 }

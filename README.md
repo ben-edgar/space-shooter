@@ -90,17 +90,22 @@ Title ──Space / tap──▶ Ship Select ──START──▶ Game ──run
 
 Every 5th wave (5, 10, 15, 20, …) is a **boss wave**: the formation is
 replaced by a boss that appears behind a 2.6 s red "⚠ WARNING" card — the
-card names the boss (TWIN GATE, THE WARDEN, HIVE QUEEN, with a loop number
-like "HIVE QUEEN II" from wave 20 on) and a one-line hint on how to beat it
-— which then flies in and holds the top third of the screen while it sways
-side-to-side. A
-segmented health bar pinned under the HUD shows the boss's total hp across
-its parts, each segment colored by part. Every attack is telegraphed with a
-400 ms flash before it fires, and every shot obeys the fair-fire rules
-(above the fire line, aimed shots inside the 60° cone).
+card names the boss (with a loop number like "HIVE QUEEN II" from wave 45
+on) and a one-line hint on how to beat it — which then flies in and holds
+the top third of the screen while it sways side-to-side. A segmented
+health bar pinned under the HUD shows the boss's total hp across its
+parts, each segment colored by part, with the boss NAME above it and a
+**pip at each of its three phase boundaries**: crossing a phase starts a
+short **beat** — the boss glows, roars, clears its own bullets (nothing
+spawns for ~600 ms) and the bar's next section lights up. Every attack is
+telegraphed with a 400 ms flash before it fires, and every shot obeys the
+fair-fire rules (above the fire line, aimed shots inside the 60° cone).
 
-Bosses rotate **Twin Gate → Warden → Hive Queen** and each loop of the
-rotation adds **+30% hp** (wave 20 is loop 2's Twin Gate at ×1.3).
+Bosses rotate **Twin Gate (5) → Warden (10) → Hive Queen (15) → Eclipse
+(20) → The Loom (25) → Mirror Sentinel (30) → Coil Serpent (35) → The
+Conductor (40)** — eight bosses, and the loop starts at **wave 45** ("TWIN
+GATE II"). Each completed loop adds **+60% hp** (wave 45 is loop 2's Twin
+Gate at ×1.6).
 
 - **Twin Gate** (wave 5): two pylons — left **magenta** 12 hp, right
   **cyan** 12 hp — flank a 20 hp core that is **invulnerable** (attacks on
@@ -124,9 +129,45 @@ rotation adds **+30% hp** (wave 20 is loop 2's Twin Gate at ×1.3).
   core **swaps hue every 3 s** with a 700 ms white warning flash — re-flip
   or stop damaging. It also **broods splitlings every 6 s** from its orbit
   ports and fires aimed spreads. Kill it for **45 shards + 1000 score**.
+- **Eclipse** (wave 20): **two orbs — magenta and cyan — orbit a shared
+  22 hp core**, and **only the orb in FRONT takes damage**: any-hue shots
+  pass straight through the dimmed back one (the bright, large orb is the
+  target). They **swap every 6 s — 2.5 s once wounded — telegraphed by a
+  600 ms wind-up shimmer** and the incoming orb brightening. The front orb
+  fires aimed duel volleys; once the pair is spent a quarter it speeds up
+  and adds a **slow 8-way radial burst**; when the first orb falls the two
+  **MERGE into one flickering core** (hp = the sum of the remaining part
+  hp) firing **alternating-hue pulses**. Kill it for **45 shards + 1000
+  score**.
+- **The Loom** (wave 25): it **stretches threads of slow bullets across the
+  field in both hues** (four curtains, magenta/cyan, drifting down). A
+  **matching shot cuts a thread** and snaps its whole line open — a wrong
+  hue passes through. **Three cut threads expose the 26 hp core** (any hue
+  hurts it); cut threads **re-grow 6 s** after their cut. The 10 hp frame
+  is only ever hurt by cuts (1 hp each) — when it falls the loom enrages
+  and a slow radial joins its aimed pulses and telegraphed shuttle runs.
+  Kill it for **50 shards + 1100 score**.
+- **Mirror Sentinel** (wave 30): a **crystal shield** (12 hp) rides in
+  front of a **24 hp gem core** — and it is the hue rule's one honest
+  exception: a **wrong-hue shot does not pass through, it REFLECTS** back
+  down at you as a **slow bullet** you can still step around. **Matching
+  shots crack the shield**, whose **hue changes on a 700 ms telegraph**
+  (the rim glows the incoming hue first) — faster once cracked. When the
+  shield falls the core is **exposed to any hue**. Kill it for **55
+  shards + 1200 score**.
+- **Coil Serpent** (wave 35): a **seven-segment body** (4 hp each,
+  alternating hues) **winds across the upper field on a sine coil** — the
+  **head (16 hp) is the weak point and only takes damage once the segment
+  directly behind it is broken**, and the serpent **speeds up as it
+  shortens**. Kill it for **60 shards + 1300 score**.
+- **The Conductor** (40) is in: it fights with the eight-boss rotation,
+  the shared health-bar/phase system and the v5-M8 payout (65 shards);
+  its bar-line metronome behavior lands in the rest of M8.
 
-Debug: `?wave=5` (or 10, 15, …) lands directly on a boss; combine with
-`?holdcard=1` to hold the WARNING card on screen.
+Debug: `?wave=5` (or 10, 15, …) lands directly on a boss, or
+`?boss=<key>` starts the run at a boss's own wave (`twin`, `warden`,
+`queen`, `eclipse`, `loom`, `mirror`, `coil`, `conductor`);
+combine with `?holdcard=1` to hold the WARNING card on screen.
 
 ### Endless variety (sectors, formations, dive patterns, modifiers)
 
@@ -251,7 +292,10 @@ run's track follows the journey:
   quiet code-drawn background motif (wisps, petals, grid+bubbles, heat
   bands) behind the starfield.
 - **A theme per boss** — TWIN GATE ("Gatekeeper", 148), THE WARDEN ("Iron
-  Choir", 152), HIVE QUEEN ("Queen's Swarm", 156), with a **warning sting**
+  Choir", 152), HIVE QUEEN ("Queen's Swarm", 156), ECLIPSE ("Twin
+  Umbra", 144), THE LOOM ("Warp Bound", 150), MIRROR SENTINEL ("Silver
+  Answer", 128) and COIL SERPENT ("Copper Coil", 158), each a full
+  64-bar arrangement, with a **warning sting**
   on the ⚠ card and a **victory sting** when the boss dies.
 - **Stings** for wave clear, a new best score and game over, always in the
   key of whatever is playing.
@@ -559,6 +603,10 @@ Then open <http://localhost:8080>.
 - `?bosses=N` — debug seam: seed the run's bosses-passed counter at N
   (clamped to 0..99), so the next boss fight scales as if the run had
   already passed N bosses (e.g. `?scene=Game&wave=15&bosses=2`).
+- `?boss=<key>` — debug seam (v5-M8): start the run AT a boss's rotation
+  wave — keys `twin` (5), `warden` (10), `queen` (15), `eclipse` (20),
+  `loom` (25), `mirror` (30), `coil` (35), `conductor` (40). Wins over
+  `?wave=` when both are present; unknown keys are ignored.
 - `?holdcard=1` — debug seam: stretch the WAVE / "⚠ WARNING" intro card to
   8 s so the frozen-world intro can be screenshotted or asserted on.
 - `?seed=N` — deterministic randomness: gameplay randomness (enemy hue

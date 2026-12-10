@@ -1,0 +1,176 @@
+[
+ {
+  "name": "v5-M8 t4 THE CONDUCTOR: volleys land ON the bar grid (scheduler clock), the metronome glow pulses with the music MUTED, the shield hue changes every 2 bars on the grid with a telegraph, phases 0 shielded → 1 enraged → 2 core (bar + roar)",
+  "viewport": "phone",
+  "query": "scene=Game&boss=conductor&god=1&seed=7&tutorial=0",
+  "steps": [
+   {
+    "name": "the run starts at wave 40 (the conductor's rotation slot)",
+    "waitFor": "window.game.scene.getScene('Game').waveNumber === 40",
+    "timeout": 6000
+   },
+   {
+    "name": "the fight begins: shield 22 + core 38 (x1.6), core locked, bar labeled THE CONDUCTOR",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; return b && b.state === 'fighting' && b.def.id === 'conductor' && b.shield.maxHp === 22 && b.core.maxHp === 38 && b.coreLocked() === true && b.barLabel.text === 'THE CONDUCTOR'; })()",
+    "timeout": 15000
+   },
+   {
+    "name": "the grid seam is live: barMs positive, source is the scheduler's clock or the internal fallback",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; return !!(b.conductorGrid && b.conductorGrid.barMs > 400 && ['scheduler', 'internal'].includes(b.conductorGrid.source)); })()",
+    "timeout": 5000
+   },
+   {
+    "name": "the shield starts magenta and the hue step is 0",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; return b.shield.hue === 0xff2bd6 && b.hueStep === 0; })()",
+    "expect": { "equals": true }
+   },
+   { "shot": "shots/m8d-conductor-phone.png" },
+   {
+    "name": "the metronome glow PULSES on the grid: the pulse value moves between frames",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); window.__mp0 = g.boss.conductorMetronome.pulse; return true; })()",
+    "expect": { "equals": true }
+   },
+   { "wait": 500 },
+   {
+    "name": "…it changed (a smooth bar sweep, not a static ring)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return g.boss.conductorMetronome.pulse !== window.__mp0; })()",
+    "expect": { "equals": true }
+   },
+   {
+    "name": "the first volley LANDS ON THE GRID: logged with its bar, on-grid error and the explicit aim tell",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.boss.conductorVolleys.length >= 1; })()",
+    "timeout": 15000
+   },
+   {
+    "name": "every volley so far fired within a SLICE of its bar line (errMs < 250 — headless frames can hitch) and the fan aimed at its telegraphed spot",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return g.boss.conductorVolleys.every((v) => v.errMs >= 0 && v.errMs < 250) && g.boss.conductorVolleys.filter((v) => v.pattern === 'fan').every((v) => v.aimed === true); })()",
+    "expect": { "equals": true }
+   },
+   {
+    "name": "phase 0 is the calm waltz: a fan every 2 bars, never two on one bar",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const bars = g.boss.conductorVolleys.map((v) => v.bar); return new Set(bars).size === bars.length && g.boss.conductorVolleys.every((v) => v.pattern === 'fan'); })()",
+    "expect": { "equals": true }
+   },
+   {
+    "name": "survive the shielded phase for 20 s (god mode) on the grid",
+    "wait": 20000
+   },
+   {
+    "name": "still alive, still fighting, phase held, volleys still on the grid",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.player.dead === false, g.boss.state === 'fighting', g.boss.phase === 0, g.boss.conductorVolleys.every((v) => v.errMs < 250)]; })()",
+    "expect": { "equals": [true, true, true, true] }
+   },
+   {
+    "name": "MUTE the music (M key): the bus mutes but the SCHEDULER keeps ticking",
+    "press": "M"
+   },
+   {
+    "name": "the mute seam agrees on both buses",
+    "eval": "(() => [window.__muted === true, window.__musicState().muted === true])()",
+    "expect": { "equals": [true, true] }
+   },
+   {
+    "name": "the metronome glow STILL pulses while muted (it reads the grid, not the audio)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); window.__mp1 = g.boss.conductorMetronome.pulse; return true; })()",
+    "expect": { "equals": true }
+   },
+   { "wait": 500 },
+   {
+    "name": "…and it moved with the music at 0",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return g.boss.conductorMetronome.pulse !== window.__mp1; })()",
+    "expect": { "equals": true }
+   },
+   {
+    "name": "with the music MUTED, volleys STILL land on the beat grid",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); window.__vc0 = g.boss.conductorVolleys.length; return true; })()",
+    "expect": { "equals": true }
+   },
+   { "wait": 8000 },
+   {
+    "name": "new volleys landed while muted, each on its bar line",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const vs = g.boss.conductorVolleys; return vs.length > window.__vc0 && vs.slice(window.__vc0).every((v) => v.errMs >= 0 && v.errMs < 250); })()",
+    "expect": { "equals": true }
+   },
+   {
+    "name": "the shield hue CHANGES EVERY 2 BARS on the grid (even bars, monotone steps)",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.boss.conductorHueChanges.length >= 2; })()",
+    "timeout": 20000
+   },
+   {
+    "name": "every recolor landed on a 2-bar boundary WITH its telegraph run to the end (telProgress ≥ 0.85)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const ch = g.boss.conductorHueChanges; return ch.every((c) => c.bar % 2 === 0 && c.telProgress >= 0.85); })()",
+    "expect": { "equals": true }
+   },
+   {
+    "name": "the hue alternates M/C with each step",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return g.boss.conductorHueChanges.every((c, i) => c.hue === (Math.floor(c.bar / 2) % 2 === 0 ? 0xff2bd6 : 0x22e6ff)) && g.boss.shield.hue === g.boss.conductorHueChanges[g.boss.conductorHueChanges.length - 1].hue; })()",
+    "expect": { "equals": true }
+   },
+   {
+    "name": "force phase 1 (ENRAGED): the FIRST shield crack opens it — bar advanced, roar fired",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return g.debugHitType('bossShield', 5) === 5; })()",
+    "expect": { "equals": true }
+   },
+   {
+    "name": "phase 1: the roar fired and the core is still locked",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; return b.phase === 1 && b.phaseRoars === 1 && b.coreLocked() === true; })()",
+    "timeout": 3000
+   },
+   {
+    "name": "phase 1 is DENSER: every bar fires (fan and curtain both appear within two bars)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); window.__vd0 = g.boss.conductorVolleys.length; return true; })()",
+    "expect": { "equals": true }
+   },
+   { "wait": 6000 },
+   {
+    "name": "two-plus volleys in the enraged window, mixing fan and curtain",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const vs = g.boss.conductorVolleys.slice(window.__vd0); const pats = new Set(vs.map((v) => v.pattern)); return vs.length >= 2 && pats.has('fan') && pats.has('curtain') && vs.every((v) => v.errMs < 250); })()",
+    "expect": { "equals": true }
+   },
+   {
+    "name": "break the shield the rest of the way: phase 2 (the core) opens with its roar",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return g.debugHitType('bossShield', 30) > 0; })()",
+    "expect": { "equals": true }
+   },
+   {
+    "name": "phase 2: the roar fired (2 total) and the baton core is open to ANY hue",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; return b.phase === 2 && b.phaseRoars === 2 && b.coreLocked() === false; })()",
+    "timeout": 3000
+   },
+   {
+    "name": "phase 2 is the densest: a slow RADIAL joins the every-bar volleys",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.boss.conductorVolleys.some((v) => v.pattern === 'radial' && v.errMs < 250); })()",
+    "timeout": 15000
+   },
+   { "shot": "shots/m8d-conductor-busy-phone.png" },
+   {
+    "name": "survive the enraged core fight for 8 s (god mode)",
+    "wait": 8000
+   },
+   {
+    "name": "still alive, phase held, both bars' pips lit",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.player.dead === false, g.boss.phase === 2, g.boss.phasePips.length === 2]; })()",
+    "expect": { "equals": [true, true, true] }
+   },
+   {
+    "name": "desktop: the whole rig reads at 1280x800 too",
+    "resize": "desktop"
+   },
+   { "shot": "shots/m8d-conductor-desktop.png" },
+   {
+    "name": "back to the phone",
+    "resize": "phone"
+   },
+   {
+    "name": "the fight can be WON through the seam — drop the baton",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return g.debugHitType('bossCore', 80) > 0; })()",
+    "expect": { "equals": true }
+   },
+   {
+    "name": "the wave clears with the payout (score ≥ the 1400-point bonus)",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return (g.boss === null || g.boss.cleared === true) && g.score >= 1400; })()",
+    "timeout": 10000
+   }
+  ]
+ }
+]

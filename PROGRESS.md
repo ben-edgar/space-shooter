@@ -1,8 +1,38 @@
 # PROGRESS
 
-**Where I am (updated after every milestone):** M1–M7 done. Next: M8
-(five new bosses + the boss progress bar) — one worker task per boss pair,
-then the bar, then checkpoint-adjacent review; M9 closes with a checkpoint.
+**Where I am (updated after every milestone):** M1–M8 done. Next: M9
+(five new ships — checkpoint milestone: FULL SUITE after it).
+
+## M8 — five new bosses + the progress bar (DONE)
+
+- Rotation: 5 TWIN GATE, 10 WARDEN, 15 QUEEN, 20 ECLIPSE, 25 LOOM,
+  30 MIRROR SENTINEL, 35 COIL SERPENT, 40 CONDUCTOR; loop from 45 with
+  the Roman suffix; name and bossHpMul share bossLoopForWave (M3 pins
+  moved to 45/50, formula untouched). `?boss=<key>` starts the run at
+  that boss's wave; stats.bosses ids additive (save-compat green).
+- Progress bar for ALL eight: pips at phase boundaries, name + loop
+  suffix above, shared phase-beat system (glow + bossRoar + own-bullet
+  clear + section light, ~600 ms, no bullets, Reduced-Flashing safe,
+  Warden's lanes survive beats).
+- The five bosses per DESIGN (part hps and payouts exact): ECLIPSE
+  (front-orb-only damage, telegraphed swaps 6 s/2.5 s — a pacing call
+  from DESIGN's 4 s, noted), THE LOOM (matching cuts, 3-cut exposure,
+  6 s regrow), MIRROR SENTINEL (wrong-hue reflects as slow capped
+  bullets, 700 ms hue telegraph), COIL SERPENT (head locked until the
+  segment behind breaks, speeds 1×→1.6×, never camps the ship row),
+  THE CONDUCTOR (volleys on the bar grid via Music.getBarBeat —
+  mute-safe, metronome glow, 2-bar hue cycle). Five new 64-bar themes,
+  five new fixed sfx sets; BOSS_THEME_FALLBACK deleted.
+- Reviewer: all areas pass; one CRITICAL fixed (deferForPhaseBeat
+  omitted the eclipse/loom clocks — a deadline inside a beat fired
+  after it with no telegraph) plus two fairness fixes (mirror
+  reflection count cap 8; conductor curtain gap-lane band telegraph).
+- Spec hardening: the twin-gate BEAT case now proves "no bullets during
+  the beat" with a 50 ms in-page sampler (the poll+eval round-trip
+  straddled the 600 ms window under load); the Warden case drops the
+  same transient check (covered by the sampler case).
+- Checks: 719 unit tests; full suite 262/263 with the one failure a
+  Chrome startup tool problem (exit 3; save.json 4/4 on retry).
 
 ## M7 — harder enemy types (DONE)
 

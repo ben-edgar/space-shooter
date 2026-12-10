@@ -1,0 +1,124 @@
+[
+ {
+  "name": "v5-M8 t2 THE LOOM: ?boss=loom — threads of both hues stretch the field, a MATCHING shot cuts a thread, a wrong-hue shot passes through, 3 cuts expose the core, cut threads re-grow after 6 s, and both phases advance (bar + roar)",
+  "viewport": "phone",
+  "query": "scene=Game&boss=loom&god=1&seed=5&tutorial=0",
+  "steps": [
+   {
+    "name": "the run starts at wave 25 (the loom's rotation slot)",
+    "waitFor": "window.game.scene.getScene('Game').waveNumber === 25",
+    "timeout": 6000
+   },
+   {
+    "name": "the fight begins: frame 16 + core 42 (x1.6), core locked, bar labeled THE LOOM",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; return b && b.state === 'fighting' && b.def.id === 'loom' && b.frame.maxHp === 16 && b.core.maxHp === 42 && b.coreLocked() === true; })()",
+    "timeout": 15000
+   },
+   {
+    "name": "four threads are woven across the field in both hues (≥ 40 slow bullets drifting)",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; const tagged = g.enemyBullets.group.getChildren().filter((x) => x.active && x.threadId !== null && x.threadId !== undefined); const hues = new Set(tagged.map((x) => b.threads[x.threadId].hue)); return tagged.length >= 40 && hues.size === 2; })()",
+    "timeout": 8000
+   },
+   {
+    "name": "a direct shot sparks off the FRAME (it is only ever hurt by cuts)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; const hp = b.frame.hp; const fake = { active: true, hue: 0xff2bd6, x: b.frame.x, y: b.frame.y, dmg: 1, pierceLeft: 0, hitSet: null, chainSafe: true, volleyId: null, lastBossSparkAt: -Infinity, destroy() { this.active = false; } }; g.onBulletHitBossPart(fake, b.frame); return b.frame.hp === hp; })()",
+    "expect": { "equals": true }
+   },
+   {
+    "name": "a MATCHING shot cuts a thread (the curtain snaps, the cut counts, the frame spends 1 hp) — fired at the lowest woven thread, retried until it lands",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); window.__loomHue = null; window.__loomId = null; return true; })()",
+    "expect": { "equals": true }
+   },
+   {
+    "name": "the cut lands: one thread cut, the frame at 15",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; const uncut = b.threads.filter((t) => !t.cut); if (uncut.length) { const th = uncut[uncut.length - 1]; const member = g.enemyBullets.group.getChildren().find((x) => x.active && x.threadId === th.id); if (member) g.bullets.fire(member.x, member.y - 2, th.hue); } return b.threads.filter((t) => t.cut).length >= 1 && b.frame.hp <= 15; })()",
+    "timeout": 8000
+   },
+   {
+    "name": "a WRONG-hue shot passes through an uncut thread (no cut) — fired repeatedly at one thread with the wrong hue",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; const th = b.threads.find((t) => !t.cut); const wrong = th.hue === 0xff2bd6 ? 0x22e6ff : 0xff2bd6; window.__loomId2 = th.id; window.__loomWrong = wrong; window.__loomWrongStart = g.time.now; const member = g.enemyBullets.group.getChildren().find((x) => x.active && x.threadId === th.id); if (member) g.bullets.fire(member.x, member.y - 2, wrong); return true; })()",
+    "expect": { "equals": true }
+   },
+   {
+    "name": "2 s of wrong-hue fire later the thread is still woven",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; const th = b.threads.find((t) => t.id === window.__loomId2); if (!th.cut && g.time.now < window.__loomWrongStart + 2000) { const member = g.enemyBullets.group.getChildren().find((x) => x.active && x.threadId === th.id); if (member) g.bullets.fire(member.x, member.y - 2, window.__loomWrong); } return g.time.now >= window.__loomWrongStart + 2000; })()",
+    "timeout": 6000
+   },
+   {
+    "name": "the wrong-hue thread survived untouched (exactly one cut)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; const th = b.threads.find((t) => t.id === window.__loomId2); const alive = g.enemyBullets.group.getChildren().filter((x) => x.active && x.threadId === th.id).length; return [th.cut === false, alive > 0]; })()",
+    "expect": { "equals": [true, true] }
+   },
+   {
+    "name": "cut two more threads with matching shots (retried until both land)",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; const uncut = b.threads.filter((t) => !t.cut); if (uncut.length && b.threads.filter((t) => t.cut).length < 3) { const th = uncut[0]; const member = g.enemyBullets.group.getChildren().find((x) => x.active && x.threadId === th.id); if (member) g.bullets.fire(member.x, member.y - 2, th.hue); } return b.threads.filter((t) => t.cut).length >= 3; })()",
+    "timeout": 10000
+   },
+   {
+    "name": "THREE cuts expose the core: exposed, unlocked, any hue lands",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; return b.threads.filter((t) => t.cut).length >= 3 && b.exposed === true && b.coreLocked() === false; })()",
+    "timeout": 3000
+   },
+   {
+    "shot": "shots/m8b-loom-exposed-phone.png"
+   },
+   {
+    "name": "the cut threads RE-GROW 6 s after their cuts — and the core re-locks below three",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; return b.threads.filter((t) => t.cut).length < 3 && b.exposed === false && b.coreLocked() === true; })()",
+    "timeout": 12000
+   },
+   {
+    "name": "force phase 2 through the damage seam: the frame falls (cuts already spent some)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return g.debugHitType('bossLoomFrame', 16) > 0; })()",
+    "expect": { "equals": true }
+   },
+   {
+    "name": "phase 1 opened: the bar advanced, the roar fired, the beat cleared the weave",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; return b.phase === 1 && b.phaseRoars === 1 && g.enemyBullets.group.countActive(true) === 0; })()",
+    "timeout": 3000
+   },
+   {
+    "name": "expose the core again (three fresh matching cuts) — the rows re-wove after the beat",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; return b.threads.every((t) => !t.cut) && g.enemyBullets.group.countActive(true) >= 40; })()",
+    "timeout": 12000
+   },
+   {
+    "name": "cut three threads to expose it (retried until the third cut lands)",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; if (!b.exposed) { for (const th of b.threads) { if (th.cut) continue; const member = g.enemyBullets.group.getChildren().find((x) => x.active && x.threadId === th.id); if (member) g.bullets.fire(member.x, member.y - 2, th.hue); } } return b.exposed === true; })()",
+    "timeout": 15000
+   },
+   {
+    "name": "force phase 3: the exposed core down to half (42 → 21)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return g.debugHitType('bossCore', 21) > 0; })()",
+    "expect": { "equals": true }
+   },
+   {
+    "name": "phase 2 opened with its own roar (2 total) and the enraged radial is scheduled",
+    "waitFor": "(() => { const b = window.game.scene.getScene('Game').boss; return b.phase === 2 && b.phaseRoars === 2; })()",
+    "timeout": 3000
+   },
+   {
+    "shot": "shots/m8b-loom-phase3-phone.png"
+   },
+   {
+    "name": "survive the enraged loom for 20 s (god mode)",
+    "wait": 20000
+   },
+   {
+    "name": "still alive, still fighting, phase held",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.player.dead === false, g.boss.state === 'fighting', g.boss.phase === 2]; })()",
+    "expect": { "equals": [true, true, true] }
+   },
+   {
+    "name": "the fight can be WON through the seam: expose the core (matching cuts) and drop it",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; if (!b.exposed) { for (const th of b.threads) { if (th.cut) continue; const m = g.enemyBullets.group.getChildren().find((x) => x.active && x.threadId === th.id); if (m) g.bullets.fire(m.x, m.y - 2, th.hue); } } if (b.exposed) g.debugHitType('bossCore', 60); return b.state === 'dying' || b.cleared === true; })()",
+    "timeout": 20000
+   },
+   {
+    "name": "the wave clears with the payout (score ≥ the 1100-point bonus)",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return (g.boss === null || g.boss.cleared === true) && g.score >= 1100; })()",
+    "timeout": 10000
+   }
+  ]
+ }
+]

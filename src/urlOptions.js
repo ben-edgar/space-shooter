@@ -6,6 +6,9 @@
 // ?bosses=N      debug seam: the run's bossesPassed counter starts at N
 //                (clamped to 0..99), so the next boss scales as if the run
 //                had already passed N bosses (e.g. wave 15 + bosses=2)
+// ?boss=<key>    v5-M8 debug seam: start the run AT a boss's wave — keys
+//                twin/warden/queen/eclipse/loom/mirror/coil/conductor
+//                (e.g. ?boss=eclipse starts at wave 20)
 // ?seed=N        debug seam: deterministic seeded RNG for gameplay randomness
 // ?god=1         debug seam: the player is invulnerable (for testing tough
 //                waves and the debug damage helpers in tests/e2e)
@@ -43,6 +46,7 @@
 import { makeRng, makeRngChannels } from './logic/rng.js';
 import { MODIFIER_IDS } from './logic/modifiers.js';
 import { FORMATION_SHAPES } from './logic/formation.js';
+import { BOSS_KEY_TO_ID, waveForBossId } from './logic/bosses.js';
 
 function getParams() {
   const search = (window.location?.search ?? '').replace(/^[?#]+/, '');
@@ -304,6 +308,41 @@ export function parseBossesStart(raw) {
  */
 export function requestedBossesStart() {
   return parseBossesStart(getParams().get('bosses'));
+}
+
+/**
+ * Parse a ?boss=<key>-style debug value (v5-M8): a BOSS_KEY_TO_ID key →
+ * its boss id, or null for absent/unknown keys (the seam never crashes on
+ * a typo; it just does not force a boss).
+ * @param {string|null} raw the raw param value
+ * @returns {?string} a BOSS_ROTATION id, or null
+ */
+export function parseBossKey(raw) {
+  if (raw === null || raw === undefined) return null;
+  return Object.prototype.hasOwnProperty.call(BOSS_KEY_TO_ID, String(raw))
+    ? BOSS_KEY_TO_ID[String(raw)]
+    : null;
+}
+
+/**
+ * The ?boss=<key> value (v5-M8 debug seam): the boss id named by the key
+ * (twin/warden/queen/eclipse/loom/mirror/coil/conductor), or null.
+ * @returns {?string}
+ */
+export function requestedBossKey() {
+  return parseBossKey(getParams().get('boss'));
+}
+
+/**
+ * The wave a ?boss=<key> run starts at: the rotation slot the boss owns
+ * (eclipse → wave 20, conductor → wave 40), or null when the param is
+ * absent or unknown. The Game starts AT that wave (requestedWave loses
+ * to ?boss= when both are present).
+ * @returns {?number}
+ */
+export function requestedBossStart() {
+  const id = requestedBossKey();
+  return id == null ? null : waveForBossId(id);
 }
 
 /**

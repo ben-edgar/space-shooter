@@ -588,6 +588,29 @@ test('foldRun folds runStats into the stats counters', () => {
   assert.equal(next.shards, 10);
 });
 
+test('v5-M8: stats.bosses knows the five NEW boss ids; old ids and counts untouched', () => {
+  const fresh = defaultSave();
+  // The new rotation ids are known from day one, zeroed on a fresh save.
+  for (const id of ['eclipse', 'loom', 'mirror', 'coil', 'conductor']) {
+    assert.equal(fresh.stats.bosses[id], 0, `${id} defaults to 0`);
+  }
+  // The old three keep their keys — a save that counts them still loads.
+  for (const id of ['twinGate', 'warden', 'hiveQueen']) {
+    assert.ok(id in fresh.stats.bosses, `${id} still known`);
+  }
+  // An old-format count folds through untouched, and a kill of a new
+  // boss counts under its new id (unknown ids still drop).
+  const { save: next } = foldRun(defaultSave(), {
+    score: 0, shardsEarned: 0,
+    runStats: {
+      bossesKilled: { hiveQueen: 2, eclipse: 1, phantom: 9 },
+    },
+  });
+  assert.equal(next.stats.bosses.hiveQueen, 2);
+  assert.equal(next.stats.bosses.eclipse, 1);
+  assert.equal('phantom' in next.stats.bosses, false);
+});
+
 test('foldRun pays a crossed mission once, adds the bonus, replaces it', () => {
   // 'runs3' is a BEST mission over the lifetime run count: two runs banked,
   // stored progress 2/3, and the third fold (stats.runs 2 → 3) crosses 1.

@@ -758,9 +758,9 @@
   ]
  },
  {
-  "name": "M6B/v5-M3: wave 20 loops the rotation back to Twin Gate at x2.56 (x1.6 base x loop-2 +60%): pylons 31, core 51, the bar announces the +60% loop",
+  "name": "M6B/v5-M8: wave 45 loops the EIGHT-boss rotation back to Twin Gate at x2.56 (x1.6 base x loop-2 +60%): pylons 31, core 51, the bar NAME carries the loop suffix",
   "viewport": "small",
-  "query": "scene=Game&wave=20&seed=9&god=1&tutorial=0",
+  "query": "scene=Game&wave=45&seed=9&god=1&tutorial=0",
   "steps": [
    {
     "name": "the fight begins with the loop-scaled stats",
@@ -768,8 +768,8 @@
     "timeout": 10000
    },
    {
-    "name": "Twin Gate again at x2.56: pylons 31, core 51, the bar says +60% (the loop bonus; the x1.6 base is not a loop)",
-    "eval": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; return [b.def.id === 'twinGate', Math.abs(b.loopScale - 2.56) < 1e-9, b.left.maxHp === 31, b.right.maxHp === 31, b.core.maxHp === 51, b.barLabel.text === 'TWIN GATE +60%']; })()",
+    "name": "Twin Gate again at x2.56: pylons 31, core 51, the bar says 'TWIN GATE II' (v5-M8: the Roman suffix replaces the old +60% marker; the hp math is unchanged)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; return [b.def.id === 'twinGate', Math.abs(b.loopScale - 2.56) < 1e-9, b.left.maxHp === 31, b.right.maxHp === 31, b.core.maxHp === 51, b.barLabel.text === 'TWIN GATE II']; })()",
     "expect": {
      "equals": [
       true,
@@ -848,9 +848,9 @@
   ]
  },
  {
-  "name": "v4-M6: wave 25 (second rotation loop) — the WARNING card names 'THE WARDEN II' with the Warden hint at the 2.6 s duration, and the fight still starts with v5-M3 loop scaling (x2.56)",
+  "name": "v4-M6/v5-M8: wave 50 (second rotation loop, eight-boss rotation) — the WARNING card names 'THE WARDEN II' with the Warden hint at the 2.6 s duration, and the fight still starts with v5-M3 loop scaling (x2.56)",
   "viewport": "small",
-  "query": "scene=Game&wave=25&seed=3&god=1&tutorial=0",
+  "query": "scene=Game&wave=50&seed=3&god=1&tutorial=0",
   "steps": [
    {
     "name": "the card is up and names the boss with its loop suffix",
@@ -859,9 +859,10 @@
    },
    {
     "name": "'THE WARDEN II' + the Warden hint on the card, plain 2.6 s WARNING duration (no holdcard)",
-    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.waveCardMs === 2600, g.waveCardBossName === 'THE WARDEN II', g.waveCardBossHint === 'WAIT FOR THE SHIELD TO DROP — THEN MATCH AND FIRE', g.waveCardNameText !== null && g.waveCardNameText[2].text === 'THE WARDEN II']; })()",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.waveNumber === 50, g.waveCardMs === 2600, g.waveCardBossName === 'THE WARDEN II', g.waveCardBossHint === 'WAIT FOR THE SHIELD TO DROP — THEN MATCH AND FIRE', g.waveCardNameText !== null && g.waveCardNameText[2].text === 'THE WARDEN II']; })()",
     "expect": {
      "equals": [
+      true,
       true,
       true,
       true,

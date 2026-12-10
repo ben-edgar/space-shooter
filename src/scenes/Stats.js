@@ -134,8 +134,11 @@ export default class Stats extends Phaser.Scene {
     const base = baseOf(this);
     for (const layer of this.title) layer.setPosition(base.cx, base.y + 200);
     const rows = Object.values(this.rows).filter((r) => r.labelObj);
+    // v5-M8: the rotation grew to EIGHT bosses (12 rows) — the tighter
+    // pitch and earlier start keep the last row clear of the BACK
+    // button at y + 800.
     rows.forEach((row, i) => {
-      const y = base.y + 320 + i * 64;
+      const y = base.y + 285 + i * 44;
       row.labelObj.setPosition(base.x + 40, y);
       row.valueObj.setPosition(base.right - 40, y);
     });

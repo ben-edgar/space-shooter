@@ -45,6 +45,28 @@ export const SFX = {
   enemyBastion: { algorithm: 'hitHurt', vol: 0.4 },
   enemyLancer: { algorithm: 'laserShoot', vol: 0.26 },
   enemyWeaver: { algorithm: 'powerUp', vol: 0.22 },
+  // v5-M8: the boss PHASE-CHANGE beat's roar — a warm, low growl, fixed
+  // params in src/logic/sfxParams.js (never randomized).
+  bossRoar: { algorithm: 'tone', vol: 0.4 },
+  // v5-M8 task 2: ECLIPSE and THE LOOM's own cues — fixed, warm, same
+  // doctrine as bossRoar (params in src/logic/sfxParams.js).
+  eclipseSwap: { algorithm: 'tone', vol: 0.2 }, // the swap wind-up shimmer
+  bossEclipse: { algorithm: 'tone', vol: 0.42 }, // the merge / its death swell
+  bossLoom: { algorithm: 'hitHurt', vol: 0.42 }, // the frame shatters / death
+  loomThread: { algorithm: 'laserShoot', vol: 0.2 }, // a thread snaps
+  loomRegrow: { algorithm: 'powerUp', vol: 0.16 }, // a thread re-weaves
+  // v5-M8 task 3: MIRROR SENTINEL and COIL SERPENT's own cues — fixed,
+  // warm, same doctrine (params in src/logic/sfxParams.js).
+  mirrorReflect: { algorithm: 'tone', vol: 0.22 }, // a wrong-hue shot glances off
+  mirrorShatter: { algorithm: 'hitHurt', vol: 0.42 }, // the shield falls
+  bossMirror: { algorithm: 'tone', vol: 0.42 }, // the sentinel's death swell
+  coilOpen: { algorithm: 'laserShoot', vol: 0.3 }, // the head's lock breaks
+  bossCoil: { algorithm: 'hitHurt', vol: 0.44 }, // the serpent's death swell
+  // v5-M8 task 4: THE CONDUCTOR's own cues — fixed, warm, same doctrine
+  // (params in src/logic/sfxParams.js).
+  conductorCue: { algorithm: 'blipSelect', vol: 0.2 }, // a volley's downbeat cue tick
+  conductorCrack: { algorithm: 'hitHurt', vol: 0.42 }, // the baton shield falls
+  bossConductor: { algorithm: 'tone', vol: 0.44 }, // the conductor's death swell
 };
 
 // name -> jsfxr audio object (from sfxr.toWave(...).getAudio()), or null.

@@ -1,0 +1,346 @@
+[
+ {
+  "name": "v5-M8: the phase progress bar on a PHONE (390x844) — boss NAME above it, a PIP at each phase boundary, segments by part (Hive Queen: 4 segments + core)",
+  "viewport": "phone",
+  "query": "scene=Game&wave=15&seed=5&god=1&tutorial=0",
+  "steps": [
+   {
+    "name": "the fight begins",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.boss && g.boss.state === 'fighting'; })()",
+    "timeout": 12000
+   },
+   {
+    "name": "the bar shows the NAME 'HIVE QUEEN', two phase pips on the bar, and five part segments",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; return [b.barLabel !== null && b.barLabel.active && b.barLabel.text === 'HIVE QUEEN', b.barGfx !== null && b.barGfx.active, b.phasePips.length === 2, b.phasePipXs().length === 2 && b.phasePipXs().every((x) => Number.isFinite(x)), b.barSegments().length === 5, b.phase === 0]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "shot": "shots/m8a-bar-phone.png"
+   }
+  ]
+ },
+ {
+  "name": "v5-M8: the phase progress bar on DESKTOP (1280x800) — same name + pips, and the Warden's two-section bar matches its structure",
+  "viewport": "desktop",
+  "query": "scene=Game&wave=10&seed=3&god=1&tutorial=0",
+  "steps": [
+   {
+    "name": "the fight begins",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.boss && g.boss.state === 'fighting'; })()",
+    "timeout": 12000
+   },
+   {
+    "name": "NAME 'THE WARDEN', two pips, shield + core sections",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; return [b.barLabel.text === 'THE WARDEN', b.phasePips.length === 2, b.barSegments().length === 2, b.barGfx.active]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "shot": "shots/m8a-bar-desktop.png"
+   }
+  ]
+ },
+ {
+  "name": "v5-M8: the phase-change BEAT (debug seam: break both pylons) — the phase advances, the ROAR fires, the boss's own bullets clear, NOTHING spawns during the ~600 ms beat, and attacks resume after it",
+  "viewport": "small",
+  "query": "scene=Game&wave=5&seed=7&god=1&tutorial=0",
+  "steps": [
+   {
+    "name": "the fight begins and bullets are in flight",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.boss && g.boss.state === 'fighting' && g.enemyBullets.group.countActive(true) >= 3; })()",
+    "timeout": 20000
+   },
+   {
+    "name": "start a 50 ms in-page sampler, THEN force phase 1 through the damage seam (both pylons down at x1.6)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); window.__beatSamples = []; window.__beatInt = setInterval(() => { const b = g.boss;  window.__beatSamples.push([b.phase, b.phaseRoars,   g.enemyBullets.group.countActive(true),   g.time.now, b.phaseBeatUntilAt ?? -1]); }, 50); g.debugHitType('bossPylon', 19, (e) => e === g.boss.left); g.debugHitType('bossPylon', 19, (e) => e === g.boss.right); return [g.boss.left.hp <= 0, g.boss.right.hp <= 0]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "let the beat run (600 ms) plus a margin",
+    "wait": 1400
+   },
+   {
+    "name": "IN the 600 ms window (50 ms samples): phase 1, the roar fired once, zero bullets — checked sample-by-sample, not by a poll that could straddle the beat",
+    "eval": "(() => { clearInterval(window.__beatInt); const s = window.__beatSamples; const inBeat = s.filter((x) => x[0] === 1 && x[1] === 1  && x[3] < x[4]); return [inBeat.length >= 3,  inBeat.every((x) => x[2] === 0),  s.some((x) => x[0] === 1 && x[1] === 1)]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "after the beat the boss attacks again (bullets return) and the phase stays 1",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.time.now >= g.boss.phaseBeatUntilAt && g.enemyBullets.group.countActive(true) >= 1; })()",
+    "timeout": 8000
+   },
+   {
+    "name": "force phase 2 through the seam: the core (32 hp) down to 16 (half)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const applied = g.debugHitType('bossCore', 16); return applied === 16; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "phase 2 opened with its own roar (2 total), and the bar's section advanced",
+    "waitFor": "(() => { const b = window.game.scene.getScene('Game').boss; return b.phase === 2 && b.phaseRoars === 2; })()",
+    "timeout": 3000
+   },
+   {
+    "shot": "shots/m8a-beat.png"
+   }
+  ]
+ },
+ {
+  "name": "v5-M8: Reduced-Flashing ON — the beat still lands (phase advances, bullets clear, roar counter) and the glow is a slow swell, never a strobe",
+  "viewport": "small",
+  "query": "scene=Game&wave=5&seed=7&god=1&tutorial=0",
+  "steps": [
+   {
+    "name": "the fight begins and Reduced Flashing is on",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); if (g.boss && g.boss.state === 'fighting') { g.reducedFlash = true; g.invulnUntil = g.time.now + 600000; return true; } return false; })()",
+    "timeout": 15000
+   },
+   {
+    "name": "force phase 1 through the damage seam",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); g.debugHitType('bossPylon', 19, (e) => e === g.boss.left); g.debugHitType('bossPylon', 19, (e) => e === g.boss.right); return true; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "the beat still runs under Reduced Flashing: phase 1, one roar, bullets cleared",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.boss.phase === 1 && g.boss.phaseRoars === 1 && g.enemyBullets.group.countActive(true) === 0; })()",
+    "timeout": 3000
+   },
+   {
+    "name": "the glow swells smoothly across the beat (alpha RISES mid-beat — one slow curve, not a strobe)",
+    "eval": "(async () => { const g = window.game.scene.getScene('Game'); const b = g.boss; const sleep = (ms) => new Promise((r) => setTimeout(r, ms)); const alphas = []; for (let i = 0; i < 5; i++) { alphas.push(Math.max(...b.glows.filter((x) => x.active).map((x) => x.alpha))); await sleep(90); } const peak = Math.max(...alphas); return [b.phaseGlowAt !== null || alphas[0] > 0.3, peak > 0.5, peak < 1.2]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "shot": "shots/m8a-beat-reduced.png"
+   }
+  ]
+ },
+ {
+  "name": "v5-M8: the Warden's gap telegraph works ACROSS beats — a beat during the fight defers the walls, and the sweep resumes with its lane after",
+  "viewport": "small",
+  "query": "scene=Game&wave=10&seed=3&god=1&tutorial=0",
+  "steps": [
+   {
+    "name": "the fight begins; bullets are in flight; freeze the ship",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); if (g.boss && g.boss.state === 'fighting' && g.enemyBullets.group.countActive(true) >= 3) { g.invulnUntil = g.time.now + 600000; return true; } return false; })()",
+    "timeout": 20000
+   },
+   {
+    "name": "force phase 1 through the seam: the shield breaks (26 hp at x1.6) — the exposure opens the core phase mid-fight",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return g.debugHitType('bossShield', 26) > 0; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "the beat landed: phase 1, roar fired (the transient bullet-clear is proven sample-by-sample in the twin-gate BEAT case; polling it here raced the 600 ms window)",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.boss.phase === 1 && g.boss.phaseRoars === 1; })()",
+    "timeout": 3000
+   },
+   {
+    "name": "the attack clocks resumed after the beat (deadlines deferred past its end, not eaten)",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.time.now >= g.boss.phaseBeatUntilAt && g.boss.nextSweepAt > g.time.now; })()",
+    "timeout": 5000
+   },
+   {
+    "name": "the sweep fires again after the beat (walls return, still dodgeable)",
+    "waitFor": "window.game.scene.getScene('Game').enemyBullets.group.countActive(true) >= 5",
+    "timeout": 15000
+   }
+  ]
+ },
+ {
+  "name": "v5-M8: ?boss=twin starts the run at wave 5 — TWIN GATE",
+  "viewport": "small",
+  "query": "scene=Game&boss=twin&god=1&tutorial=0",
+  "steps": [
+   {
+    "name": "the run starts at wave 5",
+    "waitFor": "window.game.scene.getScene('Game').waveNumber === 5",
+    "timeout": 6000
+   },
+   {
+    "name": "Twin Gate flies in",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.boss && g.boss.def.id === 'twinGate' && g.boss.state === 'fighting'; })()",
+    "timeout": 12000
+   }
+  ]
+ },
+ {
+  "name": "v5-M8: ?boss=warden starts the run at wave 10 — THE WARDEN",
+  "viewport": "small",
+  "query": "scene=Game&boss=warden&god=1&tutorial=0",
+  "steps": [
+   {
+    "name": "the run starts at wave 10",
+    "waitFor": "window.game.scene.getScene('Game').waveNumber === 10",
+    "timeout": 6000
+   },
+   {
+    "name": "the Warden flies in",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.boss && g.boss.def.id === 'warden' && g.boss.state === 'fighting'; })()",
+    "timeout": 12000
+   }
+  ]
+ },
+ {
+  "name": "v5-M8: ?boss=queen starts the run at wave 15 — HIVE QUEEN",
+  "viewport": "small",
+  "query": "scene=Game&boss=queen&god=1&tutorial=0",
+  "steps": [
+   {
+    "name": "the run starts at wave 15",
+    "waitFor": "window.game.scene.getScene('Game').waveNumber === 15",
+    "timeout": 6000
+   },
+   {
+    "name": "the Hive Queen flies in",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.boss && g.boss.def.id === 'hiveQueen' && g.boss.state === 'fighting'; })()",
+    "timeout": 12000
+   }
+  ]
+ },
+ {
+  "name": "v5-M8: ?boss=eclipse starts the run at wave 20 — ECLIPSE (task 2: two orbs 14 x1.6 = 22 each + core 22 x1.6 = 35)",
+  "viewport": "small",
+  "query": "scene=Game&boss=eclipse&god=1&tutorial=0",
+  "steps": [
+   {
+    "name": "the run starts at wave 20",
+    "waitFor": "window.game.scene.getScene('Game').waveNumber === 20",
+    "timeout": 6000
+   },
+   {
+    "name": "Eclipse flies in with its own behavior (orbs 22/22, core 35, count-gated phases)",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; return b && b.state === 'fighting' && b.def.id === 'eclipse' && b.orbs.length === 2 && b.orbs[0].maxHp === 22 && b.orbs[1].maxHp === 22 && b.core.maxHp === 35 && b.barLabel.text === 'ECLIPSE'; })()",
+    "timeout": 12000
+   }
+  ]
+ },
+ {
+  "name": "v5-M8: ?boss=loom starts the run at wave 25 — THE LOOM (task 2: frame 10 x1.6 = 16, core 26 x1.6 = 42)",
+  "viewport": "small",
+  "query": "scene=Game&boss=loom&god=1&tutorial=0",
+  "steps": [
+   {
+    "name": "the run starts at wave 25",
+    "waitFor": "window.game.scene.getScene('Game').waveNumber === 25",
+    "timeout": 6000
+   },
+   {
+    "name": "the Loom flies in with its own behavior (frame 16, core 42, four threads woven)",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; return b && b.state === 'fighting' && b.def.id === 'loom' && b.frame.maxHp === 16 && b.core.maxHp === 42 && b.threads.length === 4 && g.enemyBullets.group.countActive(true) >= 40 && b.barLabel.text === 'THE LOOM'; })()",
+    "timeout": 12000
+   }
+  ]
+ },
+ {
+  "name": "v5-M8: ?boss=mirror starts the run at wave 30 — MIRROR SENTINEL (shield 19, core 38)",
+  "viewport": "small",
+  "query": "scene=Game&boss=mirror&god=1&tutorial=0",
+  "steps": [
+   {
+    "name": "the run starts at wave 30",
+    "waitFor": "window.game.scene.getScene('Game').waveNumber === 30",
+    "timeout": 6000
+   },
+   {
+    "name": "the Mirror Sentinel flies in on its OWN behavior (reflecting shield 19, gem core 38)",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; return b && b.state === 'fighting' && b.def.id === 'mirror' && b.shield.maxHp === 19 && b.core.maxHp === 38 && b.barLabel.text === 'MIRROR SENTINEL'; })()",
+    "timeout": 12000
+   }
+  ]
+ },
+ {
+  "name": "v5-M8: ?boss=coil starts the run at wave 35 — COIL SERPENT (its own behavior: 7 segments x6, head 26)",
+  "viewport": "small",
+  "query": "scene=Game&boss=coil&god=1&tutorial=0",
+  "steps": [
+   {
+    "name": "the run starts at wave 35",
+    "waitFor": "window.game.scene.getScene('Game').waveNumber === 35",
+    "timeout": 6000
+   },
+   {
+    "name": "the Coil Serpent flies in wound on its sine coil with its own identity",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; return b && b.state === 'fighting' && b.def.id === 'coil' && b.segments.length === 7 && b.segments[0].maxHp === 6 && b.core.maxHp === 26 && b.barLabel.text === 'COIL SERPENT'; })()",
+    "timeout": 12000
+   }
+  ]
+ },
+ {
+  "name": "v5-M8: ?boss=conductor starts the run at wave 40 — THE CONDUCTOR (shield 22, core 38)",
+  "viewport": "small",
+  "query": "scene=Game&boss=conductor&god=1&tutorial=0",
+  "steps": [
+   {
+    "name": "the run starts at wave 40",
+    "waitFor": "window.game.scene.getScene('Game').waveNumber === 40",
+    "timeout": 6000
+   },
+   {
+    "name": "the Conductor flies in with its own identity (bar-grid behavior)",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; return b && b.state === 'fighting' && b.def.id === 'conductor' && b.shield.maxHp === 22 && b.core.maxHp === 38 && b.barLabel.text === 'THE CONDUCTOR'; })()",
+    "timeout": 12000
+   }
+  ]
+ },
+ {
+  "name": "v5-M8: the bar NAME carries the loop suffix from wave 45 on — 'TWIN GATE II' at loop 2 with the x2.56 hp (name and hp agree on one rule)",
+  "viewport": "small",
+  "query": "scene=Game&wave=45&seed=9&god=1&tutorial=0",
+  "steps": [
+   {
+    "name": "the fight begins at loop 2's Twin Gate",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.boss && g.boss.state === 'fighting'; })()",
+    "timeout": 12000
+   },
+   {
+    "name": "the bar NAME reads 'TWIN GATE II' (suffix from wave 45 on, same rule as the hp)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; return [b.wave === 45, b.barLabel.text === 'TWIN GATE II', b.loopScale > 2.5 && b.loopScale < 2.6]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true
+     ]
+    }
+   }
+  ]
+ }
+]

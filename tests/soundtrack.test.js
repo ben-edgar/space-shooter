@@ -9,7 +9,8 @@ import {
   MODES, scaleSemisFor, degreeToMidi, SECTIONS, SECTIONS_TOTAL_BARS,
   HOOK_STEPS, STEPS_PER_BAR, LAYER_ORDER, layersForWaveInSector,
   twistForSector, TWIST_BPM_DELTA, TWIST_EXTRA_LAYER, SECTOR_THEMES,
-  BOSS_THEMES, BOSS_THEME_FOR_BOSS, TRACKS, themeForSector, sectionOrder,
+  BOSS_THEMES, BOSS_THEME_FOR_BOSS, TRACKS,
+  themeForSector, sectionOrder,
   trackForRunWave, STING_IDS, STINGS, transposeSting, allNotesInScale,
 } from '../src/logic/soundtrack.js';
 
@@ -41,26 +42,37 @@ test('sector themes match the DESIGN table: id, name, bpm, mode', () => {
   assert.equal(new Set(hookLens).size, 4, `hooks too similar: ${hookLens}`);
 });
 
-test('boss themes: Gatekeeper 148, Iron Choir 152, Queen\'s Swarm 156', () => {
+test('boss themes: Gatekeeper 148, Iron Choir 152, Queen\'s Swarm 156, Twin Umbra 144, Warp Bound 150, Silver Answer 128, Copper Coil 158', () => {
   assert.deepEqual(
-    ['twinGate', 'warden', 'hiveQueen'].map((b) =>
+    ['twinGate', 'warden', 'hiveQueen', 'eclipse', 'loom',
+      'mirror', 'coil'].map((b) =>
       [BOSS_THEMES[b].id, BOSS_THEMES[b].name, BOSS_THEMES[b].bpm]),
     [
       ['gate', 'Gatekeeper', 148],
       ['warden', 'Iron Choir', 152],
       ['hive', "Queen's Swarm", 156],
+      ['eclipse', 'Twin Umbra', 144], // v5-M8 task 2
+      ['loom', 'Warp Bound', 150], // v5-M8 task 2
+      ['mirror', 'Silver Answer', 128], // v5-M8 task 3
+      ['coil', 'Copper Coil', 158], // v5-M8 task 3
     ],
   );
-  assert.deepEqual(BOSS_THEME_FOR_BOSS,
-    { twinGate: 'gate', warden: 'warden', hiveQueen: 'hive' });
+  assert.deepEqual(BOSS_THEME_FOR_BOSS, {
+    twinGate: 'gate', warden: 'warden', hiveQueen: 'hive',
+    eclipse: 'eclipse', loom: 'loom', mirror: 'mirror', coil: 'coil',
+    conductor: 'conductor',
+  });
   for (const t of Object.values(BOSS_THEMES)) {
     assert.equal(t.kind, 'boss');
     assert.ok(t.hook.length > 0);
   }
-  // The boss rotation order (gate → warden → hive) matches src/logic/bosses.js.
+  // The boss rotation order (all EIGHT themes, v5-M8 task 4) matches
+  // src/logic/bosses.js — every boss carries its OWN theme now (the
+  // fallback table is gone: the conductor landed last).
   assert.deepEqual(
     Object.keys(BOSS_THEMES),
-    ['twinGate', 'warden', 'hiveQueen'],
+    ['twinGate', 'warden', 'hiveQueen', 'eclipse', 'loom', 'mirror',
+      'coil', 'conductor'],
   );
 });
 
@@ -186,12 +198,12 @@ test('trackForRunWave: the full plan for waves 1..25 (DESIGN + rotation)', () =>
     [17, 'amber', 'sector', 2, 3, 138],
     [18, 'amber', 'sector', 3, 4, 138],
     [19, 'amber', 'sector', 4, 5, 138],
-    [20, 'gate', 'boss', 5, 5, 148], // loop 2 of the rotation
+    [20, 'eclipse', 'boss', 5, 5, 144], // wave 20: ECLIPSE (v5-M8 task 2)
     [21, 'azure', 'sector', 1, 2, 120], // sector 5: the twist (+8 BPM)
     [22, 'azure', 'sector', 2, 3, 120],
     [23, 'azure', 'sector', 3, 4, 120],
     [24, 'azure', 'sector', 4, 5, 120],
-    [25, 'warden', 'boss', 5, 5, 152], // rotation index 4 % 3 = warden
+    [25, 'loom', 'boss', 5, 5, 150], // wave 25: THE LOOM (v5-M8 task 2)
   ];
   for (const [wave, trackId, kind, vis, layerCount, bpm] of expected) {
     const plan = trackForRunWave(wave, kind === 'boss');
@@ -208,6 +220,12 @@ test('trackForRunWave: the full plan for waves 1..25 (DESIGN + rotation)', () =>
     { bpmDelta: 8, extraLayer: 'shimmer' });
   assert.deepEqual(trackForRunWave(20, true).twist,
     { bpmDelta: 0, extraLayer: null });
+  // v5-M8 task 4: wave 40 carries the conductor's OWN theme (Grand
+  // Fermata — the last fallback user is gone).
+  assert.equal(trackForRunWave(30, true).trackId, 'mirror');
+  assert.equal(trackForRunWave(35, true).trackId, 'coil');
+  assert.equal(trackForRunWave(40, true).trackId, 'conductor');
+  assert.equal(trackForRunWave(40, true).bpm, 132);
 });
 
 test('trackForRunWave: hostile waves degrade to wave 1, never crash', () => {
@@ -218,8 +236,9 @@ test('trackForRunWave: hostile waves degrade to wave 1, never crash', () => {
   assert.deepEqual(trackForRunWave(-7, false), trackForRunWave(1, false));
   // Boss flag with a non-boss wave still resolves through the rotation.
   const bossPlan = trackForRunWave(7, true);
-  assert.equal(bossPlan.kind, 'boss');
-  assert.ok(['gate', 'warden', 'hive'].includes(bossPlan.trackId));
+  assert.ok(bossPlan.kind === 'boss');
+  assert.ok(Object.values(BOSS_THEME_FOR_BOSS)
+    .includes(bossPlan.trackId));
   assert.deepEqual(bossPlan.layers, LAYER_ORDER);
 });
 
@@ -292,7 +311,7 @@ test('waveClear carries the warm two-chord pad spec, pinned', () => {
 // --- scale discipline -------------------------------------------------------------
 
 test('every track\'s every note resolves inside its scale', () => {
-  assert.equal(TRACK_IDS.length, 7);
+  assert.equal(TRACK_IDS.length, 12); // 4 sector + 8 boss (v5-M8 task 4)
   for (const id of TRACK_IDS) {
     assert.equal(allNotesInScale(id), true, `${id} failed the scale check`);
   }

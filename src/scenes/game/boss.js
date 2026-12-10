@@ -4,6 +4,8 @@
 // wave-clear gate. The boss entity itself is src/entities/Boss.js; the pure
 // rules are src/logic/bosses.js.
 import Boss from '../../entities/Boss.js';
+import { eclipseFrontOrb } from '../../entities/bossEclipse.js';
+import { reflectMirrorShot } from '../../entities/bossMirror.js';
 import { bossForWave, bossHpMul, bossLoopForWave } from '../../logic/bosses.js';
 import { noteBulletTouched, noteWrongHueTouch } from './chain.js';
 import { explodeCapped } from '../../logic/particleCap.js';
@@ -76,6 +78,30 @@ export function onBulletHitBossPart(scene, bullet, part) {
   // A locked core is invulnerable until its lock falls: gray sparks.
   if (part.role === 'core' && boss.coreLocked()) {
     spark();
+    return;
+  }
+  // v5-M8 t2 ECLIPSE: ONLY the FRONT orb takes damage — ANY-hue shots
+  // pass straight through the dimmed BACK orb (it is an occluder, not a
+  // target; the front orb's glow/brightness is the read). No spark: the
+  // bullet visibly misses. When the lead falls, the survivor becomes the
+  // de-facto front (eclipseFrontOrb) and takes damage like any orb.
+  if (boss.kind === 'eclipse' && (part.role === 'orbA' || part.role === 'orbB')) {
+    if (part !== eclipseFrontOrb(boss)) return; // pass through the back
+  }
+  // v5-M8 t2 THE LOOM: the frame is woven INTO the threads — direct shots
+  // spark off it; only a MATCHING cut on a thread spends its hp.
+  if (boss.kind === 'loom' && part.role === 'frame') {
+    spark();
+    return;
+  }
+  // v5-M8 t3 MIRROR SENTINEL: THE HUE RULE'S ONE HONEST EXCEPTION — the
+  // crystal shield REFLECTS wrong-hue shots back down at the player as
+  // SLOW bullets (reflectMirrorShot: fair-aim-clamped, under the speed
+  // ceiling, so a safe spot is always reachable). Matching hits fall
+  // through to the hue rule and crack the shield.
+  if (boss.kind === 'mirror' && part.role === 'shield'
+      && bullet.hue !== part.hue) {
+    reflectMirrorShot(boss, bullet);
     return;
   }
   // Hue rule: a part WITH a hue only takes its own hue. A hue-less part

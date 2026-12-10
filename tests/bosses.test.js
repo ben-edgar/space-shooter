@@ -6,12 +6,14 @@ import assert from 'node:assert/strict';
 import {
   BOSS_DEFS, BOSS_ROTATION, BOSS_WARNING_MS, BOSS_TELEGRAPH_MS,
   BOSS_LOOP_HP_STEP, BOSS_BASE_HP_MUL, BOSS_PASSED_HP_STEP, bossHpMul,
-  BOSS_FLYIN_MS, BOSS_DEATH_MS, BOSS_SLOWMO_MS,
+  BOSS_FLYIN_MS, BOSS_DEATH_MS, BOSS_SLOWMO_MS, BOSS_PHASE_BEAT_MS,
   BOSS_SHIELD_CYCLE_MS, BOSS_SHIELD_EXPOSURE_MS, BOSS_SWAP_INTERVAL_MS,
-  BOSS_SWAP_WARNING_MS, BOSS_HINTS,
+  BOSS_SWAP_WARNING_MS, BOSS_HINTS, BOSS_KEY_TO_ID,
   isBossWave, bossIndexForWave, bossLoopForWave, bossIdForWave,
   bossForWave, bossLoopScale, partHpFor, romanNumeral, bossLoopSuffix,
-  bossHintForWave, bossNameForWave,
+  bossHintForWave, bossNameForWave, waveForBossId,
+  phaseThresholds, phaseThresholdsRescaled, phaseIndexForFrac,
+  phasePipFractions,
   radialAngles, radialOffsetDeg, volleyOffsetDeg, offsetAimVelocities,
   alternateHue, segmentHuesFor, shieldCycleHue, hueSwapState,
   sweepGapCenter, sweepWallXs, sweepGapSpan, columnXsForEvent,
@@ -38,46 +40,53 @@ test('bossIndexForWave is wave/5 - 1, -1 for non-boss waves', () => {
   assert.equal(bossIndexForWave(6), -1);
 });
 
-test('the rotation is twinGate, warden, hiveQueen — wave/5 - 1 mod 3', () => {
-  assert.equal(BOSS_ROTATION.length, 3);
-  assert.deepEqual(BOSS_ROTATION, ['twinGate', 'warden', 'hiveQueen']);
+test('the rotation is the eight bosses of v5-M8 — wave/5 - 1 mod 8', () => {
+  assert.equal(BOSS_ROTATION.length, 8);
+  assert.deepEqual(BOSS_ROTATION, ['twinGate', 'warden', 'hiveQueen',
+    'eclipse', 'loom', 'mirror', 'coil', 'conductor']);
   assert.equal(bossIdForWave(5), 'twinGate');
   assert.equal(bossIdForWave(10), 'warden');
   assert.equal(bossIdForWave(15), 'hiveQueen');
-  // Wave 20 starts the loop: Twin Gate again (25 Warden, 30 Queen).
-  assert.equal(bossIdForWave(20), 'twinGate');
-  assert.equal(bossIdForWave(25), 'warden');
-  assert.equal(bossIdForWave(30), 'hiveQueen');
-  for (const w of [5, 10, 15, 20, 25, 30]) {
+  assert.equal(bossIdForWave(20), 'eclipse');
+  assert.equal(bossIdForWave(25), 'loom');
+  assert.equal(bossIdForWave(30), 'mirror');
+  assert.equal(bossIdForWave(35), 'coil');
+  assert.equal(bossIdForWave(40), 'conductor');
+  // Wave 45 starts the loop: Twin Gate again.
+  assert.equal(bossIdForWave(45), 'twinGate');
+  for (const w of [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 80, 85]) {
     const i = bossIndexForWave(w);
-    assert.equal(bossIdForWave(w), BOSS_ROTATION[i % 3]);
-    assert.equal(bossForWave(w), BOSS_DEFS[BOSS_ROTATION[i % 3]]);
+    assert.equal(bossIdForWave(w), BOSS_ROTATION[i % 8]);
+    assert.equal(bossForWave(w), BOSS_DEFS[BOSS_ROTATION[i % 8]]);
   }
   assert.equal(bossIdForWave(6), null);
   assert.equal(bossForWave(6), null);
   assert.equal(bossForWave(1), null);
 });
 
-test('bossLoopForWave counts full rotation loops (DESIGN: +60% hp per loop since v5-M3)', () => {
+test('bossLoopForWave counts full rotation loops (v5-M8: the loop starts at 45)', () => {
   assert.equal(bossLoopForWave(5), 0);
   assert.equal(bossLoopForWave(15), 0);
-  assert.equal(bossLoopForWave(20), 1);
-  assert.equal(bossLoopForWave(35), 2);
+  assert.equal(bossLoopForWave(40), 0); // the last wave of rotation 1
+  assert.equal(bossLoopForWave(45), 1);
+  assert.equal(bossLoopForWave(80), 1); // the last wave of rotation 2
+  assert.equal(bossLoopForWave(85), 2);
   assert.equal(bossLoopForWave(6), 0); // non-boss: no loop
 });
 
-test('bossLoopScale: +60% per completed rotation loop (v5-M3), x1 inside loop 1', () => {
+test('bossLoopScale: +60% per completed rotation loop (v5-M3), x1 inside rotation 1', () => {
   assert.equal(bossLoopScale(6), 1); // non-boss waves never scale
   assert.equal(bossLoopScale(5), 1); // the first boss is unscaled
-  // The real rotation: waves 5/10/15 are the three DIFFERENT bosses at x1.
+  // The full first rotation (waves 5..40) is eight DIFFERENT bosses at x1.
   assert.equal(bossLoopScale(10), 1);
   assert.equal(bossLoopScale(15), 1);
-  // Loop 2 (waves 20/25/30) lands at x1.6, loop 3 (35/40/45) at x2.2,
-  // loop 4 (50/55/60) at x2.8 (v5-M3 raised the step from +30% to +60%).
-  assert.ok(Math.abs(bossLoopScale(20) - 1.6) < 1e-9);
-  assert.ok(Math.abs(bossLoopScale(30) - 1.6) < 1e-9);
-  assert.ok(Math.abs(bossLoopScale(35) - 2.2) < 1e-9);
-  assert.ok(Math.abs(bossLoopScale(50) - 2.8) < 1e-9);
+  assert.equal(bossLoopScale(40), 1);
+  // Loop 2 (waves 45..80) lands at x1.6, loop 3 (85..120) at x2.2,
+  // loop 4 (125..) at x2.8 (v5-M3 raised the step from +30% to +60%).
+  assert.ok(Math.abs(bossLoopScale(45) - 1.6) < 1e-9);
+  assert.ok(Math.abs(bossLoopScale(80) - 1.6) < 1e-9);
+  assert.ok(Math.abs(bossLoopScale(85) - 2.2) < 1e-9);
+  assert.ok(Math.abs(bossLoopScale(125) - 2.8) < 1e-9);
 });
 
 test('v5-M3: bossHpMul = 1.6 base, x1.35 per passed boss, +60% per loop', () => {
@@ -98,7 +107,7 @@ test('v5-M3: bossHpMul = 1.6 base, x1.35 per passed boss, +60% per loop', () => 
   assert.ok(Math.abs(bossHpMul(-2, 1) - 1.6) < 1e-9);
   // Wiring identity: the scene composes bossHpMul(0, loop+1) from the same
   // 0-based loop rule the suffix and bossLoopScale use.
-  for (const w of [5, 10, 15, 20, 25, 30, 35, 50]) {
+  for (const w of [5, 10, 15, 40, 45, 50, 85, 125]) {
     assert.ok(Math.abs(bossHpMul(0, bossLoopForWave(w) + 1)
       - BOSS_BASE_HP_MUL * bossLoopScale(w)) < 1e-9, `wave ${w}`);
   }
@@ -106,9 +115,9 @@ test('v5-M3: bossHpMul = 1.6 base, x1.35 per passed boss, +60% per loop', () => 
 
 test('partHpFor rounds the scaled hp (12 pylons x1.6 = 19, core x1.6 = 32)', () => {
   assert.equal(partHpFor(12, 1), 12);
-  assert.equal(partHpFor(12, bossLoopScale(20)), 19);
-  assert.equal(partHpFor(20, bossLoopScale(20)), 32);
-  assert.equal(partHpFor(30, bossLoopScale(20)), 48); // Warden core x1.6
+  assert.equal(partHpFor(12, bossLoopScale(45)), 19);
+  assert.equal(partHpFor(20, bossLoopScale(45)), 32);
+  assert.equal(partHpFor(30, bossLoopScale(45)), 48); // Warden core x1.6
   assert.equal(partHpFor(5, 1.6), 8); // Queen segment 5 x1.6 rounds to 8
   assert.equal(partHpFor(12, 0), 1); // never below 1
 });
@@ -179,15 +188,155 @@ test('HIVE QUEEN matches DESIGN v3-M6: 4x5 segments, 25 core, 6 s broods, 45 + 1
   assert.equal(def.payout.score, 1000);
 });
 
-test('the payout table is 25/35/45 shards and 500/750/1000 score', () => {
+test('the payout table follows the DESIGN curves (old three + v5-M8 five)', () => {
   assert.deepEqual(
-    [BOSS_DEFS.twinGate, BOSS_DEFS.warden, BOSS_DEFS.hiveQueen]
-      .map((d) => d.payout),
+    BOSS_ROTATION.map((id) => BOSS_DEFS[id].payout),
     [
       { shards: 25, score: 500 },
       { shards: 35, score: 750 },
       { shards: 45, score: 1000 },
+      { shards: 45, score: 1000 }, // eclipse
+      { shards: 50, score: 1100 }, // loom
+      { shards: 55, score: 1200 }, // mirror
+      { shards: 60, score: 1300 }, // coil
+      { shards: 65, score: 1400 }, // conductor
     ]);
+});
+
+test('v5-M8: the five new boss defs (ECLIPSE, LOOM, MIRROR, COIL, CONDUCTOR all real)', () => {
+  // ECLIPSE (task 2): orbs 14/14 + core 22, its OWN behavior (no pattern
+  // field — the entity runs it by id), count-gated phase thresholds.
+  const eclipse = BOSS_DEFS.eclipse;
+  assert.equal(eclipse.name, 'ECLIPSE');
+  assert.equal(eclipse.pattern, undefined);
+  assert.equal(eclipse.orbs.hp, 14);
+  assert.equal(eclipse.core.hp, 22);
+  assert.equal(eclipse.phases.rule, 'eclipse');
+  // THE LOOM (task 2): frame 10 + core 26, its own behavior.
+  assert.equal(BOSS_DEFS.loom.name, 'THE LOOM');
+  assert.equal(BOSS_DEFS.loom.pattern, undefined);
+  assert.equal(BOSS_DEFS.loom.frame.hp, 10);
+  assert.equal(BOSS_DEFS.loom.core.hp, 26);
+  assert.equal(BOSS_DEFS.loom.cut.exposeAt, 3);
+  assert.equal(BOSS_DEFS.loom.cut.regrowMs, 6000);
+  // MIRROR SENTINEL (task 3): shield 12 + core 24, its own behavior —
+  // the wrong-hue REFLECT rule, the 700 ms hue telegraph and the
+  // crack-gated phase rule (rule: 'mirror').
+  assert.equal(BOSS_DEFS.mirror.name, 'MIRROR SENTINEL');
+  assert.equal(BOSS_DEFS.mirror.pattern, undefined);
+  assert.equal(BOSS_DEFS.mirror.shield.hp, 12);
+  assert.equal(BOSS_DEFS.mirror.core.hp, 24);
+  assert.equal(BOSS_DEFS.mirror.phases.rule, 'mirror');
+  assert.ok(BOSS_DEFS.mirror.attacks.fan.shots > 0);
+  assert.ok(BOSS_DEFS.mirror.attacks.radial.count > 0);
+  // COIL SERPENT (task 3): 4 hp × 7 segments + head 16, its own winding
+  // behavior — the count-gated phase rule (rule: 'coil').
+  assert.equal(BOSS_DEFS.coil.name, 'COIL SERPENT');
+  assert.equal(BOSS_DEFS.coil.pattern, undefined);
+  assert.equal(BOSS_DEFS.coil.segments.count, 7);
+  assert.equal(BOSS_DEFS.coil.segments.hp, 4);
+  assert.equal(BOSS_DEFS.coil.core.hp, 16);
+  assert.equal(BOSS_DEFS.coil.phases.rule, 'coil');
+  assert.ok(BOSS_DEFS.coil.path.trailGapMs > 0);
+  assert.ok(BOSS_DEFS.coil.path.maxYRatio < 0.6,
+    'the coil path must never camp the ship row');
+  // THE CONDUCTOR (task 4): shield 14 cycling + core 24, its own
+  // bar-grid behavior — the crack/fall-gated phase rule (rule:
+  // 'conductor') and a grid-driven attack set (no intervals: the bar
+  // grid IS the clock).
+  assert.equal(BOSS_DEFS.conductor.name, 'THE CONDUCTOR');
+  assert.equal(BOSS_DEFS.conductor.pattern, undefined);
+  assert.equal(BOSS_DEFS.conductor.shield.hp, 14);
+  assert.equal(BOSS_DEFS.conductor.core.hp, 24);
+  assert.equal(BOSS_DEFS.conductor.phases.rule, 'conductor');
+  assert.equal(BOSS_DEFS.conductor.shield.hueCycleBars, 2);
+  assert.ok(BOSS_DEFS.conductor.grid.bpm > 0);
+  assert.ok(BOSS_DEFS.conductor.attacks.tellMs >= 400,
+    'the volley telegraph floor must be ≥ 400 ms (DESIGN)');
+  assert.ok(BOSS_DEFS.conductor.attacks.fan.shots > 0);
+  assert.ok(BOSS_DEFS.conductor.attacks.radial.count > 0);
+  assert.notEqual(BOSS_DEFS.conductor.layout, BOSS_DEFS.warden.layout);
+  for (const id of BOSS_ROTATION) {
+    const def = BOSS_DEFS[id];
+    assert.equal(def.id, id);
+    assert.ok(Array.isArray(def.phases.thresholds));
+    assert.equal(def.phases.thresholds.length, 2);
+    const [t1, t2] = def.phases.thresholds;
+    assert.ok(t1 > t2 && t2 > 0 && t1 < 1, `${id}: descending thresholds`);
+  }
+  // The old three and the five task-2/3/4 bosses keep their ids (no
+  // `pattern` field — the entity runs them by id).
+  for (const id of ['twinGate', 'warden', 'hiveQueen',
+    'eclipse', 'loom', 'mirror', 'coil', 'conductor']) {
+    assert.equal(BOSS_DEFS[id].pattern, undefined);
+  }
+});
+
+test('v5-M8 phases: thresholds, the pure phase index and the bar pips', () => {
+  // Twin Gate: pylons 12+12 = 24 outer vs a 20 core — phase 1 opens at
+  // the full core (20/44), phase 2 at half of it (10/44).
+  const [t1, t2] = phaseThresholds(24, 20);
+  assert.ok(Math.abs(t1 - 20 / 44) < 1e-9);
+  assert.ok(Math.abs(t2 - 10 / 44) < 1e-9);
+  assert.equal(phaseIndexForFrac(1, [t1, t2]), 0); // full hp: phase 0
+  assert.equal(phaseIndexForFrac(0.5, [t1, t2]), 0); // above t1
+  assert.equal(phaseIndexForFrac(t1, [t1, t2]), 1); // AT the boundary counts
+  assert.equal(phaseIndexForFrac(0.3, [t1, t2]), 1);
+  assert.equal(phaseIndexForFrac(t2, [t1, t2]), 2);
+  assert.equal(phaseIndexForFrac(0, [t1, t2]), 2);
+  // Defensive: junk thresholds degrade to phase 0; a Warden shield
+  // restore (fraction back up) never lowers the caller's monotonic index
+  // — the pure function just reports the fraction's phase.
+  assert.equal(phaseIndexForFrac(0.5, []), 0);
+  assert.equal(phaseIndexForFrac(0.5, [0.9, 0.2]), 1);
+  // The RESCALED thresholds use the fight's real (rounded) part max hp,
+  // so the beat fires EXACTLY when the armour falls: Twin Gate at x1.6
+  // runs 19+19 pylons + 32 core — the unscaled 20/44 would miss the
+  // 32/70 armour-down fraction by a hair; 32/70 nails it.
+  const scaled = phaseThresholdsRescaled(BOSS_DEFS.twinGate, 32, 70);
+  assert.equal(scaled.length, 2);
+  assert.ok(Math.abs(scaled[0] - 32 / 70) < 1e-9);
+  assert.equal(phaseIndexForFrac(32 / 70, scaled), 1); // armour down: phase 1
+  assert.equal(phaseIndexForFrac(31 / 70, scaled), 1);
+  assert.equal(phaseIndexForFrac(16 / 70, scaled), 2); // half core: phase 2
+  assert.equal(phaseIndexForFrac(70 / 70, scaled), 0);
+  // Defensive: no phases declared / no core → no thresholds.
+  assert.deepEqual(phaseThresholdsRescaled({ id: 'x' }, 10, 20), []);
+  assert.deepEqual(phaseThresholdsRescaled(BOSS_DEFS.twinGate, 0, 70), []);
+  assert.deepEqual(phaseThresholdsRescaled(BOSS_DEFS.twinGate, 90, 70), []);
+  // Pips: ascending bar fractions on the armour→core boundary and the
+  // core's halfway mark (the bar draws segments phase-grouped).
+  const pips = phasePipFractions(BOSS_DEFS.twinGate);
+  assert.equal(pips.length, 2);
+  assert.ok(Math.abs(pips[0] - 24 / 44) < 1e-9);
+  assert.ok(Math.abs(pips[1] - (24 / 44 + 10 / 44)) < 1e-9);
+  assert.ok(pips[0] < pips[1] && pips[1] < 1);
+  // Every rotation boss yields two in-range, ascending pips.
+  for (const id of BOSS_ROTATION) {
+    const p = phasePipFractions(BOSS_DEFS[id]);
+    assert.equal(p.length, 2, id);
+    assert.ok(p[0] > 0 && p[0] < p[1] && p[1] < 1, `${id}: ${p}`);
+  }
+  // And the beat length is the DESIGN's ~600 ms.
+  assert.equal(BOSS_PHASE_BEAT_MS, 600);
+});
+
+test('v5-M8: the ?boss= keys map to boss ids and their rotation waves', () => {
+  assert.deepEqual(Object.keys(BOSS_KEY_TO_ID).sort(), [
+    'coil', 'conductor', 'eclipse', 'loom', 'mirror', 'queen',
+    'twin', 'warden',
+  ]);
+  assert.equal(BOSS_KEY_TO_ID.twin, 'twinGate');
+  assert.equal(BOSS_KEY_TO_ID.queen, 'hiveQueen');
+  for (const [key, id] of Object.entries(BOSS_KEY_TO_ID)) {
+    assert.ok(BOSS_ROTATION.includes(id), `${key}: a rotation boss`);
+    assert.equal(waveForBossId(id), (BOSS_ROTATION.indexOf(id) + 1) * 5);
+  }
+  assert.equal(waveForBossId('eclipse'), 20);
+  assert.equal(waveForBossId('conductor'), 40);
+  assert.equal(waveForBossId('twinGate'), 5);
+  assert.equal(waveForBossId('nope'), null);
+  assert.equal(waveForBossId(null), null);
 });
 
 test('alternateHue / shieldCycleHue: even magenta, odd cyan, any integer', () => {
@@ -410,12 +559,19 @@ test('v4-M6: the WARNING card hint table covers the rotation (DESIGN lines)', ()
     'WAIT FOR THE SHIELD TO DROP — THEN MATCH AND FIRE');
   assert.equal(BOSS_HINTS.hiveQueen,
     'MATCH THE GLOW — EACH SEGMENT FLIPS ITS OWN HUE');
+  // v5-M8: the five new bosses have hints too.
+  assert.ok(BOSS_HINTS.eclipse);
+  assert.ok(BOSS_HINTS.loom);
+  assert.ok(BOSS_HINTS.mirror);
+  assert.ok(BOSS_HINTS.coil);
+  assert.ok(BOSS_HINTS.conductor);
   // Every rotation boss has a hint; lookups follow the wave rotation.
   for (const id of BOSS_ROTATION) assert.ok(BOSS_HINTS[id]);
   assert.equal(bossHintForWave(5), BOSS_HINTS.twinGate);
   assert.equal(bossHintForWave(10), BOSS_HINTS.warden);
   assert.equal(bossHintForWave(15), BOSS_HINTS.hiveQueen);
-  assert.equal(bossHintForWave(25), BOSS_HINTS.warden); // wave 25 is the Warden of loop 2
+  assert.equal(bossHintForWave(20), BOSS_HINTS.eclipse);
+  assert.equal(bossHintForWave(50), BOSS_HINTS.warden); // wave 50 is the Warden of loop 2
   assert.equal(bossHintForWave(6), null); // non-boss wave: no hint
 });
 
@@ -435,22 +591,24 @@ test('v4-M6: romanNumeral is the standard greedy numeral (1..3999)', () => {
   assert.equal(romanNumeral(4000), null);
 });
 
-test('v4-M6: the loop suffix rides the SAME loop rule as the hp scaling', () => {
-  // bossLoopForWave: 0 for waves 5/10/15, 1 for 20/25/30, 2 for 35/40/45,
-  // 3 for 50/55/60 — identical to what bossLoopScale multiplies the hp by,
-  // so name and hp always agree. The suffix shows from wave 20 on and is
-  // the loop number + 1 in Roman numerals (loop 1 → "II").
+test('v4-M6/v5-M8: the loop suffix rides the SAME loop rule as the hp scaling', () => {
+  // bossLoopForWave: 0 for waves 5..40 (the eight-boss rotation), 1 for
+  // 45..80, 2 for 85.. — identical to what bossLoopScale multiplies the
+  // hp by, so name and hp always agree. The suffix shows from wave 45 on
+  // and is the loop number + 1 in Roman numerals (loop 1 → "II").
   const suffixes = {
-    5: null, 10: null, 15: null, // first rotation: no suffix
-    20: 'II', 25: 'II', 30: 'II', // loop 2
-    35: 'III', 40: 'III', 45: 'III', // loop 3
-    50: 'IV', 55: 'IV', // loop 4
+    5: null, 15: null, 40: null, // rotation 1: no suffix
+    45: 'II', 50: 'II', 80: 'II', // loop 2
+    85: 'III', 90: 'III', // loop 3
+    125: 'IV', 130: 'IV', // loop 4
   };
   // The loop index the rule actually yields, pinned per wave so the test
   // cannot drift with the implementation.
   const loops = {
-    5: 0, 10: 0, 15: 0, 20: 1, 25: 1, 30: 1,
-    35: 2, 40: 2, 45: 2, 50: 3, 55: 3,
+    5: 0, 15: 0, 40: 0,
+    45: 1, 50: 1, 80: 1,
+    85: 2, 90: 2,
+    125: 3, 130: 3,
   };
   for (const [w, want] of Object.entries(suffixes)) {
     const wave = Number(w);
@@ -463,16 +621,18 @@ test('v4-M6: the loop suffix rides the SAME loop rule as the hp scaling', () => 
   assert.equal(bossLoopSuffix(6), null); // non-boss wave
 });
 
-test('v4-M6: the card name = def name + suffix from wave 20 on', () => {
+test('v5-M8: the card name = def name + suffix from wave 45 on', () => {
   assert.equal(bossNameForWave(5), 'TWIN GATE');
   assert.equal(bossNameForWave(10), 'THE WARDEN');
   assert.equal(bossNameForWave(15), 'HIVE QUEEN');
-  assert.equal(bossNameForWave(20), 'TWIN GATE II');
-  assert.equal(bossNameForWave(25), 'THE WARDEN II');
-  assert.equal(bossNameForWave(30), 'HIVE QUEEN II');
-  assert.equal(bossNameForWave(40), 'THE WARDEN III');
-  assert.equal(bossNameForWave(45), 'HIVE QUEEN III');
-  assert.equal(bossNameForWave(50), 'TWIN GATE IV');
-  assert.equal(bossNameForWave(55), 'THE WARDEN IV');
+  assert.equal(bossNameForWave(20), 'ECLIPSE');
+  assert.equal(bossNameForWave(25), 'THE LOOM');
+  assert.equal(bossNameForWave(30), 'MIRROR SENTINEL');
+  assert.equal(bossNameForWave(35), 'COIL SERPENT');
+  assert.equal(bossNameForWave(40), 'THE CONDUCTOR');
+  assert.equal(bossNameForWave(45), 'TWIN GATE II');
+  assert.equal(bossNameForWave(50), 'THE WARDEN II');
+  assert.equal(bossNameForWave(90), 'THE WARDEN III');
+  assert.equal(bossNameForWave(125), 'TWIN GATE IV');
   assert.equal(bossNameForWave(7), null); // non-boss wave
 });

@@ -1,0 +1,136 @@
+[
+ {
+  "name": "v5-M8 t2 ECLIPSE: ?boss=eclipse — the FRONT orb takes damage, ANY-hue shots pass through the BACK orb, the swap telegraphs ≥400 ms, and both phases advance through the damage seam (bar pips light, roar fires)",
+  "viewport": "phone",
+  "query": "scene=Game&boss=eclipse&god=1&seed=3&tutorial=0",
+  "steps": [
+   {
+    "name": "the run starts at wave 20 (eclipse's rotation slot)",
+    "waitFor": "window.game.scene.getScene('Game').waveNumber === 20",
+    "timeout": 6000
+   },
+   {
+    "name": "the fight begins: two orbs (22/22 at x1.6) + a locked core (35), bar labeled ECLIPSE",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; return b && b.state === 'fighting' && b.def.id === 'eclipse' && b.orbs[0].maxHp === 22 && b.orbs[1].maxHp === 22 && b.core.maxHp === 35 && b.coreLocked() === true; })()",
+    "timeout": 15000
+   },
+   {
+    "name": "outside a telegraph, the front orb reads bright and big, the back orb dimmed and small behind it",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.boss && !g.boss.eclipseSwapTelegraphActive && (g.boss.orbs[0].depth === 6 || g.boss.orbs[1].depth === 6); })()",
+    "timeout": 5000
+   },
+   {
+    "name": "the front orb is the bright, big, near one; the back orb is dimmed, small and lifted (the read)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; const front = b.orbALead ? b.orbs[0] : b.orbs[1]; const back = b.orbALead ? b.orbs[1] : b.orbs[0]; return [front.alpha > back.alpha + 0.3, front.scale > back.scale, front.depth === 6 && back.depth === 3, back.alpha <= 0.6]; })()",
+    "expect": { "equals": [true, true, true, true] }
+   },
+   {
+    "name": "ANY-hue shot passes through the BACK orb (no damage), a matching shot damages the FRONT orb",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; const front = b.orbALead ? b.orbs[0] : b.orbs[1]; const back = b.orbALead ? b.orbs[1] : b.orbs[0]; const fake = (hue) => ({ active: true, hue, x: back.x, y: back.y, dmg: 1, pierceLeft: 0, hitSet: null, chainSafe: true, volleyId: null, lastBossSparkAt: -Infinity, destroy() { this.active = false; } }); const backHp = back.hp; const frontHp = front.hp; g.onBulletHitBossPart(fake(back.hue), back); const backAfterWrongHue = back.hp; g.onBulletHitBossPart(fake(front.hue), front); return [backAfterWrongHue === backHp, front.hp === frontHp - 1]; })()",
+    "expect": { "equals": [true, true] }
+   },
+   {
+    "name": "the swap telegraph opens (the wind-up shimmer)",
+    "waitFor": "(() => { const b = window.game.scene.getScene('Game').boss; return b.eclipseSwapTelegraphActive && b.eclipseSwapProgress > 0.4; })()",
+    "timeout": 15000
+   },
+   {
+    "name": "mid-telegraph: the incoming orb has brightened toward the front look (progress ≥ 0.4 → alpha ≥ 0.7)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; const incoming = b.orbALead ? b.orbs[1] : b.orbs[0]; return [b.eclipseSwapTelegraphActive && b.eclipseSwapProgress > 0, incoming.alpha > 0.7]; })()",
+    "expect": { "equals": [true, true] }
+   },
+   {
+    "name": "the swap LANDS (the lead flips, the orbs cross)",
+    "waitFor": "window.game.scene.getScene('Game').boss.swapCount >= 1",
+    "timeout": 5000
+   },
+   {
+    "name": "force phase 2 through the damage seam: chip one orb (the pair spends its quarter)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const orb = g.boss.orbs[0]; return g.debugHitType('bossOrb', 11, (e) => e === orb) > 0; })()",
+    "expect": { "equals": true }
+   },
+   {
+    "name": "phase 2 opened: the bar advanced (pip 1 lit), the roar fired, the beat cleared the screen",
+    "waitFor": "(() => { const b = window.game.scene.getScene('Game').boss; return b.phase === 1 && b.phaseRoars === 1 && window.game.scene.getScene('Game').enemyBullets.group.countActive(true) === 0; })()",
+    "timeout": 3000
+   },
+   {
+    "name": "force the merge through the seam: the chipped orb falls (record the pre-merge hp first)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; const orb = b.orbs[0]; window.__preMerge = { core: b.core.hp, standing: (orb === b.orbs[0] ? b.orbs[1] : b.orbs[0]).hp }; return g.debugHitType('bossOrb', 22, (e) => e === orb) > 0; })()",
+    "expect": { "equals": true }
+   },
+   {
+    "name": "phase 3 opened with its own roar (2 total) and the orbs MERGED into the core",
+    "waitFor": "(() => { const b = window.game.scene.getScene('Game').boss; return b.phase === 2 && b.phaseRoars === 2 && b.eclipseMerged === true; })()",
+    "timeout": 3000
+   },
+   {
+    "name": "the merged core's hp = the SUM of the remaining part hp (core + the untouched standing orb) and it is open to any hue",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; const want = window.__preMerge.core + window.__preMerge.standing; return [b.core.hp === want, b.core.maxHp === 35 + 22, b.coreLocked() === false, b.core.hue === null, b.orbs.every((o) => o.hp === 0)]; })()",
+    "expect": { "equals": [true, true, true, true, true] }
+   },
+   {
+    "shot": "shots/m8b-eclipse-phase3-phone.png"
+   },
+   {
+    "name": "survive the merged core for 20 s (god mode): waves of alternating-hue pulses",
+    "wait": 20000
+   },
+   {
+    "name": "still alive, still fighting, no JS errors (the tool checks), the merged core still firing",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.player.dead === false, g.boss.state === 'fighting', g.boss.phase === 2]; })()",
+    "expect": { "equals": [true, true, true] }
+   },
+   {
+    "name": "the fight can be WON through the seam: the merged core falls and the death sequence runs",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return g.debugHitType('bossCore', 60) > 0; })()",
+    "expect": { "equals": true }
+   },
+   {
+    "name": "the wave clears with the payout (score ≥ the 1000-point bonus)",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return (g.boss === null || g.boss.cleared === true) && g.score >= 1000; })()",
+    "timeout": 10000
+   }
+  ]
+ },
+ {
+  "name": "v5-M8 t2 ECLIPSE: the duel telegraphs its volley and the phase-2 radial burst fires with a reachable geometry at 390x844",
+  "viewport": "phone",
+  "query": "scene=Game&boss=eclipse&god=1&seed=4&tutorial=0",
+  "steps": [
+   {
+    "name": "the fight begins",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.boss && g.boss.state === 'fighting'; })()",
+    "timeout": 15000
+   },
+   {
+    "name": "the duel volley fires (bullets in flight, aimed at the ship's row)",
+    "waitFor": "window.game.scene.getScene('Game').enemyBullets.group.countActive(true) >= 2",
+    "timeout": 12000
+   },
+   {
+    "name": "force phase 2 (chip one orb to half) — after the beat the slow 8-way burst joins",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return g.debugHitType('bossOrb', 11, (e) => e === g.boss.orbs[0]) > 0; })()",
+    "expect": { "equals": true }
+   },
+   {
+    "name": "phase 2 opened (roar 1)",
+    "waitFor": "window.game.scene.getScene('Game').boss.phase === 1 && window.game.scene.getScene('Game').boss.phaseRoars === 1",
+    "timeout": 3000
+   },
+   {
+    "name": "the burst ring fires after the beat (≥ 8 bullets from one instant)",
+    "waitFor": "window.game.scene.getScene('Game').enemyBullets.group.countActive(true) >= 8",
+    "timeout": 12000
+   },
+   {
+    "name": "the burst's geometry leaves a reachable safe spot at 390 wide: the 8-way ring runs at ~108 px/s (× the wave's speed growth, still ≤ 140) vs the Twin Gate ring's 205, so adjacent bullets stand ~45° apart — a ~380 px arc gap at the ship's row against a 260 px/s ship; every live bullet is at duel or burst speed",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; const bullets = g.enemyBullets.group.getChildren().filter((x) => x.active); const ring = b.def.attacks.burst; const duel = b.def.attacks.duel; const mul = g.enemyBullets.speedMul; return [ring.count === 8 && ring.speed * mul <= 140, bullets.every((x) => Math.hypot(x.body.velocity.x, x.body.velocity.y) <= duel.speed * mul + 1)]; })()",
+    "expect": { "equals": [true, true] }
+   },
+   {
+    "shot": "shots/m8b-eclipse-duel-phone.png"
+   }
+  ]
+ }
+]

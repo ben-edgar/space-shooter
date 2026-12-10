@@ -104,6 +104,10 @@ export default class EnemyBullets {
       ? markedEnemyBulletTextureKey(sigilHue)
       : 'enemyBullet';
     if (bullet.texture.key !== wantKey) bullet.setTexture(wantKey);
+    // v5-M8 t2: pooled sprites must never inherit a stale tint (the loom's
+    // threads TINT their bullets with the thread hue); plain shots reset it.
+    if (!opts.tint) bullet.clearTint();
+    else bullet.setTint(opts.tint);
     bullet.setActive(true).setVisible(true);
     bullet.body.reset(x, originY);
     bullet.setVelocity(outVx, outVy);
@@ -118,6 +122,9 @@ export default class EnemyBullets {
     // sine drift — fire() clears it; the weaver sets bullet.sine itself
     // right after (see maneuvers.fireWeaverCurtain).
     bullet.sine = null;
+    // v5-M8 t3: the mirror's reflected-shot tag is per-life, never stale
+    // (the mirror sets bullet.mirrorReflect right after).
+    bullet.mirrorReflect = false;
     return bullet;
   }
 

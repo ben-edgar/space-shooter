@@ -9,7 +9,7 @@
 // (dive scheduling), pause.js (the pause menu), input.js (keys/touch) and
 // storage.js (best-effort localStorage).
 import Starfield from '../entities/Starfield.js';
-import { isDemoMode, isDailyMode, requestedWave } from '../urlOptions.js';
+import { isDemoMode, isDailyMode, requestedWave, requestedBossStart } from '../urlOptions.js';
 import { dailyKey } from '../logic/daily.js';
 import { startLives } from '../logic/ships.js';
 import { initSfx } from '../audio/Sfx.js';
@@ -196,7 +196,9 @@ export default class Game extends Phaser.Scene {
     // ?shards=N debug seam (fx.js scatterDebugShards).
     scatterDebugShards(this, field);
 
-    this.startWave(requestedWave(), this.time.now);
+    // ?boss=<key> (v5-M8) wins over ?wave= when both are present: the run
+    // starts AT the named boss's rotation-slot wave (eclipse → 20).
+    this.startWave(requestedBossStart() ?? requestedWave(), this.time.now);
 
     // v3-M11 first-run tutorial: a fresh save (tutorialDone false) runs the
     // three gated hints during wave 1 — the pure state machine and the bar

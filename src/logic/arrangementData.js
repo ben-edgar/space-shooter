@@ -205,6 +205,87 @@ const HIVE = (() => {
   };
 })();
 
+// v5-M8 task 2: the two new bosses' arrangements — same 8-phrase /
+// 64-bar skeleton, their own hooks (derived the same way) and kits.
+const ECLIPSE = (() => {
+  const h1 = TRACKS.eclipse.hook;
+  return {
+    chords: progSet({ i: 0, iv: 3, vi: 5, v: 4 }),
+    hooks: { h1, h2: sequenceUp(firstBars(h1, 2), 2, 1, 4),
+      h3: alternateBars(h1, -2) },
+    counter: counterFrom([[0, 1], [2, 0], [4, 3], [6, 1]]),
+    drumPatterns: drumKit('eclipse', {
+      chorus: { kick: [0, 6, 8, 14], snare: [4, 12], hat: EIGHTHS },
+      halfTime: { kick: [0, 8], snare: [8], hat: [0, 4, 8, 12] },
+    }),
+  };
+})();
+
+const LOOM = (() => {
+  const h1 = TRACKS.loom.hook;
+  return {
+    chords: progSet({ i: 0, iv: 3, vi: 5, v: 4 }),
+    hooks: { h1, h2: sequenceUp(firstBars(h1, 2), 2, 1, 4),
+      h3: alternateBars(h1, -2) },
+    counter: counterFrom([[0, 4], [2, 2], [4, 0], [6, 2]]),
+    drumPatterns: drumKit('loom', {
+      chorus: { kick: [0, 3, 8, 11, 14], snare: [4, 12], hat: SIXTEENTHS },
+      halfTime: { kick: [0], snare: [8, 11], hat: EIGHTHS },
+    }),
+  };
+})();
+
+// v5-M8 task 3: MIRROR SENTINEL's and COIL SERPENT's arrangements — the
+// same 8-phrase / 64-bar skeleton, their own hooks (derived the same way)
+// and kits. Mirror answers its own hook (h3 drops the odd bars into the
+// low register — the reflection); coil sequences upward relentlessly (the
+// speed ramp's shape).
+const MIRROR = (() => {
+  const h1 = TRACKS.mirror.hook;
+  return {
+    chords: progSet({ i: 0, iv: 3, vi: 5, v: 4 }),
+    hooks: { h1, h2: sequenceUp(firstBars(h1, 2), 2, 1, 4),
+      h3: alternateBars(h1, -3) },
+    counter: counterFrom([[0, 0], [2, 4], [4, 7], [6, 4]]),
+    drumPatterns: drumKit('mirror', {
+      chorus: { kick: [0, 6, 8, 14], snare: [4, 12], hat: EIGHTHS },
+      halfTime: { kick: [0, 10], snare: [8], hat: [0, 4, 8, 12] },
+    }),
+  };
+})();
+
+const COIL = (() => {
+  const h1 = TRACKS.coil.hook;
+  return {
+    chords: progSet({ i: 0, iv: 3, vi: 5, v: 4 }),
+    hooks: { h1, h2: sequenceUp(firstBars(h1, 2), 2, 2, 4),
+      h3: alternateBars(h1, 2) },
+    counter: counterFrom([[0, 7], [2, 5], [4, 3], [6, 0]]),
+    drumPatterns: drumKit('coil', {
+      chorus: { kick: [0, 3, 6, 8, 11, 14], snare: [4, 12], hat: SIXTEENTHS },
+      halfTime: { kick: [0, 8], snare: [8, 12], hat: [0, 4, 8, 12] },
+    }),
+  };
+})();
+
+// v5-M8 task 4: THE CONDUCTOR's arrangement — the same 8-phrase / 64-bar
+// skeleton; h2 sequences the downbeat stab upward (the theme CONDUCTS:
+// every bar-one accent kept, pitch rising) and the kit's chorus leans on
+// the downbeat.
+const CONDUCTOR = (() => {
+  const h1 = TRACKS.conductor.hook;
+  return {
+    chords: progSet({ i: 0, iv: 3, vi: 5, v: 4 }),
+    hooks: { h1, h2: sequenceUp(firstBars(h1, 2), 2, 2, 4),
+      h3: alternateBars(h1, -2) },
+    counter: counterFrom([[0, 0], [2, 4], [4, 7], [6, 4]]),
+    drumPatterns: drumKit('conductor', {
+      chorus: { kick: [0, 6, 8, 11, 14], snare: [4, 12], hat: EIGHTHS },
+      halfTime: { kick: [0, 10], snare: [8], hat: [0, 4, 8, 12] },
+    }),
+  };
+})();
+
 const AZURE = (() => {
   const h1 = TRACKS.azure.hook;
   return {
@@ -274,5 +355,10 @@ export const ARRANGEMENT_DATA = {
   gate: { ...GATE, phrases: skeleton() },
   warden: { ...WARDEN, phrases: skeleton() },
   hive: { ...HIVE, phrases: skeleton() },
+  eclipse: { ...ECLIPSE, phrases: skeleton() },
+  loom: { ...LOOM, phrases: skeleton() },
+  mirror: { ...MIRROR, phrases: skeleton() },
+  coil: { ...COIL, phrases: skeleton() },
+  conductor: { ...CONDUCTOR, phrases: skeleton() },
   menu: MENU,
 };

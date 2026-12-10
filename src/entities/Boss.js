@@ -26,12 +26,41 @@ import { explodeCapped } from '../logic/particleCap.js';
 import { startHitStop, spawnDamageNumber } from '../scenes/game/feel.js';
 import {
   BOSS_FLYIN_MS, BOSS_TELEGRAPH_MS, BOSS_SLOWMO_MS, BOSS_SLOWMO_SCALE,
-  BOSS_DEATH_MS, BOSS_LOOP_HP_STEP, bossLoopForWave, partHpFor,
+  BOSS_DEATH_MS, BOSS_PHASE_BEAT_MS, BOSS_PHASE_RESUME_MS,
+  bossNameForWave, partHpFor,
+  phaseIndexForFrac, phasePipFractions, phaseThresholdsRescaled,
   radialAngles, radialOffsetDeg,
   volleyOffsetDeg, offsetAimVelocities, alternateHue, segmentHuesFor,
   shieldCycleHue, sweepGapCenter, sweepWallXs, sweepGapSpan,
   columnXsForEvent,
 } from '../logic/bosses.js';
+import {
+  eclipsePhaseForFrac, ECLIPSE_SWAP_INTERVAL_MS, MIRROR_SHIELD_CYCLE_MS,
+  coilPhaseIndex, conductorPhaseThresholds,
+} from '../logic/v5bosses.js';
+import {
+  buildEclipseTextures, buildEclipse, eclipseAnchors, eclipseFrontOrb,
+  runEclipse, runEclipseAttacks, killEclipseOrb, mergeEclipse,
+  eclipseDeathFlourish, eclipseThresholdsFor,
+} from './bossEclipse.js';
+import {
+  buildLoomTextures, buildLoom, loomAnchors, runLoom, runLoomAttacks,
+  shatterLoomFrame, loomDeathFlourish,
+} from './bossLoom.js';
+import {
+  buildMirrorTextures, buildMirror, mirrorAnchors, runMirror,
+  runMirrorAttacks, shatterMirrorShield, mirrorDeathFlourish,
+} from './bossMirror.js';
+import {
+  buildCoilTextures, buildCoil, coilAnchors, coilLiveSegments,
+  coilSpeed, runCoil, runCoilAttacks, killCoilSegment,
+  coilDeathFlourish,
+} from './bossCoil.js';
+import {
+  buildConductorTextures, buildConductor, conductorAnchors,
+  runConductor, runConductorAttacks, shatterConductorShield,
+  conductorDeathFlourish,
+} from './bossConductor.js';
 
 // The neutral tint of the LOCKED core (invulnerable = reads as inert).
 const CORE_LOCKED_TINT = 0x9aa0b4;
@@ -218,14 +247,36 @@ export default class Boss {
    */
   constructor(scene, enemyBullets) {
     buildBossTextures(scene);
+    // v5-M8 task 2: the two new bosses' own textures (code-drawn, guarded).
+    buildEclipseTextures(scene);
+    buildLoomTextures(scene);
+    // v5-M8 task 3: MIRROR SENTINEL and COIL SERPENT's own textures.
+    buildMirrorTextures(scene);
+    buildCoilTextures(scene);
+    // v5-M8 task 4: THE CONDUCTOR's own textures.
+    buildConductorTextures(scene);
     this.scene = scene;
     this.enemyBullets = enemyBullets;
     /** 'entering' (fly-in) | 'fighting' | 'dying' | 'cleared'. */
     this.state = 'entering';
     /** True once the death sequence finished (wave-clear may proceed). */
     this.cleared = false;
-    /** The BOSS_DEFS id this instance runs ('twinGate'|'warden'|'hiveQueen'). */
+    /** The BOSS_DEFS id this instance runs ('twinGate' … 'conductor', or
+     * the TEMPLATE's id for a v5-M8 placeholder boss). */
     this.kind = null;
+    /** v5-M8: the current phase index (MONOTONIC — never regresses). */
+    this.phase = 0;
+    /** v5-M8: the def's descending phase thresholds (fractions). */
+    this.phaseThresholds = [];
+    /** v5-M8: the bar pip fractions (ascending, from phasePipFractions). */
+    this.phasePips = [];
+    /** v5-M8: scene-time deadline of the phase-change beat (0 = none). */
+    this.phaseBeatUntilAt = 0;
+    /** v5-M8: scene-time the beat's glow started (null outside a beat). */
+    this.phaseGlowAt = null;
+    /** v5-M8: how many phase beats this boss has run (roar counter; the
+     * e2e specs assert the roar fired through it). */
+    this.phaseRoars = 0;
     /** Queued pylon volley shots: {side, part, shotIndex, nextAt}. */
     this.volleyQueue = [];
     /** Pending delayedCalls (death sequence) — cancelled by destroy(). */
@@ -237,6 +288,14 @@ export default class Boss {
     this.shield = null;
     /** The Hive Queen's four armour segments (empty on other bosses). */
     this.segments = [];
+    /** v5-M8 t2: ECLIPSE's two orbs (empty on other bosses). */
+    this.orbs = [];
+    /** v5-M8 t2: THE LOOM's frame part (null on other bosses). */
+    this.frame = null;
+    /** v5-M8 t2: THE LOOM's thread records (empty on other bosses). */
+    this.threads = [];
+    /** v5-M8 t2: the loom's thread-cut clock (ms, null before the fight). */
+    this.lastLoomTime = null;
     /** Warden: true while the core is exposed (the 2 s post-break gap). */
     this.exposed = false;
     /** Warden: the pending column event {at, xs} during its telegraph. */
@@ -261,7 +320,20 @@ export default class Boss {
     this.def = def;
     this.loopScale = loopScale;
     this.wave = wave;
-    this.kind = def.id;
+    // v5-M8: a placeholder boss (the five new ones, until their own
+    // behaviors land) runs its TEMPLATE's pattern — the part building,
+    // attack schedules, hue rules and bar below all key off the pattern.
+    this.kind = def.pattern ?? def.id;
+    this.phase = 0;
+    // The def DECLARES its phase thresholds (fractions of the unscaled
+    // hp); the fight runs on ROUNDED part hp, so rescale them to the
+    // actual part maxes — the beat then fires exactly when the armour
+    // falls (phaseThresholdsRescaled, pure in src/logic/bosses.js).
+    this.phaseThresholds = [];
+    this.phasePips = phasePipFractions(def);
+    this.phaseBeatUntilAt = 0;
+    this.phaseGlowAt = null;
+    this.phaseRoars = 0;
     const makePart = (role, texture, type) => {
       const s = this.scene.bossParts.create(0, 0, texture);
       s.setDepth(4);
@@ -277,7 +349,31 @@ export default class Boss {
     if (this.kind === 'warden') this.buildWarden(makePart, loopScale);
     else if (this.kind === 'hiveQueen') {
       this.buildHiveQueen(makePart, loopScale);
+    } else if (this.kind === 'eclipse') {
+      buildEclipse(this, makePart, loopScale);
+    } else if (this.kind === 'loom') {
+      buildLoom(this, makePart, loopScale);
+    } else if (this.kind === 'mirror') {
+      buildMirror(this, makePart, loopScale);
+    } else if (this.kind === 'coil') {
+      buildCoil(this, makePart, loopScale);
+    } else if (this.kind === 'conductor') {
+      buildConductor(this, makePart, loopScale);
     } else this.buildTwinGate(makePart, loopScale);
+    // v5-M8: the effective (rescaled) phase thresholds, from the parts'
+    // real max hp now that every part exists. ECLIPSE's are count-gated
+    // (eclipsePhaseThresholds — the merge opens on the first orb's fall,
+    // not on a fraction), MIRROR's are crack-gated (mirrorPhaseThresholds
+    // — the first spent shield hp opens the cracked phase), COIL's are
+    // count-gated in checkPhase (coilPhaseIndex), the rest follow the
+    // armour/core rule.
+    this.phaseThresholds = def.phases?.rule === 'eclipse'
+      ? eclipseThresholdsFor(this.orbs[0].maxHp, this.core.maxHp)
+      : def.phases?.rule === 'mirror' || def.phases?.rule === 'conductor'
+        ? conductorPhaseThresholds(this.shield.maxHp, this.core.maxHp)
+        : phaseThresholdsRescaled(def,
+          this.core ? this.core.maxHp : 0,
+          this.allParts().reduce((sum, p) => sum + p.maxHp, 0));
     // Glow sprites (one per part) ride along under each silhouette.
     this.glows = this.allParts().map((part) => {
       const glow = this.scene.add.image(0, 0, 'spark')
@@ -309,6 +405,35 @@ export default class Boss {
       this.exposureEndsAt = null;
       this.columnGfx = this.scene.add.graphics().setDepth(1);
       this.sweepLanes = [];
+    } else if (this.kind === 'eclipse') {
+      // The duel clock + the swap cadence (phase 1: the slow 6 s duel).
+      this.nextDuelAt = this.fightStartAt + def.attacks.duel.firstDelayMs;
+      this.nextSwapAt = this.fightStartAt + ECLIPSE_SWAP_INTERVAL_MS[0];
+      this.nextBurstAt = this.fightStartAt + def.attacks.burst.firstDelayMs;
+      this.nextPulseAt = this.fightStartAt + def.attacks.pulse.firstDelayMs;
+    } else if (this.kind === 'loom') {
+      const a = def.attacks;
+      this.nextPulseAt = this.fightStartAt + a.pulse.firstDelayMs;
+      this.nextShuttleAt = this.fightStartAt + a.shuttles.firstDelayMs;
+      this.nextRadialAt = this.fightStartAt + a.radial.firstDelayMs;
+      this.lastLoomTime = null;
+    } else if (this.kind === 'mirror') {
+      const a = def.attacks;
+      this.nextFanAt = this.fightStartAt + a.fan.firstDelayMs;
+      this.nextRadialAt = this.fightStartAt + a.radial.firstDelayMs;
+      // The shield's recolor clock: cycle 0 (magenta) runs from the fight
+      // start; the cycle length follows the phase (mirrorShieldCycleMs).
+      this.shieldCycleAt = this.fightStartAt
+        + MIRROR_SHIELD_CYCLE_MS[0];
+    } else if (this.kind === 'coil') {
+      const a = def.attacks;
+      this.nextFanAt = this.fightStartAt + a.fan.firstDelayMs;
+      this.nextSpitAt = this.fightStartAt + a.spit.firstDelayMs;
+      this.lastCoilTime = null;
+    } else if (this.kind === 'conductor') {
+      // The grid IS the clock — no interval deadlines; the bar tracking
+      // anchors on the first fighting frame (runConductor).
+      this.conductorHandledBar = null;
     } else {
       const a = def.attacks;
       this.nextSplitAt = this.fightStartAt + a.splitlings.firstDelayMs;
@@ -404,12 +529,29 @@ export default class Boss {
   allParts() {
     if (this.kind === 'warden') return [this.core, this.shield].filter(Boolean);
     if (this.kind === 'hiveQueen') return [this.core, ...this.segments];
+    if (this.kind === 'eclipse') return [...this.orbs, this.core];
+    if (this.kind === 'loom') return [this.core, this.frame].filter(Boolean);
+    if (this.kind === 'mirror') return [this.shield, this.core].filter(Boolean);
+    if (this.kind === 'coil') return [this.core, ...this.segments];
+    if (this.kind === 'conductor') {
+      return [this.shield, this.core].filter(Boolean);
+    }
     return [this.left, this.right, this.core];
   }
 
   /** The parts that are still on screen. */
   liveParts() {
     return this.allParts().filter((p) => p && p.active);
+  }
+
+  /**
+   * The COIL SERPENT's current speed-ramp multiplier (v5-M8 t3: the pure
+   * coilSpeedMul rule — the serpent speeds up as it shortens). 1 on every
+   * other boss. Exposed for the e2e speed-up check.
+   * @returns {number} ≥ 1
+   */
+  coilSpeed() {
+    return this.kind === 'coil' ? coilSpeed(this) : 1;
   }
 
   /**
@@ -423,6 +565,28 @@ export default class Boss {
     if (this.kind === 'warden') return !this.exposed;
     if (this.kind === 'hiveQueen') {
       return this.segments.some((s) => s.active && s.hp > 0);
+    }
+    if (this.kind === 'eclipse') {
+      // The shared core stays locked while EITHER orb lives; the merge
+      // (both orbs down) wakes it hue-less — any hue lands.
+      return this.orbs.some((o) => o.active && o.hp > 0);
+    }
+    if (this.kind === 'loom') return !this.exposed; // ≥ 3 threads cut
+    if (this.kind === 'mirror') {
+      // The gem core is locked while the crystal shield lives; its fall
+      // (shatterMirrorShield) exposes it — any hue lands from then on.
+      return this.shield.active && this.shield.hp > 0;
+    }
+    if (this.kind === 'coil') {
+      // The head (the core part) is locked until the segment DIRECTLY
+      // BEHIND it breaks — the pure coilHeadVulnerable rule's read.
+      const behind = this.segments[0];
+      return !!behind && behind.active && behind.hp > 0;
+    }
+    if (this.kind === 'conductor') {
+      // The baton core is locked while the score shield lives; its fall
+      // (shatterConductorShield) exposes it — any hue lands from then on.
+      return this.shield.active && this.shield.hp > 0;
     }
     return (this.left.active && this.left.hp > 0)
       || (this.right.active && this.right.hp > 0);
@@ -438,6 +602,11 @@ export default class Boss {
    */
   anchorPositions(time) {
     const field = playfieldOf(this.scene);
+    if (this.kind === 'eclipse') return eclipseAnchors(this, time);
+    if (this.kind === 'loom') return loomAnchors(this, time);
+    if (this.kind === 'mirror') return mirrorAnchors(this, time);
+    if (this.kind === 'coil') return coilAnchors(this, time);
+    if (this.kind === 'conductor') return conductorAnchors(this, time);
     const L = this.def.layout;
     const swayAmp = Math.min(field.width * L.swayRatio, L.swayMax);
     const coreY = field.y + field.height * L.topRatio
@@ -492,6 +661,7 @@ export default class Boss {
         part.setPosition(a.x, a.y);
       }
       this.runBossLogic(time);
+      this.checkPhase(time);
       this.runAttacks(time, player);
     }
     this.updateGlow(time);
@@ -504,6 +674,134 @@ export default class Boss {
    */
   runBossLogic(time) {
     if (this.kind === 'warden') this.updateWardenShield(time);
+    if (this.kind === 'eclipse') {
+      runEclipse(this, time);
+      // The frame after phase 2 opens, the orbs collapse into the core.
+      mergeEclipse(this, time);
+    }
+    if (this.kind === 'loom') runLoom(this, time);
+    if (this.kind === 'mirror') runMirror(this, time);
+    if (this.kind === 'coil') runCoil(this, time);
+    if (this.kind === 'conductor') runConductor(this, time);
+  }
+
+  // --- v5-M8 phases and the phase-change beat ---------------------------
+
+  /**
+   * The phase check (pure thresholds in src/logic/bosses.js): compute the
+   * TOTAL remaining part hp as a fraction of the max and, when it drops
+   * through the next threshold, advance the phase (never backwards — a
+   * Warden shield restore pushes the fraction back up, the phase does
+   * not) and run the beat.
+   * @param {number} time scene time in ms
+   */
+  checkPhase(time) {
+    if (!this.phaseThresholds.length) return;
+    let cur = 0;
+    let max = 0;
+    for (const part of this.allParts()) {
+      if (!part) continue;
+      max += part.maxHp;
+      if (part.active && part.hp > 0) cur += Math.max(0, part.hp);
+    }
+    if (max <= 0) return;
+    // v5-M8 t2: ECLIPSE's phase 3 is COUNT-gated — the merge opens the
+    // moment the first orb falls, whatever the fraction says (the pure
+    // rule is eclipsePhaseForFrac; a spread chip can never fake it).
+    const idx = this.kind === 'eclipse'
+      ? eclipsePhaseForFrac(cur / max,
+        this.orbs.filter((o) => o.active && o.hp > 0).length,
+        this.phaseThresholds[0])
+      : this.kind === 'coil'
+        ? coilPhaseIndex(
+          coilLiveSegments(this).length,
+          !this.segments.length
+            || !(this.segments[0].active && this.segments[0].hp > 0))
+        : phaseIndexForFrac(cur / max, this.phaseThresholds);
+    if (idx > this.phase) {
+      this.phase = idx;
+      this.startPhaseBeat(time);
+    }
+  }
+
+  /**
+   * The PHASE-CHANGE beat (DESIGN v5-M8, ~600 ms): the boss glows (a slow
+   * swell on the glow sprites — never a strobe, Reduced-Flashing safe),
+   * roars (the fixed 'bossRoar' sfx), clears its own bullets on screen and
+   * the bar's next section lights up (drawBar reads this.phase). No
+   * bullets spawn during the beat: runAttacks skips its whole scheduling
+   * while the beat is up and defers every deadline past its end — the
+   * Warden's sweep LANE survives (its wall simply fires after the beat).
+   * @param {number} time scene time in ms
+   */
+  startPhaseBeat(time) {
+    this.phaseBeatUntilAt = time + BOSS_PHASE_BEAT_MS;
+    this.phaseGlowAt = time;
+    this.phaseRoars += 1;
+    this.coreWarnActive = false;
+    this.volleyQueue.length = 0;
+    // The fair beat: every enemy bullet on screen clears with the roar.
+    for (const b of [...this.scene.enemyBullets.group.getChildren()]) {
+      if (b.active) b.destroy();
+    }
+    playSfxInScene(this.scene, 'bossRoar');
+    if (this.core && this.core.active) {
+      // A slow white ring off the core marks the moment visually even
+      // with the glow suppressed (and it is ONE smooth expansion, not a
+      // flash — Reduced Flashing keeps it).
+      this.scene.enemies.expandRing(
+        this.core.x, this.core.y, 0xffffff, 3.2, 380);
+    }
+  }
+
+  /** True while a phase-change beat holds every attack (v5-M8). */
+  phaseBeatActive(time) {
+    return time < this.phaseBeatUntilAt;
+  }
+
+  /**
+   * Hold every attack deadline until AFTER the beat ends (+ a small
+   * buffer, BOSS_PHASE_RESUME_MS) so nothing fires during the beat. A
+   * pending sweep lane keeps its object (the gap telegraph works across
+   * beats) — only its deadline moves.
+   * @param {number} time scene time in ms
+   */
+  deferForPhaseBeat(time) {
+    const hold = this.phaseBeatUntilAt + BOSS_PHASE_RESUME_MS;
+    const keys = [
+      'nextVolleyLeftAt', 'nextVolleyRightAt', 'nextRadialAt',
+      'nextSweepAt', 'nextColumnsAt', 'nextSplitAt', 'nextSpreadAt',
+      'nextSwapAt', 'exposureEndsAt',
+      'nextFanAt', 'nextSpitAt', 'shieldCycleAt',
+      // v5-M8 review fix: eclipse/loom clocks too — a deadline landing
+      // inside the beat used to fire the instant it ended, with no
+      // 400 ms telegraph (the fair-fire contract).
+      'nextDuelAt', 'nextBurstAt', 'nextPulseAt', 'nextShuttleAt',
+    ];
+    for (const key of keys) {
+      if (Number.isFinite(this[key]) && this[key] < hold) {
+        this[key] = hold;
+      }
+    }
+    if (this.columnEvent && this.columnEvent.at < hold) {
+      this.columnEvent.at = hold;
+    }
+    // v5-M8 t2: the loom's shuttle knots and thread re-grow clocks hold
+    // past the beat too (no re-weave spawns bullets during it).
+    if (this.shuttleEvent && this.shuttleEvent.at < hold) {
+      this.shuttleEvent.at = hold;
+    }
+    for (const th of this.threads) {
+      if (th.regrowAt !== null && th.regrowAt < hold) th.regrowAt = hold;
+      if (th.reweaveAt !== null && th.reweaveAt < hold) th.reweaveAt = hold;
+    }
+    for (const lane of this.sweepLanes) {
+      if (lane.fired) {
+        lane.clearAt = Math.min(lane.clearAt ?? Infinity, hold);
+      } else if (lane.at < hold) {
+        lane.at = hold;
+      }
+    }
   }
 
   /**
@@ -539,6 +837,11 @@ export default class Boss {
       'nextVolleyLeftAt', 'nextVolleyRightAt', 'nextRadialAt',
       'nextSweepAt', 'nextColumnsAt', 'nextSplitAt', 'nextSpreadAt',
       'nextSwapAt', 'exposureEndsAt',
+      'nextFanAt', 'nextSpitAt', 'shieldCycleAt',
+      // v5-M8 review fix: eclipse/loom clocks too — a deadline landing
+      // inside the beat used to fire the instant it ended, with no
+      // 400 ms telegraph (the fair-fire contract).
+      'nextDuelAt', 'nextBurstAt', 'nextPulseAt', 'nextShuttleAt',
     ];
     for (const key of keys) {
       if (Number.isFinite(this[key]) && this[key] < time + 700) {
@@ -547,6 +850,18 @@ export default class Boss {
     }
     if (this.columnEvent && this.columnEvent.at < time + 700) {
       this.columnEvent.at = time + 900;
+    }
+    // v5-M8 t2: the loom's knots and re-grow clocks defer with it.
+    if (this.shuttleEvent && this.shuttleEvent.at < time + 700) {
+      this.shuttleEvent.at = time + 900;
+    }
+    for (const th of this.threads) {
+      if (th.regrowAt !== null && th.regrowAt < time + 700) {
+        th.regrowAt = time + 900;
+      }
+      if (th.reweaveAt !== null && th.reweaveAt < time + 700) {
+        th.reweaveAt = time + 900;
+      }
     }
     // A pending sweep lane would fire into a respawn: hold it too, and
     // drop any lane still tracking a wall the player never had to dodge.
@@ -569,13 +884,26 @@ export default class Boss {
     // deadlines deferAttacks sets are actually honoured.
     this.retireSweepLanes(time);
     this.drawSweepLanes(time);
+    // v5-M8: the phase-change beat holds EVERY attack — no new bullets,
+    // no new telegraphs, and every deadline defers past the beat (the
+    // lanes above still draw, so the Warden's gap telegraph survives).
+    if (this.phaseBeatActive(time)) {
+      this.deferForPhaseBeat(time);
+      return;
+    }
     if (!player || player.dead) {
       this.deferAttacks(time);
       return;
     }
     if (this.kind === 'warden') this.runWardenAttacks(time);
     else if (this.kind === 'hiveQueen') this.runHiveQueenAttacks(time, player);
-    else this.runTwinGateAttacks(time, player);
+    else if (this.kind === 'eclipse') runEclipseAttacks(this, time, player);
+    else if (this.kind === 'loom') runLoomAttacks(this, time, player);
+    else if (this.kind === 'mirror') runMirrorAttacks(this, time, player);
+    else if (this.kind === 'coil') runCoilAttacks(this, time, player);
+    else if (this.kind === 'conductor') {
+      runConductorAttacks(this, time, player);
+    } else this.runTwinGateAttacks(time, player);
   }
 
   /** Twin Gate: staggered pylon volleys + the core's radial 12-ring. */
@@ -1011,6 +1339,36 @@ export default class Boss {
       this.killSegment(part);
       return true;
     }
+    if (this.kind === 'eclipse') {
+      // An orb's fall: its own hue burst (the merge takes over once the
+      // phase check opens phase 2 — runEclipse/mergeEclipse).
+      killEclipseOrb(this, part);
+      return true;
+    }
+    if (this.kind === 'loom') {
+      // The frame only ever falls to cuts (direct shots spark off it in
+      // scenes/game/boss.js); when it does, it SHATTERS (the enrage).
+      shatterLoomFrame(this, part);
+      return true;
+    }
+    if (this.kind === 'mirror') {
+      // The shield FALLING is the exposure mechanic, not a kill: it
+      // SHATTERS and the gem core wakes (no chain, the Warden's rule).
+      shatterMirrorShield(this, part);
+      return true;
+    }
+    if (this.kind === 'coil') {
+      // A body segment pops; when the one behind the head falls, the
+      // head's lock breaks with it (killCoilSegment → unlockCoilHead).
+      killCoilSegment(this, part);
+      return true;
+    }
+    if (this.kind === 'conductor') {
+      // The score shield FALLING is the exposure mechanic, not a kill: it
+      // SNAPS and the baton core wakes (no chain, the Warden's rule).
+      shatterConductorShield(this, part);
+      return true;
+    }
     this.killPylon(part);
     return true;
   }
@@ -1133,6 +1491,14 @@ export default class Boss {
     if (!this.scene.attract) playSting('victory');
     this.coreWarnActive = false;
     this.volleyQueue.length = 0;
+    // v5-M8 t2: each boss dies with its OWN effect on top of the staged
+    // explosions — the eclipse's dual implosion, the loom's whole weave
+    // snapping at once.
+    if (this.kind === 'eclipse') eclipseDeathFlourish(this);
+    if (this.kind === 'loom') loomDeathFlourish(this);
+    if (this.kind === 'mirror') mirrorDeathFlourish(this);
+    if (this.kind === 'coil') coilDeathFlourish(this);
+    if (this.kind === 'conductor') conductorDeathFlourish(this);
     // v4-M11: the fight is over — every telegraph lane goes with it.
     for (const lane of this.sweepLanes) {
       if (lane.gfx && lane.gfx.active) lane.gfx.destroy();
@@ -1219,9 +1585,10 @@ export default class Boss {
     haptic(this.scene, 'bossKill');
     if (this.core.active) this.core.destroy();
     // Any part still standing (an unbroken Warden shield, leftover Queen
-    // segments) falls with the boss.
-    for (const part of [this.shield, ...this.segments]) {
-      if (part && part.active) part.destroy();
+    // segments, the loom's frame, the eclipse's merged-orb sockets) falls
+    // with the boss.
+    for (const part of this.allParts()) {
+      if (part && part !== this.core && part.active) part.destroy();
     }
     for (const glow of this.glows) {
       if (glow.bossGlowFor && !glow.bossGlowFor.active) glow.destroy();
@@ -1262,6 +1629,54 @@ export default class Boss {
       }
       return out;
     }
+    if (this.kind === 'eclipse') {
+      // The FRONT orb is the only damageable part (the pass-through rule
+      // is the mechanic); the merged core joins once it wakes.
+      const front = eclipseFrontOrb(this);
+      if (front) out.push({ x: front.x, hue: front.hue, shielded: false });
+      if (!this.coreLocked()) {
+        out.push({ x: this.core.x, hue: this.core.hue, shielded: false });
+      }
+      return out;
+    }
+    if (this.kind === 'loom') {
+      // The exposed core is the target; while it is locked the autopilot
+      // aims at the thread hues — matching shots are what CUT threads,
+      // so demo mode weaves its way to the core on its own.
+      if (this.exposed) {
+        out.push({ x: this.core.x, hue: null, shielded: false });
+      } else {
+        const field = playfieldOf(this.scene);
+        for (const th of this.threads) {
+          if (!th.cut) out.push({ x: field.cx, hue: th.hue, shielded: false });
+        }
+      }
+      return out;
+    }
+    if (this.kind === 'mirror' || this.kind === 'conductor') {
+      // The shield with its CURRENT hue; once it falls, the hue-less
+      // core (the baton) is the target and any hue lands. (Mirror's
+      // wrong-hue REFLECTION is the mirror's own exception.)
+      if (this.shield.active && this.shield.hp > 0) {
+        out.push({ x: this.shield.x, hue: this.shield.hue, shielded: false });
+      } else if (this.core.active && this.core.hp > 0) {
+        out.push({ x: this.core.x, hue: null, shielded: false });
+      }
+      return out;
+    }
+    if (this.kind === 'coil') {
+      // The body's segments in their hues; the head joins once its lock
+      // breaks (hue-less — any hue lands).
+      for (const seg of this.segments) {
+        if (seg.active && seg.hp > 0) {
+          out.push({ x: seg.x, hue: seg.hue, shielded: false });
+        }
+      }
+      if (!this.coreLocked()) {
+        out.push({ x: this.core.x, hue: null, shielded: false });
+      }
+      return out;
+    }
     if (this.kind === 'hiveQueen') {
       for (const seg of this.segments) {
         if (seg.active && seg.hp > 0) {
@@ -1286,14 +1701,12 @@ export default class Boss {
   /** Build the bar graphics + label; positioned by layoutBar(). */
   buildBar() {
     this.barGfx = this.scene.add.graphics().setDepth(10);
-    // v5-M3: the suffix announces the LOOP bonus only (the ×1.6 base and
-    // the per-boss-passed term ride the same multiplier but are not a
-    // "loop" — keying off loopScale > 1 would mislabel loop 1's ×1.6).
-    const loop = bossLoopForWave(this.wave ?? 0);
-    const suffix = loop >= 1
-      ? ` +${Math.round(BOSS_LOOP_HP_STEP * 100 * loop)}%`
-      : '';
-    this.barLabel = this.scene.add.text(0, 0, `${this.def.name}${suffix}`, {
+    // v5-M8: the NAME above the bar carries the loop suffix from wave 45
+    // on ("HIVE QUEEN II") — the SAME pure rule (bossNameForWave) as the
+    // WARNING card, so name and hp always agree. (v5-M3's "+60%" loop
+    // marker is superseded by the Roman suffix; the hp math is unchanged.)
+    const name = bossNameForWave(this.wave ?? 0) ?? this.def.name;
+    this.barLabel = this.scene.add.text(0, 0, name, {
       fontFamily: 'monospace',
       fontSize: '12px',
       fontStyle: 'bold',
@@ -1318,9 +1731,11 @@ export default class Boss {
   }
 
   /**
-   * The bar's segments per boss: Twin Gate pylons + core, Warden
-   * shield + core, Queen 4 segment pips + core (DESIGN: the segments show
-   * in the bar). Each entry sizes by max hp and colors by part.
+   * The bar's segments per boss, PHASE-GROUPED so each phase's section is
+   * one contiguous stretch of the bar (v5-M8 pips sit on the section
+   * boundaries): Twin Gate pylons then core, Warden shield then core,
+   * Queen 4 segment pips then core (DESIGN: the segments show in the bar).
+   * Each entry sizes by max hp and colors by part.
    */
   barSegments() {
     if (this.kind === 'warden') {
@@ -1335,11 +1750,46 @@ export default class Boss {
         { part: this.core, color: this.core.hue ?? 0xffffff },
       ];
     }
+    if (this.kind === 'eclipse') {
+      return [
+        { part: this.orbs[0], color: HUE_MAGENTA },
+        { part: this.orbs[1], color: HUE_CYAN },
+        { part: this.core, color: this.core.hue ?? 0xffffff },
+      ];
+    }
+    if (this.kind === 'loom') {
+      return [
+        { part: this.frame, color: 0xd9b45c },
+        { part: this.core, color: 0xffffff },
+      ];
+    }
+    if (this.kind === 'mirror' || this.kind === 'conductor') {
+      return [
+        { part: this.shield, color: this.shield.hue ?? HUE_MAGENTA },
+        { part: this.core, color: 0xffffff },
+      ];
+    }
+    if (this.kind === 'coil') {
+      return [
+        ...this.segments.map((seg) => ({ part: seg, color: seg.hue })),
+        { part: this.core, color: 0xffffff },
+      ];
+    }
     return [
       { part: this.left, color: HUE_MAGENTA },
-      { part: this.core, color: this.core.hue ?? 0xffffff },
       { part: this.right, color: HUE_CYAN },
+      { part: this.core, color: this.core.hue ?? 0xffffff },
     ];
+  }
+
+  /**
+   * v5-M8: the phase pip positions in SCREEN x — where each pip is drawn
+   * on the bar (one per phase boundary). Exposed for the e2e specs.
+   * @returns {number[]} ascending x positions, empty without pips
+   */
+  phasePipXs() {
+    const r = this.barRect();
+    return this.phasePips.map((b) => r.x + r.width * b);
   }
 
   /**
@@ -1347,7 +1797,10 @@ export default class Boss {
    * segment sized by its max hp and filled by its current hp — pylons and
    * segments in their hues, the core in its own (dim gray while it is
    * still locked). Dead segments stay as empty sockets so the bar's total
-   * width never jumps mid-fight.
+   * width never jumps mid-fight. v5-M8 layers the PHASE system on top: a
+   * PIP at each phase boundary (lit once its phase opens), and the current
+   * phase's SECTION underlined + swelling during the beat — "the bar's
+   * next section lights up".
    */
   drawBar() {
     if (!this.barGfx || this.state === 'cleared') return;
@@ -1374,6 +1827,49 @@ export default class Boss {
       }
       x += segW;
     }
+    this.drawPhaseOverlay(g, r, x);
+  }
+
+  /**
+   * v5-M8: the phase overlay on top of the segments — the pip ticks at
+   * each boundary (bright once the phase opened, dim gray before it) and
+   * the CURRENT phase's section: a steady underline plus, during the beat,
+   * a smooth alpha swell over the section (a light-up, never a strobe).
+   * @param {Phaser.GameObjects.Graphics} g the bar graphics
+   * @param {object} r the bar rect
+   * @param {number} endX the bar's right edge (accumulated segment width)
+   */
+  drawPhaseOverlay(g, r, endX) {
+    const pips = this.phasePips;
+    if (!pips.length) return;
+    // The current phase's section: between its bounding pips (phase 0 runs
+    // from the left end; the last phase ends at the bar's right edge).
+    const left = this.phase === 0
+      ? r.x
+      : r.x + r.width * pips[Math.min(this.phase, pips.length) - 1];
+    const right = this.phase < pips.length
+      ? r.x + r.width * pips[this.phase]
+      : endX;
+    // Beat swell: one slow sine rise-and-fall over BOSS_PHASE_BEAT_MS —
+    // the section "lights up" as the phase lands (smooth, Reduced safe).
+    let swell = 0;
+    if (this.phaseGlowAt !== null) {
+      const p = (this.scene.time.now - this.phaseGlowAt) / BOSS_PHASE_BEAT_MS;
+      swell = p >= 0 && p < 1 ? Math.sin(p * Math.PI) : 0;
+    }
+    if (this.phase > 0 && right > left) {
+      g.fillStyle(0xffffff, 0.10 + 0.30 * swell);
+      g.fillRect(left, r.y, right - left, r.height);
+      g.lineStyle(2, 0xffffff, 0.55 + 0.45 * swell);
+      g.lineBetween(left, r.y + r.height + 3, right, r.y + r.height + 3);
+    }
+    // The pips: one tick per phase boundary, lit once its phase opened.
+    pips.forEach((b, i) => {
+      const px = r.x + r.width * b;
+      const lit = this.phase >= i + 1;
+      g.fillStyle(lit ? 0xffffff : 0x9aa0b4, lit ? 0.95 : 0.5);
+      g.fillRect(px - 1, r.y - 4, 2, r.height + 8);
+    });
   }
 
   /** Fade the bar out of existence at the end of the death sequence. */
@@ -1390,8 +1886,16 @@ export default class Boss {
     });
   }
 
-  /** Keep the glows riding their parts (pulsing, additive). */
+  /** Keep the glows riding their parts (pulsing, additive; the phase beat
+   * swells them with ONE slow sine — a glow, never a strobe). */
   updateGlow(time) {
+    // v5-M8: the beat's glow swell (0 → 1 → 0 over BOSS_PHASE_BEAT_MS).
+    let beat = 0;
+    if (this.phaseGlowAt !== null) {
+      const p = (time - this.phaseGlowAt) / BOSS_PHASE_BEAT_MS;
+      if (p < 0 || p >= 1) this.phaseGlowAt = null;
+      else beat = Math.sin(p * Math.PI);
+    }
     for (const glow of this.glows) {
       const part = glow.bossGlowFor;
       if (!part || !part.active) {
@@ -1400,7 +1904,9 @@ export default class Boss {
       }
       glow.setVisible(true);
       glow.setPosition(part.x, part.y);
-      glow.setAlpha(0.22 + 0.1 * Math.sin(time / 320 + part.x * 0.01));
+      glow.setAlpha(0.22 + 0.1 * Math.sin(time / 320 + part.x * 0.01)
+        + 0.45 * beat);
+      glow.setScale(2.4 + 1.2 * beat);
       if (glow.tintTopLeft !== part.baseTint) glow.setTint(part.baseTint);
     }
   }
@@ -1412,12 +1918,28 @@ export default class Boss {
 
   /** Tear everything down (called by finish(); safe to call twice). */
   destroy() {
+    this.phaseGlowAt = null;
     for (const t of this.timers) {
       if (t && !t.removed) t.remove(false);
     }
     this.timers = [];
     if (this.columnGfx && this.columnGfx.active) this.columnGfx.destroy();
     this.columnGfx = null;
+    // v5-M8 t2: the loom's shuttle telegraph dies with the boss; its
+    // threads ride the enemy-bullet pool (beginDeath already swept it).
+    if (this.shuttleGfx && this.shuttleGfx.active) this.shuttleGfx.destroy();
+    this.shuttleGfx = null;
+    this.shuttleEvent = null;
+    this.threads = [];
+    // v5-M8 t3: the mirror's hue telegraph ring dies with the boss.
+    if (this.mirrorGfx && this.mirrorGfx.active) this.mirrorGfx.destroy();
+    this.mirrorGfx = null;
+    this.mirrorHueTel = { active: false, progress: 0, nextHue: null };
+    // v5-M8 t4: the conductor's metronome ring dies with the boss.
+    if (this.conductorGfx && this.conductorGfx.active) {
+      this.conductorGfx.destroy();
+    }
+    this.conductorGfx = null;
     // v4-M11: the sweep lanes (graphics + glyphs) die with the boss.
     for (const lane of this.sweepLanes) {
       if (lane.gfx && lane.gfx.active) lane.gfx.destroy();
