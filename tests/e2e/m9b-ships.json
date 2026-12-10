@@ -1,0 +1,636 @@
+[
+  {
+    "name": "m9b echo: stats (260/200ms/1dmg/3 lives), every 4th volley repeats as a GHOST 150ms later (same hue, translucent, chain-tracked), REWIND snaps to the 2s-ago ring position on a 14s CD",
+    "viewport": "desktop",
+    "query": "scene=Game&ship=echo&god=1&tutorial=0&seed=3",
+    "steps": [
+      {
+        "wait": 800
+      },
+      {
+        "expectScene": "Game"
+      },
+      {
+        "eval": "[window.game.scene.getScene('Game').shipId, window.game.scene.getScene('Game').player.speed, window.game.scene.getScene('Game').player.fireDelayMs, window.game.scene.getScene('Game').lives.lives]",
+        "expect": {
+          "equals": [
+            "echo",
+            260,
+            200,
+            3
+          ]
+        }
+      },
+      {
+        "eval": "window.game.scene.getScene('Game').abilityText.text",
+        "expect": {
+          "equals": "Z REWIND"
+        }
+      },
+      {
+        "shot": "shots/m9b-echo.png"
+      },
+      {
+        "waitFor": "window.game.scene.getScene('Game').waveCardStart === null",
+        "timeout": 10000
+      },
+      {
+        "name": "hook the gun: record every volley's (scene time, volleyCount) at fire() and collect the ghost spawns (scene.ghostLog)",
+        "eval": "(() => { const g = window.game.scene.getScene('Game'); g.bullets.group.getChildren().forEach((b) => b.destroy()); window.__volleys = []; g.ghostLog = []; const orig = g.bullets.fire.bind(g.bullets); g.bullets.fire = (...a) => { const r = orig(...a); window.__volleys.push({ t: g.time.now, vc: g.bullets.volleyCount }); return r; }; return true; })()"
+      },
+      {
+        "name": "hold Space ~1.1s (> 4 volleys at the 200ms cooldown)",
+        "keyDown": "Space"
+      },
+      {
+        "wait": 1100
+      },
+      {
+        "keyUp": "Space"
+      },
+      {
+        "waitFor": "window.__volleys.length >= 4",
+        "timeout": 2500
+      },
+      {
+        "name": "the 4th volley's ghost lands ~150ms later: same hue, translucent, real damage, its own chain volley; only every-4th volleys echo",
+        "waitFor": "window.game.scene.getScene('Game').ghostLog.length >= 1",
+        "timeout": 2500
+      },
+      {
+        "eval": "(() => { const g = window.game.scene.getScene('Game'); const v4 = window.__volleys.find((v) => v.vc % 4 === 0); const gh = g.ghostLog.find((x) => x.volleyCount === v4.vc); const delay = gh ? gh.at - v4.t : null; const ghosts = g.bullets.group.getChildren().filter((b) => b.active && b.ghost); return { vc: v4.vc, delayOk: delay !== null && delay >= 130 && delay <= 400, ghostCount: ghosts.length, sameHue: ghosts.every((b) => b.hue === g.player.hue), translucent: ghosts.every((b) => b.alpha < 0.8), realDamage: ghosts.every((b) => b.dmg === g.runEffects.damage), chainTracked: ghosts.every((b) => typeof b.volleyId === 'number'), onlyEvery4th: g.ghostLog.every((x) => x.volleyCount % 4 === 0) }; })()",
+        "expect": {
+          "equals": {
+            "vc": 4,
+            "delayOk": true,
+            "ghostCount": 1,
+            "sameHue": true,
+            "translucent": true,
+            "realDamage": true,
+            "chainTracked": true,
+            "onlyEvery4th": true
+          }
+        }
+      },
+      {
+        "shot": "shots/m9b-echo-ghost.png"
+      },
+      {
+        "name": "REWIND: fill the ring (2+ s of samples), record the still position, move right, fire — the ship must land on the ring sample from 2 s before the press",
+        "eval": "(() => { const g = window.game.scene.getScene('Game'); g.bullets.group.getChildren().forEach((b) => b.destroy()); window.__rwX0 = g.player.sprite.x; return true; })()"
+      },
+      {
+        "waitFor": "window.game.scene.getScene('Game').rewindRing.length >= 130",
+        "timeout": 8000
+      },
+      {
+        "eval": "(() => { window.__rwX0 = window.game.scene.getScene('Game').player.sprite.x; return true; })()"
+      },
+      {
+        "keyDown": "D"
+      },
+      {
+        "wait": 400
+      },
+      {
+        "keyUp": "D"
+      },
+      {
+        "wait": 350
+      },
+      {
+        "eval": "Math.abs(window.game.scene.getScene('Game').player.sprite.x - window.__rwX0) > 40",
+        "expect": {
+          "equals": true
+        },
+        "name": "the ship moved away from its 2s-ago spot"
+      },
+      {
+        "press": "Z"
+      },
+      {
+        "eval": "(() => { const g = window.game.scene.getScene('Game'); const fire = g.abilityReadyAt - 14000; const want = fire - 2000; let best = null; let bd = Infinity; for (const s of g.rewindRing) { const d = Math.abs(s.t - want); if (d < bd) { bd = d; best = s; } } return { snapped: g.rewindSnapped === true, tolOk: bd <= 400, atOldX: best ? Math.abs(g.player.sprite.x - best.x) < 1 : false, atOldX0: best ? Math.abs(best.x - window.__rwX0) < 1 : false, uses: g.abilityUses === 1, cd: g.abilityReadyAt > 0 }; })()",
+        "expect": {
+          "equals": {
+            "snapped": true,
+            "tolOk": true,
+            "atOldX": true,
+            "atOldX0": true,
+            "uses": true,
+            "cd": true
+          }
+        }
+      },
+      {
+        "shot": "shots/m9b-echo-rewind.png"
+      },
+      {
+        "name": "a second Z within the 14s cooldown does nothing",
+        "press": "Z"
+      },
+      {
+        "eval": "window.game.scene.getScene('Game').abilityUses",
+        "expect": {
+          "equals": 1
+        }
+      },
+      {
+        "eval": "(() => { window.game.scene.getScene('Game').debugAbilityRecharge(); return true; })()"
+      },
+      {
+        "name": "debug recharge flips the caption back to READY",
+        "waitFor": "window.game.scene.getScene('Game').abilitySubText.text === 'READY'",
+        "timeout": 3000
+      }
+    ]
+  },
+  {
+    "name": "m9b halo: stats (250/210ms/1dmg/3 lives), two orbiting satellites each block ONE bullet (individual 6s recharge — one down never grounds the other), HUE NOVA converts nearby enemy bullets to shards that fly to the ship on an 18s CD",
+    "viewport": "desktop",
+    "query": "scene=Game&ship=halo&god=1&tutorial=0&seed=5",
+    "steps": [
+      {
+        "wait": 800
+      },
+      {
+        "expectScene": "Game"
+      },
+      {
+        "eval": "[window.game.scene.getScene('Game').shipId, window.game.scene.getScene('Game').player.speed, window.game.scene.getScene('Game').player.fireDelayMs, window.game.scene.getScene('Game').lives.lives]",
+        "expect": {
+          "equals": [
+            "halo",
+            250,
+            210,
+            3
+          ]
+        }
+      },
+      {
+        "eval": "window.game.scene.getScene('Game').abilityText.text",
+        "expect": {
+          "equals": "Z HUE NOVA"
+        }
+      },
+      {
+        "shot": "shots/m9b-halo.png"
+      },
+      {
+        "waitFor": "window.game.scene.getScene('Game').waveCardStart === null",
+        "timeout": 10000
+      },
+      {
+        "name": "two satellites exist, both up, riding the orbit ~38px from the ship",
+        "eval": "(() => { const g = window.game.scene.getScene('Game'); const s = g.satellites; const p = g.player.sprite; const dists = s.items.map((sat) => Math.hypot(sat.sprite.x - p.x, sat.sprite.y - p.y)); return { count: s.items.length, visible: s.items.every((sat) => sat.sprite.visible), up: s.items.every((sat) => sat.downUntil === -Infinity), nearShip: dists.every((d) => d > 25 && d < 50), blocks: g.satelliteBlocks }; })()",
+        "expect": {
+          "equals": {
+            "count": 2,
+            "visible": true,
+            "up": true,
+            "nearShip": true,
+            "blocks": 0
+          }
+        }
+      },
+      {
+        "eval": "(() => { const g = window.game.scene.getScene('Game'); window.__ang0 = g.satellites.items.map((sat) => Math.atan2(sat.sprite.y - g.player.sprite.y, sat.sprite.x - g.player.sprite.x)); return true; })()"
+      },
+      {
+        "wait": 400
+      },
+      {
+        "name": "the dots keep ORBITING",
+        "eval": "(() => { const g = window.game.scene.getScene('Game'); const a1 = g.satellites.items.map((sat) => Math.atan2(sat.sprite.y - g.player.sprite.y, sat.sprite.x - g.player.sprite.x)); return a1.some((a, i) => Math.abs(a - window.__ang0[i]) > 0.3); })()",
+        "expect": {
+          "equals": true
+        }
+      },
+      {
+        "name": "BLOCK: park an enemy bullet on satellite 0 — it dies and THAT satellite goes down",
+        "eval": "(() => { const g = window.game.scene.getScene('Game'); const sat = g.satellites.items[0]; const b = g.enemyBullets.fire(sat.sprite.x, sat.sprite.y - 1, 0, 0); if (b) { b.body.reset(sat.sprite.x, sat.sprite.y); b.setVelocity(0, 0); window.__blk = b; } return Boolean(b); })()",
+        "expect": {
+          "equals": true
+        }
+      },
+      {
+        "waitFor": "window.game.scene.getScene('Game').satelliteBlocks >= 1",
+        "timeout": 1500
+      },
+      {
+        "eval": "(() => { const g = window.game.scene.getScene('Game'); const s = g.satellites.items; return { bulletEaten: !window.__blk.active, down: s[0].downUntil > g.time.now, dim: s[0].sprite.alpha < 0.3, otherStillUp: s[1].downUntil === -Infinity, blocks: g.satelliteBlocks }; })()",
+        "expect": {
+          "equals": {
+            "bulletEaten": true,
+            "down": true,
+            "dim": true,
+            "otherStillUp": true,
+            "blocks": 1
+          }
+        }
+      },
+      {
+        "name": "satellite 1 still BLOCKS while satellite 0 recharges (individual 6s)",
+        "eval": "(() => { const g = window.game.scene.getScene('Game'); const sat = g.satellites.items[1]; const b = g.enemyBullets.fire(sat.sprite.x, sat.sprite.y - 1, 0, 0); if (b) { b.body.reset(sat.sprite.x, sat.sprite.y); b.setVelocity(0, 0); window.__blk2 = b; } return Boolean(b); })()",
+        "expect": {
+          "equals": true
+        }
+      },
+      {
+        "waitFor": "window.game.scene.getScene('Game').satelliteBlocks >= 2",
+        "timeout": 1500
+      },
+      {
+        "eval": "(() => { const g = window.game.scene.getScene('Game'); const s = g.satellites.items; return { secondEaten: !window.__blk2.active, bothDown: s[0].downUntil > g.time.now && s[1].downUntil > g.time.now, blocks: g.satelliteBlocks }; })()",
+        "expect": {
+          "equals": {
+            "secondEaten": true,
+            "bothDown": true,
+            "blocks": 2
+          }
+        }
+      },
+      {
+        "name": "recharge: fast-forward satellite 0's individual stamp — it pops back while 1 stays down",
+        "eval": "(() => { const g = window.game.scene.getScene('Game'); g.satellites.items[0].downUntil = g.time.now - 1; return true; })()"
+      },
+      {
+        "waitFor": "window.game.scene.getScene('Game').satellites.items[0].sprite.alpha > 0.5",
+        "timeout": 1500
+      },
+      {
+        "eval": "(() => { const g = window.game.scene.getScene('Game'); const s = g.satellites.items; return { back: s[0].sprite.visible && s[0].sprite.alpha > 0.5, stillDown: s[1].sprite.alpha < 0.3 }; })()",
+        "expect": {
+          "equals": {
+            "back": true,
+            "stillDown": true
+          }
+        }
+      },
+      {
+        "shot": "shots/m9b-halo-satellites.png"
+      },
+      {
+        "name": "HUE NOVA: three bullets near the ship and one far — Z converts exactly the near ones",
+        "eval": "(() => { const g = window.game.scene.getScene('Game'); const p = g.player.sprite; g.enemyBullets.group.getChildren().forEach((b) => b.destroy()); const mk = (dx, dy) => { const b = g.enemyBullets.fire(p.x + dx, p.y + dy, 0, 0); if (b) { b.body.reset(p.x + dx, p.y + dy); b.setVelocity(0, 0); } return b; }; window.__near = [mk(-80, -40), mk(0, -90), mk(95, -10)]; window.__far = mk(0, -320); window.__shards0 = g.shardPickups.collected; return window.__near.every(Boolean) && Boolean(window.__far); })()",
+        "expect": {
+          "equals": true
+        }
+      },
+      {
+        "press": "Z"
+      },
+      {
+        "eval": "(() => { const g = window.game.scene.getScene('Game'); return { converted: g.hueNovaConverted >= 3, nearGone: window.__near.every((b) => !b.active), farAlive: window.__far.active, shards: g.shardPickups.count() >= 3, uses: g.abilityUses === 1, cd: g.abilityReadyAt > 0 }; })()",
+        "expect": {
+          "equals": {
+            "converted": true,
+            "nearGone": true,
+            "farAlive": true,
+            "shards": true,
+            "uses": true,
+            "cd": true
+          }
+        }
+      },
+      {
+        "shot": "shots/m9b-halo-nova.png"
+      },
+      {
+        "name": "the converted shards scatter TO the player and collect (480ms fling)",
+        "wait": 900
+      },
+      {
+        "eval": "(() => { const g = window.game.scene.getScene('Game'); return { collected: g.shardPickups.collected - window.__shards0 >= 3, inFlight: g.shardPickups.sweeping() }; })()",
+        "expect": {
+          "equals": {
+            "collected": true,
+            "inFlight": false
+          }
+        }
+      },
+      {
+        "name": "a second Z within the 18s cooldown does nothing",
+        "press": "Z"
+      },
+      {
+        "eval": "window.game.scene.getScene('Game').abilityUses",
+        "expect": {
+          "equals": 1
+        }
+      },
+      {
+        "eval": "(() => { window.game.scene.getScene('Game').debugAbilityRecharge(); return true; })()"
+      },
+      {
+        "waitFor": "window.game.scene.getScene('Game').abilitySubText.text === 'READY'",
+        "timeout": 3000
+      }
+    ]
+  },
+  {
+    "name": "m9b Ship Select: NINE ships page three-across pages at desktop and landscape (ECHO on page 2, HALO on page 3, preview + stats + REWIND/HUE NOVA lines)",
+    "viewport": "desktop",
+    "query": "scene=ShipSelect",
+    "steps": [
+      {
+        "wait": 800
+      },
+      {
+        "expectScene": "ShipSelect"
+      },
+      {
+        "eval": "[window.game.scene.getScene('ShipSelect').cards.length, window.game.scene.getScene('ShipSelect').pageText.text, window.game.scene.getScene('ShipSelect').shipPage]",
+        "expect": {
+          "equals": [
+            9,
+            "PAGE 1/3",
+            0
+          ]
+        }
+      },
+      {
+        "press": "D"
+      },
+      {
+        "press": "D"
+      },
+      {
+        "press": "D"
+      },
+      {
+        "press": "D"
+      },
+      {
+        "press": "D"
+      },
+      {
+        "press": "D"
+      },
+      {
+        "press": "D"
+      },
+      {
+        "eval": "[window.game.scene.getScene('ShipSelect').highlighted.id, window.game.scene.getScene('ShipSelect').highlightIndex, window.game.scene.getScene('ShipSelect').shipPage, window.game.scene.getScene('ShipSelect').pageText.text, window.game.scene.getScene('ShipSelect').abilityText.text]",
+        "expect": {
+          "equals": [
+            "echo",
+            7,
+            1,
+            "PAGE 2/3",
+            "REWIND — CD 14s"
+          ]
+        }
+      },
+      {
+        "shot": "shots/m9b-echo-select-desktop.png"
+      },
+      {
+        "press": "D"
+      },
+      {
+        "eval": "[window.game.scene.getScene('ShipSelect').highlighted.id, window.game.scene.getScene('ShipSelect').shipPage, window.game.scene.getScene('ShipSelect').pageText.text, window.game.scene.getScene('ShipSelect').abilityText.text]",
+        "expect": {
+          "equals": [
+            "halo",
+            2,
+            "PAGE 3/3",
+            "HUE NOVA — CD 18s"
+          ]
+        }
+      },
+      {
+        "shot": "shots/m9b-halo-select-desktop.png"
+      },
+      {
+        "resize": "phone-landscape"
+      },
+      {
+        "eval": "[window.game.scene.getScene('ShipSelect').cards.length, window.game.scene.getScene('ShipSelect').pageText.text, window.game.scene.getScene('ShipSelect').shipPage]",
+        "expect": {
+          "equals": [
+            9,
+            "PAGE 3/3",
+            2
+          ]
+        }
+      },
+      {
+        "press": "A"
+      },
+      {
+        "eval": "[window.game.scene.getScene('ShipSelect').highlighted.id, window.game.scene.getScene('ShipSelect').shipPage, window.game.scene.getScene('ShipSelect').pageText.text]",
+        "expect": {
+          "equals": [
+            "echo",
+            1,
+            "PAGE 2/3"
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "m9b Ship Select (phone, touch): ‹ › tap walks to ECHO and HALO on page 3/3; the SPEED bar stays hidden on touch",
+    "viewport": "phone",
+    "query": "scene=ShipSelect",
+    "steps": [
+      {
+        "wait": 800
+      },
+      {
+        "expectScene": "ShipSelect"
+      },
+      {
+        "eval": "window.game.scene.getScene('ShipSelect').bars.speed.label.visible",
+        "expect": {
+          "equals": false
+        }
+      },
+      {
+        "eval": "[window.game.scene.getScene('ShipSelect').cards.length, window.game.scene.getScene('ShipSelect').pageText.text]",
+        "expect": {
+          "equals": [
+            9,
+            "PAGE 1/3"
+          ]
+        }
+      },
+      {
+        "tapObject": "window.game.scene.getScene('ShipSelect').nextButton"
+      },
+      {
+        "tapObject": "window.game.scene.getScene('ShipSelect').nextButton"
+      },
+      {
+        "tapObject": "window.game.scene.getScene('ShipSelect').nextButton"
+      },
+      {
+        "tapObject": "window.game.scene.getScene('ShipSelect').nextButton"
+      },
+      {
+        "tapObject": "window.game.scene.getScene('ShipSelect').nextButton"
+      },
+      {
+        "tapObject": "window.game.scene.getScene('ShipSelect').nextButton"
+      },
+      {
+        "tapObject": "window.game.scene.getScene('ShipSelect').nextButton"
+      },
+      {
+        "eval": "[window.game.scene.getScene('ShipSelect').highlightIndex, window.game.scene.getScene('ShipSelect').shipPage, window.game.scene.getScene('ShipSelect').pageText.text]",
+        "expect": {
+          "equals": [
+            7,
+            1,
+            "PAGE 2/3"
+          ]
+        }
+      },
+      {
+        "shot": "shots/m9b-echo-select-phone.png"
+      },
+      {
+        "tapObject": "window.game.scene.getScene('ShipSelect').nextButton"
+      },
+      {
+        "eval": "[window.game.scene.getScene('ShipSelect').highlighted.id, window.game.scene.getScene('ShipSelect').pageText.text, window.game.scene.getScene('ShipSelect').cards[8].tag.text]",
+        "expect": {
+          "equals": [
+            "halo",
+            "PAGE 3/3",
+            "1600 ◆"
+          ]
+        }
+      },
+      {
+        "shot": "shots/m9b-halo-select-phone.png"
+      }
+    ]
+  },
+  {
+    "name": "m9b Hangar: nine ships page three at a time (SHIPS 3/3 holds ECHO and HALO); ECHO buys at 1300 and HALO at 1600 and equip; PageUp walks back",
+    "viewport": "desktop",
+    "storage": {
+      "huebreaker.save.v2": "{\"version\":2,\"shards\":3000,\"highScore\":0,\"equippedShip\":\"whisper\",\"unlockedShips\":[\"whisper\"],\"perm\":{\"hull\":0,\"precision\":0,\"magnetism\":0,\"scavenger\":0},\"ownedCosmetics\":[\"color.neon\",\"trail.dot\",\"boom.burst\"],\"equippedCosmetics\":{\"color\":\"color.neon\",\"trail\":\"trail.dot\",\"boom\":\"boom.burst\"},\"settings\":{\"volume\":0.8,\"screenShake\":true}}"
+    },
+    "query": "scene=Hangar",
+    "steps": [
+      {
+        "wait": 800
+      },
+      {
+        "expectScene": "Hangar"
+      },
+      {
+        "eval": "[window.game.scene.getScene('Hangar').rows.length, window.game.scene.getScene('Hangar').shipPagerLabel.text]",
+        "expect": {
+          "equals": [
+            9,
+            "SHIPS 1/3"
+          ]
+        }
+      },
+      {
+        "tapObject": "window.game.scene.getScene('Hangar').shipPagerNextHit"
+      },
+      {
+        "tapObject": "window.game.scene.getScene('Hangar').shipPagerNextHit"
+      },
+      {
+        "eval": "[window.game.scene.getScene('Hangar').shipPage, window.game.scene.getScene('Hangar').shipPagerLabel.text, window.game.scene.getScene('Hangar').rows[8].ship.id, window.game.scene.getScene('Hangar').rows[8].status.text, window.game.scene.getScene('Hangar').rows[7].ship.id]",
+        "expect": {
+          "equals": [
+            2,
+            "SHIPS 3/3",
+            "halo",
+            "BUY 1600 ◆",
+            "echo"
+          ]
+        }
+      },
+      {
+        "shot": "shots/m9b-hangar-page3.png"
+      },
+      {
+        "name": "ArrowUp to ECHO (the page follows the cursor back to 2/3), then buy at 1300 (unlocks AND equips)",
+        "press": "ArrowUp"
+      },
+      {
+        "eval": "[window.game.scene.getScene('Hangar').cursor[0], window.game.scene.getScene('Hangar').shipPage, window.game.scene.getScene('Hangar').rows[7].ship.id]",
+        "expect": {
+          "equals": [
+            7,
+            1,
+            "echo"
+          ]
+        }
+      },
+      {
+        "press": "Space"
+      },
+      {
+        "eval": "(() => { const s = window.game.scene.getScene('Hangar').save; return [s.shards, s.unlockedShips.includes('echo'), s.equippedShip]; })()",
+        "expect": {
+          "equals": [
+            1700,
+            true,
+            "echo"
+          ]
+        }
+      },
+      {
+        "expectStorage": {
+          "key": "huebreaker.save.v2",
+          "contains": "\"echo\""
+        }
+      },
+      {
+        "name": "buy HALO at 1600 (ArrowDown walks to the last ship on page 3/3)",
+        "press": "ArrowDown"
+      },
+      {
+        "eval": "[window.game.scene.getScene('Hangar').cursor[0], window.game.scene.getScene('Hangar').shipPage, window.game.scene.getScene('Hangar').rows[8].ship.id]",
+        "expect": {
+          "equals": [
+            8,
+            2,
+            "halo"
+          ]
+        }
+      },
+      {
+        "press": "Space"
+      },
+      {
+        "eval": "(() => { const s = window.game.scene.getScene('Hangar').save; return [s.shards, s.unlockedShips.includes('halo'), s.equippedShip]; })()",
+        "expect": {
+          "equals": [
+            100,
+            true,
+            "halo"
+          ]
+        }
+      },
+      {
+        "expectStorage": {
+          "key": "huebreaker.save.v2",
+          "contains": "\"halo\""
+        }
+      },
+      {
+        "name": "the ‹ pager tap walks back a page (cursor rides the page's first row)",
+        "tapObject": "window.game.scene.getScene('Hangar').shipPagerPrevHit"
+      },
+      {
+        "eval": "[window.game.scene.getScene('Hangar').shipPage, window.game.scene.getScene('Hangar').cursor[0], window.game.scene.getScene('Hangar').rows[4].ship.id]",
+        "expect": {
+          "equals": [
+            1,
+            4,
+            "lancet"
+          ]
+        }
+      }
+    ]
+  }
+]

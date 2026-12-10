@@ -352,6 +352,11 @@ cards, WAVE card) and the demo autopilot uses it too, when a diver closes in.
 | **Wasp** | **Hue Burst** | 12-shot fan alternating magenta/cyan | 10 s |
 | **Bulwark** | **Aegis Wall** | 4 s invulnerable (shield ring up) | 12 s |
 | **Prism** | **Hue Pulse** | nova dealing 2 damage to ALL current-hue enemies | 9 s |
+| **Lancet** | **Overcharge** | 3 s of DOUBLE damage | 18 s |
+| **Moth** | **Flare** | a decoy that pulls the next DIVES toward it for 3 s | 16 s |
+| **Anvil** | **Quake** | shockwave: the formation is knocked back UP, divers stunned 1.5 s | 20 s |
+| **Echo** | **Rewind** | snap back to where you were 2 s ago | 14 s |
+| **Halo** | **Hue Nova** | nearby enemy bullets BECOME SHARDS that fly to you | 18 s |
 
 The Hangar's permanent **Coolant** track (2 tiers) shortens every ability's
 coldown by 15% / 30%. The e2e tests fast-forward a cooldown with the
@@ -361,7 +366,9 @@ in-scene `debugAbilityRecharge()` method (it just stamps
 ### Choosing a ship
 
 Pressing **Space** (or tapping) on the Title opens the **ship select** screen
-before every fresh run. All four ships are shown with their stats (speed,
+before every fresh run. All ships are shown — PAGED four per page (v5-M9:
+**‹ ›** or the arrows walk all of them and the page follows; tap **‹ ›** or a
+ship card on touch) — with their stats (speed,
 lives, fire rate as bars), a description and a price; **← →** or **A D** (or
 tap **‹ ›** / tap a ship) moves the highlight and **Space / Enter** (or tap
 **START**) equips and starts the run with the highlighted ship. Locked ships
@@ -382,8 +389,10 @@ cursored item; **Enter** (or the **LAUNCH** button) starts a run with the
 equipped ship; **H**/**Esc** (or **BACK**) returns to the Title. On touch, a
 tap on any item buys/equips it directly and every target is ≥44 px.
 
-- **Ships** — unlock (BUY) and equip the four ships with shards; a fresh
-  unlock is equipped immediately. LAUNCH flies the equipped ship.
+- **Ships** — unlock (BUY) and equip the ships with shards (nine pages
+  included, v5-M9; the SHIPS tab pages four rows at a time — **‹ ›**, the
+  cursor or **PageUp/PageDown**); a fresh unlock is equipped immediately.
+  LAUNCH flies the equipped ship.
 - **Upgrades** — the five permanent tracks (data in `src/logic/shop.js`):
   **Hull** (+1 starting life per tier — the run starts with
   `ship.lives + tier`), **Precision** (+8% fire rate per tier, folded into
@@ -408,6 +417,11 @@ The roster (data in `src/logic/ships.js`):
 | **Wasp** | 100 ◆ | Narrow dart, tiny hitbox (0.6×). Fast (350) and fragile (2 lives), 160 ms shots. |
 | **Bulwark** | 250 ◆ | Wide hexagonal hull (bigger hitbox, 1.2×). Slow (190) but 4 lives **and starts each wave with an Aegis shield charge**. |
 | **Prism** | 400 ◆ | Two-tone diamond. Its gun **alternates magenta/cyan shot by shot** regardless of your hue — the flip key is decorative for its gun (the HUD shows an `ALT` tag). |
+| **Lancet** | 600 ◆ | Long needle. Slow, hard-hitting: **2 damage per shot, and every shot pierces ONE enemy**. Ability: OVERCHARGE. |
+| **Moth** | 800 ◆ | Twin-antenna hull. **Diagonal side guns every volley plus a weak forward shot at half cadence**. Ability: FLARE — a decoy the divers chase. |
+| **Anvil** | 1000 ◆ | Heavy slab. **Slow 2-damage shells** (bigger, slower bolts), 4 lives. Ability: QUAKE — a shockwave that knocks the formation back up and stuns divers. |
+| **Echo** | 1300 ◆ | Layered chevrons. **Every 4th volley repeats 150 ms later as a translucent GHOST VOLLEY** that damages and chains like the real one. Ability: REWIND — snap back to where you were 2 s ago (a position ring buffer watches your path). |
+| **Halo** | 1600 ◆ | Ring-and-dots hull flown with **two orbiting satellites, each of which blocks ONE enemy bullet then recharges 6 s later** (individually). Ability: HUE NOVA — nearby enemy bullets convert to shard pickups that scatter to you. |
 
 From wave 2 on, the formation mixes a widening roster — shape and behavior
 go together (data in `src/logic/enemyTypes.js`): **triangles** are basic
@@ -478,7 +492,7 @@ replaced by a seeded draw of an unowned one, so no mission repeats until the
 whole pool has been cycled.
 
 **Daily run.** Press **D** (or tap **DAILY RUN**) on the Title — or load
-`?daily=1` — to fly **today's fixed ship** (one of the four hulls, chosen by
+`?daily=1` — to fly **today's fixed ship** (one of the hulls, chosen by
 day of year; every hull counts as owned for the daily, nothing is equipped or
 unlocked). Ship select is skipped; retry from Game Over re-flies the same
 daily. A daily's score never touches the global high score — it competes
@@ -641,8 +655,9 @@ Then open <http://localhost:8080>.
 - `?shards=N` — debug seam: spawn N shard pickups (clamped to 1..40) in a row
   across the mid-screen at Game start, for shard screenshots without killing
   anything.
-- `?ship=<id>` — start the Game with that ship (`whisper`, `wasp`, `bulwark`
-  or `prism`; unknown ids fall back to the save's equipped ship). Boots the
+- `?ship=<id>` — start the Game with that ship (`whisper`, `wasp`, `bulwark`,
+  `prism`, `lancet`, `moth`, `anvil`, `echo` or `halo`; unknown ids fall back
+  to the save's equipped ship). Boots the
   run directly, skipping ship select — used by the e2e specs and ship
   screenshots, e.g. `?scene=Game&ship=prism`. Without it, a run started from
   ship select (or from a Game Over retry) flies the save's equipped ship;

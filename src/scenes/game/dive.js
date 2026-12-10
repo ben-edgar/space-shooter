@@ -3,6 +3,7 @@
 // it (extracted from src/scenes/Game.js — M2 split).
 import { pickDiveCandidates, DIVE_PATTERNS,
   DIVE_PATTERN_FIRST_WAVE } from '../../logic/dive.js';
+import { flareTargetX } from '../../logic/abilities.js';
 import { effectiveDiverCap } from '../../logic/playfield.js';
 import { playfieldDisplayWidth } from '../../ui/viewport.js';
 
@@ -65,17 +66,22 @@ export function maybeStartDive(scene, time) {
   if (result.diveIndex !== null) {
     const enemy = alive[result.diveIndex];
     const pattern = result.pattern ?? 'arc';
-    const started = scene.enemies.beginDive(enemy, scene.player.sprite.x, {
+    // v5-M9 Moth Flare: while the decoy is up, every dive converges on the
+    // FLARE's x instead of the ship's (the pure flareTargetX predicate in
+    // src/logic/abilities.js). Without a flare the ship's x wins, exactly
+    // as before.
+    const targetX = flareTargetX(scene, time) ?? scene.player.sprite.x;
+    const started = scene.enemies.beginDive(enemy, targetX, {
       pattern,
     });
     if (started) {
       // Pincer (v3-M8): the partner diver launches alongside, converging
-      // on the SAME ship x from its own side. A refused launch (the partner
+      // on the SAME target x from its own side. A refused launch (the partner
       // died this frame) just leaves a solo pincer.
       if (result.pairIndex !== null && result.pairIndex !== undefined) {
         const partner = alive[result.pairIndex];
         if (partner && partner !== enemy) {
-          scene.enemies.beginDive(partner, scene.player.sprite.x, { pattern });
+          scene.enemies.beginDive(partner, targetX, { pattern });
         }
       }
       scene.diveNextAt = result.nextDiveAt;

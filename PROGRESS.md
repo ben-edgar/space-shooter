@@ -1,7 +1,30 @@
 # PROGRESS
 
-**Where I am (updated after every milestone):** M1–M8 done. Next: M9
-(five new ships — checkpoint milestone: FULL SUITE after it).
+**Where I am (updated after every milestone):** M1–M9 done (checkpoint
+suite 275/276; the one failure a load flake, green on retry). Remaining:
+M10–M15 (polish), Final QA, morning summary + PR.
+
+## M9 — five new ships (DONE, checkpoint passed)
+
+- LANCET (600◆, pierce-1 needle, OVERCHARGE 3 s double dmg), MOTH (800◆,
+  twin ±22° side guns every volley + half-cadence forward, FLARE decoy
+  pulls dives), ANVIL (1000◆, 4 lives, slow dmg-2 shells, QUAKE pushes
+  the formation up + stuns divers 1.5 s — and settles back), ECHO (1300◆,
+  every 4th volley repeats as a ghost 150 ms later, REWIND snaps to the
+  2 s-ago position), HALO (1600◆, two orbiting satellites each blocking
+  one bullet with individual 6 s recharge, HUE NOVA turns nearby bullets
+  into shards). DESIGN table exact; old four ids untouched; stats.ships
+  additive; save-compat green.
+- Nine-ship paged layout (pages of 4) in Ship Select AND Hangar SHIPS at
+  all three sizes, keyboard + touch; pure pagination module; SPEED bar
+  stays hidden on touch. New code-drawn hulls + previews + demo beats.
+  How To + tutorial ability hints cover all five abilities (the How To
+  line for ECHO/HALO was a reviewer catch, added).
+- Two workers (A: infra + 3 ships, B: 2 ships + pins); reviewer: all six
+  areas pass. Pure modules: shipGuns.js, pagination.js (+ Satellites.js).
+- Checks: 741 unit tests; post-fix sweep 60/60; CHECKPOINT FULL SUITE:
+  275/276 (the halo satellite-block case is a load flake — bullet flight
+  vs fixed wait — green on solo retry; same class as the M8 Chrome flake).
 
 ## M8 — five new bosses + the progress bar (DONE)
 

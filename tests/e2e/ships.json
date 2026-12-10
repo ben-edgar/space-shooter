@@ -8,7 +8,7 @@
       {"press": "Space"},
       {"waitForScene": "ShipSelect", "timeout": 3000},
       {"expectScene": "ShipSelect"},
-      {"eval": "window.game.scene.getScene('ShipSelect').cards.length", "expect": {"equals": 4}},
+      {"eval": "window.game.scene.getScene('ShipSelect').cards.length", "expect": {"equals": 9}},
       {"eval": "window.game.scene.getScene('ShipSelect').highlightIndex", "expect": {"equals": 0}},
       {"shot": "shots/e2e-shipselect.png"},
       {"press": "ArrowLeft"},

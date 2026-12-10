@@ -243,7 +243,10 @@ export function deriveEffects(stacks = {}, ship = null, perm = {}) {
     damage: bulletDamage(stacks, ship?.damage ?? 1),
     volley: vs,
     volleyAngles: volleyAngles(vs), // radians
-    pierceExtra: pierceExtra(stacks),
+    // v5-M9: the ship's own pierce (Lancet's needle: 1) ADDS to the
+    // upgrade-derived budget — ships never lose the upgrade's value.
+    pierceExtra: pierceExtra(stacks)
+      + (Number.isFinite(ship?.pierce) ? ship.pierce : 0),
     // v5-M4 legacy dead fields (kept as constants; nothing damages from
     // them — wrong-hue shots NEVER damage).
     phaseRounds: false,

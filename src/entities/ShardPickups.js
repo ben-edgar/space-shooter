@@ -127,6 +127,37 @@ export default class ShardPickups {
     }
   }
 
+  /**
+   * v5-M9 HUE NOVA: drop a shard at (x, y) and fling it toward the player —
+   * a converted enemy bullet becoming currency in flight. The shard arcs
+   * over `ms` to (tx, ty) (the ship's position at nova time — the ship may
+   * have moved, the collection still lands) and collects itself there. The
+   * tween rides the scene's tween manager, so a pause simply defers it.
+   * @param {number} x origin x (the bullet's last position)
+   * @param {number} y origin y
+   * @param {number} tx player x at nova time
+   * @param {number} ty player y at nova time
+   * @param {number} [ms=480] flight time
+   * @param {number} [value=1] shard value
+   */
+  fling(x, y, tx, ty, ms = 480, value = 1) {
+    // sweeping=true keeps the magnet drift and the wave-clear sweep OFF the
+    // in-flight shard: the tween owns it until it lands and collects.
+    const rec = { collected: false, sweeping: true, value: Math.max(1, value | 0) };
+    const sprite = this.scene.add.image(x, y, 'shard').setDepth(3);
+    rec.sprite = sprite;
+    this.shards.push(rec);
+    this.scene.tweens.add({
+      targets: sprite,
+      x: tx,
+      y: ty,
+      duration: ms,
+      ease: 'Cubic.easeIn',
+      onComplete: () => this.collect(rec),
+    });
+    return rec;
+  }
+
   /** Collect one shard: sparkle, "+N" popup, sound, counter, callback. Idempotent. */
   collect(rec) {
     if (rec.collected) return;

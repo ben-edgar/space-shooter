@@ -31,6 +31,9 @@ import {
   LANCER_TELEGRAPH_MS, lancerDelayMs,
   WEAVER_FIRST_SHOT_MS,
 } from '../../logic/v5enemies.js';
+import {
+  quakePushOffsetPx, diveStunActive, QUAKE_PUSH_MS, QUAKE_PUSH_PX,
+} from '../../logic/abilities.js';
 import { bastionCoreTextureKey } from './textures.js';
 import { playSfxInScene } from '../../audio/Sfx.js';
 import { playfieldOf, playfieldDisplayWidth } from '../../ui/viewport.js';
@@ -542,6 +545,13 @@ export function updateFormation(mgr, timeMs, player = null) {
   // v5-M3 formation sway: amplitude AND frequency scale with the wave
   // (swayMul — +1.5%/wave past 7, cap 1.45; 1 through wave 7).
   const swayMul = mgr.waveCfg.swayMul ?? 1;
+  // v5-M9 Anvil Quake: while the push window runs, every SETTLED formation
+  // enemy is lifted UP by the pure quakePushOffsetPx curve (it starts and
+  // ends at 0, so formation positions are untouched before and after).
+  const quakeStart = mgr.scene.quakeStartedAt;
+  const quakeLift = Number.isFinite(quakeStart)
+    ? -quakePushOffsetPx(timeMs - quakeStart, QUAKE_PUSH_MS, QUAKE_PUSH_PX)
+    : 0;
   for (const enemy of mgr.group.getChildren()) {
     if (!enemy.active) continue;
     // Frost Rounds: a chilled enemy moves slower and tints ice-blue until
@@ -612,6 +622,11 @@ export function updateFormation(mgr, timeMs, player = null) {
       continue;
     }
     if (enemy.state === 'formation') {
+      // v5-M9 Anvil Quake: settled enemies ride the lift curve EVERY frame
+      // (unconditional, so the formation settles back onto baseY exactly
+      // when the push ends — a skip-on-zero would strand it mid-lift).
+      // Outside a quake quakeLift is 0 and this is a no-op write.
+      enemy.y = enemy.baseY + quakeLift;
       if (enemy.behavior === 'kamikaze') {
         // Kamikazes skip the sway: parked dead straight, they launch one
         // dive a short stagger after settling, then stay put afterwards.
@@ -707,8 +722,11 @@ export function updateFormation(mgr, timeMs, player = null) {
       const d = enemy.dive;
       // Scaled elapsed: this is the dive's own clock, slowed by Slow Field
       // and the enemy's chill (position, shot schedule and the return check
-      // all read it, so a slowed diver is slow in every respect).
-      d.effMs = (d.effMs ?? 0) + dt * slow;
+      // all read it, so a slowed diver is slow in every respect). A diver
+      // STUNNED by an Anvil quake (v5-M9) freezes in place: the clock
+      // stops for the whole stun window (the pure diveStunActive gate).
+      const stunned = diveStunActive(enemy, timeMs);
+      d.effMs = (d.effMs ?? 0) + (stunned ? 0 : dt * slow);
       const elapsed = d.effMs;
       if (d.linear) {
         // Kamikaze: constant velocity, dead straight (no bezier).

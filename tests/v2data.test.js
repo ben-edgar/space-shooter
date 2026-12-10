@@ -338,8 +338,10 @@ test('draftUpgrades offers an evolution only when its pair qualifies', () => {
 
 // --- ships ------------------------------------------------------------------
 
-test('four ships with distinct feels; starter is free and balanced', () => {
-  assert.equal(SHIPS.length, 4);
+test('ships with distinct feels; starter is free and balanced', () => {
+  // v5-M9: the full nine-ship roster (Task B closed it out with echo/halo —
+  // the count rides the roster, never a pin of four).
+  assert.equal(SHIPS.length, 9);
   const starter = shipById(STARTER_SHIP_ID);
   assert.equal(starter.price, 0);
   assert.equal(starter.lives, 3);
@@ -355,6 +357,12 @@ test('four ships with distinct feels; starter is free and balanced', () => {
   // prices ascend after the starter
   assert.ok(wasp.price < bulwark.price);
   assert.ok(bulwark.price < shipById('prism').price);
+  // v5-M9: the new hulls price above Prism, in contract order.
+  assert.ok(shipById('prism').price < shipById('lancet').price);
+  assert.ok(shipById('lancet').price < shipById('moth').price);
+  assert.ok(shipById('moth').price < shipById('anvil').price);
+  assert.ok(shipById('anvil').price < shipById('echo').price);
+  assert.ok(shipById('echo').price < shipById('halo').price);
 });
 
 test('isShipId accepts only real ship ids', () => {

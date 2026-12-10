@@ -20,7 +20,9 @@ import { HUE_MAGENTA, HUE_CYAN } from '../src/logic/hues.js';
 const state = (shipId, readyAt = 0) => ({ shipId, abilityReadyAt: readyAt });
 
 test('ability table: one ability per ship with the DESIGN cooldowns', () => {
-  assert.equal(ABILITIES.length, 4);
+  // v5-M9: all nine ships have abilities (lancet/moth/anvil in Task A,
+  // echo/rewind and halo/hueNova close the roster in Task B).
+  assert.equal(ABILITIES.length, 9);
   const expected = {
     whisper: { id: 'dash', cdMs: 8000 },
     wasp: { id: 'hueBurst', cdMs: 10000 },
@@ -41,6 +43,13 @@ test('ability table: one ability per ship with the DESIGN cooldowns', () => {
   assert.equal(abilityFor('wasp').shots, 12);
   assert.equal(abilityFor('bulwark').invulnMs, 4000);
   assert.equal(abilityFor('prism').damage, 2);
+  // v5-M9 Task B: Echo's rewind window and Halo's nova radius from DESIGN.
+  assert.equal(abilityFor('echo').id, 'rewind');
+  assert.equal(abilityFor('echo').cdMs, 14000);
+  assert.equal(abilityFor('echo').rewindMs, 2000);
+  assert.equal(abilityFor('halo').id, 'hueNova');
+  assert.equal(abilityFor('halo').cdMs, 18000);
+  assert.ok(abilityFor('halo').radiusPx > 0);
 });
 
 test('coolant: -15% per tier, capped at tier 2, hostile levels are 0', () => {

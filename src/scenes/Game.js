@@ -61,7 +61,7 @@ import { pauseGame, resumeFromPause, layoutPauseOverlay, wireAutoPause } from '.
 import { wireSceneInput } from './game/input.js';
 import {
   updateAbilityHud, maybeAutoUseAbility, debugAbilityRecharge,
-  tryUseAbility,
+  tryUseAbility, recordRewindSample,
 } from './game/ability.js';
 import {
   maybeStartTutorial, tutorialTick, resetTutorial,
@@ -370,6 +370,8 @@ export default class Game extends Phaser.Scene {
    */
   noteHueFlip(time) {
     this.updateHueHud();
+    // v5-M9 HALO: the satellite dots follow the ship's hue like its ring.
+    if (this.satellites) this.satellites.setHue(this.player.hue);
     onPlayerFlip(this, time);
     this.tryNovaFlip(time);
   }
@@ -516,6 +518,16 @@ export default class Game extends Phaser.Scene {
     this.bullets.update(time);
     if (this.trailFx) this.trailFx.update(time);
     this.enemyBullets.update();
+    // v5-M9 HALO: fly the orbiting satellites and run their block pass
+    // (hidden while the ship is wrecked; they pop back on respawn).
+    if (this.satellites) {
+      if (!this.player.dead) {
+        this.satellites.update(time, this.player.sprite.x,
+          this.player.sprite.y, this.enemyBullets);
+      } else {
+        this.satellites.setVisible(false);
+      }
+    }
     // Mines (v3 M5): closed-form drift + off-screen expiry.
     this.mines.update();
     // Executor (v3 M3): the kill-buff window lapses on this clock (its
@@ -531,6 +543,9 @@ export default class Game extends Phaser.Scene {
       this.shieldRegenAt = time + this.runEffects.shieldRegenMs;
     }
     this.enemies.update(time, this.player.dead ? null : this.player.sprite);
+    // v5-M9 Echo: one rewind position sample per live frame (no-op for
+    // every other hull — the ring is empty and the ability never reads it).
+    recordRewindSample(this, time);
     // v5-M4 Chromatic Mark: the mark pips ride above their enemy every
     // frame (flipRewards.syncMarkPips — no-op while nothing is marked).
     syncMarkPips(this);

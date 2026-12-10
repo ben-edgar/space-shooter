@@ -18,6 +18,12 @@ export const SHIP_DRAW = {
   wasp: { key: 'ship_wasp', width: 26, height: 26, tintable: true },
   bulwark: { key: 'ship_bulwark', width: 44, height: 32, tintable: true },
   prism: { key: 'ship_prism', width: 32, height: 36, tintable: false },
+  // v5-M9: the five new hulls (ECHO and HALO close the roster).
+  lancet: { key: 'ship_lancet', width: 20, height: 44, tintable: true },
+  moth: { key: 'ship_moth', width: 40, height: 30, tintable: true },
+  anvil: { key: 'ship_anvil', width: 48, height: 34, tintable: true },
+  echo: { key: 'ship_echo', width: 32, height: 34, tintable: true },
+  halo: { key: 'ship_halo', width: 34, height: 34, tintable: true },
 };
 
 const MAGENTA = 0xff2bd6;
@@ -128,6 +134,138 @@ function drawPrism(g) {
   g.lineBetween(cx, 2, cx, H - 2);
 }
 
+/** Lancet (v5-M9): a long needle — narrow spike hull, thin fins at the tail. */
+function drawLancet(g) {
+  const W = SHIP_DRAW.lancet.width;
+  const H = SHIP_DRAW.lancet.height;
+  const cx = W / 2;
+  // Soft glow: a slim elongated diamond behind the needle.
+  g.fillStyle(0xffffff, 0.16);
+  g.fillTriangle(cx, 0, 1, H * 0.72, cx, H);
+  g.fillTriangle(cx, 0, W - 1, H * 0.72, cx, H);
+  // Hull: one very long, very thin spike.
+  g.fillStyle(0xffffff, 1);
+  g.fillTriangle(cx, 0, cx - 3, H - 8, cx + 3, H - 8);
+  // Tail block + thin swept fins.
+  g.fillStyle(0xffffff, 0.8);
+  g.fillTriangle(cx - 2, H - 14, 0, H, cx - 2, H - 4);
+  g.fillTriangle(cx + 2, H - 14, W, H, cx + 2, H - 4);
+  g.fillStyle(HULL_BG, 1);
+  g.fillRect(cx - 2, H - 6, 4, 4); // single engine notch
+  // Bright core line running most of the needle.
+  g.lineStyle(1, 0xffffff, 1);
+  g.lineBetween(cx, 4, cx, H - 10);
+}
+
+/** Moth (v5-M9): twin antennae over wide wings — the two side guns made visible. */
+function drawMoth(g) {
+  const W = SHIP_DRAW.moth.width;
+  const H = SHIP_DRAW.moth.height;
+  const cx = W / 2;
+  // Wings: two broad rounded panels sweeping back and out.
+  g.fillStyle(0xffffff, 0.5);
+  g.fillEllipse(W * 0.24, H * 0.62, W * 0.44, H * 0.5);
+  g.fillEllipse(W * 0.76, H * 0.62, W * 0.44, H * 0.5);
+  // Fuselage: a slim vertical body.
+  g.fillStyle(0xffffff, 1);
+  g.fillRoundedRect(cx - 3, 6, 6, H - 10, 3);
+  // Twin antennae: the diagonal side guns, raked forward.
+  g.lineStyle(2, 0xffffff, 1);
+  g.lineBetween(cx - 2, 8, cx - 10, 0);
+  g.lineBetween(cx + 2, 8, cx + 10, 0);
+  g.fillCircle(cx - 10, 1, 2);
+  g.fillCircle(cx + 10, 1, 2);
+  // Engine notches + core line.
+  g.fillStyle(HULL_BG, 1);
+  g.fillRect(cx - 3, H - 6, 2, 4);
+  g.fillRect(cx + 1, H - 6, 2, 4);
+  g.lineStyle(1, 0xffffff, 1);
+  g.lineBetween(cx, 8, cx, H - 8);
+}
+
+/** Anvil (v5-M9): a heavy slab — wide blocky hull, thick shoulders, twin thrusters. */
+function drawAnvil(g) {
+  const W = SHIP_DRAW.anvil.width;
+  const H = SHIP_DRAW.anvil.height;
+  const cx = W / 2;
+  // Soft glow under the slab.
+  g.fillStyle(0xffffff, 0.14);
+  g.fillEllipse(cx, H / 2, W, H);
+  // Hull: a chunky slab with angled shoulders and a flat nose.
+  const hull = [
+    new Phaser.Geom.Point(cx - 8, 2),
+    new Phaser.Geom.Point(cx + 8, 2),
+    new Phaser.Geom.Point(W - 2, H * 0.45),
+    new Phaser.Geom.Point(W - 6, H - 4),
+    new Phaser.Geom.Point(6, H - 4),
+    new Phaser.Geom.Point(2, H * 0.45),
+  ];
+  g.fillStyle(0xffffff, 1);
+  g.fillPoints(hull, true);
+  // Armor seam: a dark inner slab outline reads as plating.
+  g.lineStyle(2, HULL_BG, 1);
+  g.strokePoints([
+    new Phaser.Geom.Point(cx - 6, 8),
+    new Phaser.Geom.Point(cx + 6, 8),
+    new Phaser.Geom.Point(W - 10, H * 0.5),
+    new Phaser.Geom.Point(W - 12, H - 10),
+    new Phaser.Geom.Point(12, H - 10),
+    new Phaser.Geom.Point(10, H * 0.5),
+  ], true, true);
+  // Twin heavy thrusters + a stubby barrel line.
+  g.fillStyle(HULL_BG, 1);
+  g.fillRect(cx - 12, H - 7, 8, 5);
+  g.fillRect(cx + 4, H - 7, 8, 5);
+  g.lineStyle(3, 0xffffff, 1);
+  g.lineBetween(cx, 6, cx, H * 0.45);
+}
+
+/** Echo (v5-M9): three stacked chevrons — a volley shape you see repeating. */
+function drawEcho(g) {
+  const W = SHIP_DRAW.echo.width;
+  const H = SHIP_DRAW.echo.height;
+  const cx = W / 2;
+  // Soft glow under the stack.
+  g.fillStyle(0xffffff, 0.14);
+  g.fillEllipse(cx, H / 2, W, H);
+  // Three chevrons, front (brightest) to tail (dimmest) — the echo trail.
+  const chevron = (topY, alpha, thick) => {
+    g.fillStyle(0xffffff, alpha);
+    g.fillTriangle(cx, topY, 1, topY + 12, cx, topY + 6);
+    g.fillTriangle(cx, topY, W - 1, topY + 12, cx, topY + 6);
+    g.fillRect(cx - thick, topY + 6, thick * 2, 3);
+  };
+  chevron(0, 1, 3); // the lead chevron: solid
+  chevron(10, 0.6, 2);
+  chevron(20, 0.32, 2);
+  // Engine notch at the tail.
+  g.fillStyle(HULL_BG, 1);
+  g.fillRect(cx - 2, H - 5, 4, 4);
+}
+
+/** Halo (v5-M9): a clean ring with two dots riding its rim — the orbit in miniature. */
+function drawHalo(g) {
+  const W = SHIP_DRAW.halo.width;
+  const H = SHIP_DRAW.halo.height;
+  const cx = W / 2;
+  const cy = H / 2;
+  const r = W / 2 - 4;
+  // Soft glow disc inside the ring.
+  g.fillStyle(0xffffff, 0.14);
+  g.fillCircle(cx, cy, r - 2);
+  // The ring itself.
+  g.lineStyle(3, 0xffffff, 1);
+  g.strokeCircle(cx, cy, r);
+  // The two satellites parked on the rim (left + right), bright cores.
+  g.fillStyle(0xffffff, 1);
+  g.fillCircle(cx - r, cy, 3.4);
+  g.fillCircle(cx + r, cy, 3.4);
+  // Central hub dot + engine notch.
+  g.fillCircle(cx, cy, 2.2);
+  g.fillStyle(HULL_BG, 1);
+  g.fillRect(cx - 2, cy + 4, 4, 3);
+}
+
 /**
  * Small engine stripe for the equipped COLOR cosmetic accent (v2 M8): a
  * 12x4 rounded white bar tinted with the cosmetic's hex at runtime. It rides
@@ -151,6 +289,11 @@ const BUILDERS = {
   wasp: drawWasp,
   bulwark: drawBulwark,
   prism: drawPrism,
+  lancet: drawLancet,
+  moth: drawMoth,
+  anvil: drawAnvil,
+  echo: drawEcho,
+  halo: drawHalo,
 };
 
 /**

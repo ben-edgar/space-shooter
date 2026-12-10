@@ -38,6 +38,12 @@ export const ABILITY_HINT_LINES = {
   hueBurst: 'HUE BURST: A 12-SHOT FAN',
   aegisWall: 'AEGIS WALL: 4S OF SAFETY',
   huePulse: 'HUE PULSE: HITS EVERYTHING',
+  // v5-M9: the five new hulls (the first three wired in M9 Task A).
+  overcharge: 'OVERCHARGE: DOUBLE DAMAGE',
+  flare: 'FLARE: DIVES CHASE IT',
+  quake: 'QUAKE: SHOCKWAVE',
+  rewind: 'REWIND: BACK 2 SECONDS',
+  hueNova: 'HUE NOVA: SHOTS BECOME SHARDS',
 };
 
 /**

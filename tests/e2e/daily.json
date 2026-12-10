@@ -12,8 +12,8 @@
     "expectScene": "Game"
    },
    {
-    "name": "the run is flagged daily and flies today's hull (dayOfYear % 4 of the roster)",
-    "eval": "(() => { const g = window.game.scene.getScene('Game'); const d = new Date(); const y = d.getFullYear(); const doy = Math.round((Date.UTC(y, d.getMonth(), d.getDate()) - Date.UTC(y, 0, 1)) / 86400000) + 1; const ships = ['whisper', 'wasp', 'bulwark', 'prism']; return { daily: g.daily, shipOk: g.shipId === ships[doy % 4] }; })()",
+    "name": "the run is flagged daily and flies today's hull (dayOfYear % SHIPS.length of the roster — v5-M9)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const d = new Date(); const y = d.getFullYear(); const doy = Math.round((Date.UTC(y, d.getMonth(), d.getDate()) - Date.UTC(y, 0, 1)) / 86400000) + 1; const ships = ['whisper', 'wasp', 'bulwark', 'prism', 'lancet', 'moth', 'anvil', 'echo', 'halo']; return { daily: g.daily, shipOk: g.shipId === ships[doy % ships.length] }; })()",
     "expect": {
      "equals": {
       "daily": true,
@@ -262,7 +262,7 @@
     "timeout": 3000
    },
    {
-    "eval": "(() => { const g = window.game.scene.getScene('Game'); const d = new Date(); const y = d.getFullYear(); const doy = Math.round((Date.UTC(y, d.getMonth(), d.getDate()) - Date.UTC(y, 0, 1)) / 86400000) + 1; const ships = ['whisper', 'wasp', 'bulwark', 'prism']; return { daily: g.daily, shipOk: g.shipId === ships[doy % 4] }; })()",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const d = new Date(); const y = d.getFullYear(); const doy = Math.round((Date.UTC(y, d.getMonth(), d.getDate()) - Date.UTC(y, 0, 1)) / 86400000) + 1; const ships = ['whisper', 'wasp', 'bulwark', 'prism', 'lancet', 'moth', 'anvil', 'echo', 'halo']; return { daily: g.daily, shipOk: g.shipId === ships[doy % ships.length] }; })()",
     "expect": {
      "equals": {
       "daily": true,

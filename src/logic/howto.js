@@ -15,6 +15,11 @@ export const HOWTO_RULES = [
   'CLEAR A FORMATION TO FACE THE NEXT WAVE',
   'AND PICK ONE OF THREE UPGRADE CARDS.',
   'COLLECT ◆ SHARDS AND SPEND THEM IN THE HANGAR.',
+  // v5-M9: the new hulls' abilities in two breaths (the section budget
+  // above the TUTORIAL button is tight by design — v5-M9 review added
+  // the second line for ECHO/HALO, which Task A had left out).
+  'NEW: LANCET OVERCHARGES · MOTH FLARES · ANVIL QUAKES.',
+  'ECHO REWINDS TIME · HALO HUE NOVA + ORBIT SHIELDS.',
 ];
 
 /** Keyboard controls (non-touch devices). */

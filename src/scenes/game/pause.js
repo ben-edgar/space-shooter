@@ -365,6 +365,9 @@ export function timeBookkeeping(scene) {
       'executorUntil', // Executor buff window (v3 M3)
       'abilityReadyAt', // ship ability cooldown (v3 M4)
       'aegisWallUntil', // Bulwark Aegis Wall invulnerability (v3 M4)
+      'overchargeUntil', // Lancet Overcharge window (v5-M9)
+      'flareUntil', // Moth Flare decoy window (v5-M9)
+      'quakeStartedAt', // Anvil Quake shockwave start (v5-M9)
       'chainFizzleUntil', // hue-chain fizzle cooldown (v3 M7)
       'waveClearUntil', // v3-M12: the upgrade card waits out the slide
     ] },
@@ -380,7 +383,7 @@ export function timeBookkeeping(scene) {
     if (!e.active) continue;
     // frostUntil: the Frost Rounds chill deadline (v3 M3).
     // nextDropAt: the miner's mine-drop clock (v3 M5).
-    targets.push({ obj: e, keys: ['settleTimeMs', 'nextShotAt', 'frostUntil', 'nextDropAt'] });
+    targets.push({ obj: e, keys: ['settleTimeMs', 'nextShotAt', 'frostUntil', 'nextDropAt', 'stunUntil'] });
     if (e.dive) targets.push({ obj: e.dive, keys: ['startedAt'] });
   }
   for (const m of scene.mines.group.getChildren()) {
@@ -388,6 +391,19 @@ export function timeBookkeeping(scene) {
     // bornAt: the mine's drift clock — the closed-form drift reads
     // (now - bornAt), so it must shift over a pause like every deadline.
     targets.push({ obj: m, keys: ['bornAt'] });
+  }
+  // v5-M9 Task B: the Echo's booked ghost volleys (Bullets.tickGhostVolleys
+  // spawns them off `at`), the Echo's rewind position ring ("2 s ago" must
+  // never reach into a paused stretch) and the Halo satellites' individual
+  // recharge stamps all ride the same shift.
+  for (const g of scene.ghostVolleys ?? []) {
+    targets.push({ obj: g, keys: ['at'] });
+  }
+  for (const s of scene.rewindRing ?? []) {
+    targets.push({ obj: s, keys: ['t'] });
+  }
+  for (const sat of scene.satellites?.items ?? []) {
+    targets.push({ obj: sat, keys: ['downUntil'] });
   }
   if (scene.boss) {
     // v3-M6: every boss attack deadline is a raw loop-clock timestamp

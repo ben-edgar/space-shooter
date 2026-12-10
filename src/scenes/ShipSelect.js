@@ -20,6 +20,7 @@ import { isTouchDevice } from '../ui/touch.js';
 import { baseOf, onViewportResize } from '../ui/viewport.js';
 import { neonText } from '../ui/neonText.js';
 import { SHIPS, shipById, normalizeUnlocked, isUnlocked } from '../logic/ships.js';
+import { MENU_PAGE_SIZE, pageCount, followPage, onVisiblePage } from '../logic/pagination.js';
 import { abilityFor, abilityLineText, abilityOneLiner } from '../logic/abilities.js';
 import AbilityDemo from '../entities/abilityDemo.js';
 import { loadSave, saveGame } from '../logic/save.js';
@@ -29,10 +30,11 @@ import { buildBulletTexture } from '../entities/Bullets.js';
 import { buildShipTextures, SHIP_DRAW } from '../entities/shipTextures.js';
 
 // Stat-bar normalisation ranges: wide enough that every ship reads clearly
-// against the extremes of the roster (see src/logic/ships.js).
+// against the extremes of the roster (see src/logic/ships.js). v5-M9: the
+// fire range stretches to the Anvil's 420 ms shell cadence.
 const SPEED_MIN = 150, SPEED_MAX = 380;
 const LIVES_MAX = 4;
-const FIRE_MIN_MS = 140, FIRE_MAX_MS = 280; // lower cooldown = better bar
+const FIRE_MIN_MS = 140, FIRE_MAX_MS = 440; // lower cooldown = better bar
 
 const CARD_DEPTH = 26;
 const LOCKED_MSG_MS = 1400;
@@ -79,6 +81,9 @@ export default class ShipSelect extends Phaser.Scene {
     // remembers the last choice).
     const equipped = shipById(this.save.equippedShip);
     this.highlightIndex = Math.max(0, SHIPS.findIndex((s) => s.id === equipped.id));
+    // v5-M9: the opening page follows the equipped ship (an Anvil save
+    // opens on the last page, not the first).
+    this.shipPage = followPage(this.highlightIndex, MENU_PAGE_SIZE, SHIPS.length);
 
     this.title = neonText(this, 0, 0, 'SELECT SHIP', {
       fontSize: '34px',
@@ -101,7 +106,9 @@ export default class ShipSelect extends Phaser.Scene {
     this.prevButton.on('pointerdown', () => this.move(-1));
     this.nextButton.on('pointerdown', () => this.move(1));
 
-    // The four ship cards: hull sprite + name + price/lock line, in a row.
+    // The ship cards: hull sprite + name + price/lock line, PAGED four per
+    // page (v5-M9: nine ships, ‹ › walk all of them and the page follows;
+    // this.shipPage was seeded from the equipped ship above).
     this.cards = SHIPS.map((ship, i) => {
       const draw = SHIP_DRAW[ship.id];
       const sprite = this.add.image(0, 0, draw.key)
@@ -116,6 +123,11 @@ export default class ShipSelect extends Phaser.Scene {
       }).setOrigin(0.5, 0).setDepth(CARD_DEPTH + 1);
       return { ship, sprite, name, tag };
     });
+
+    // Page indicator under the prompt (v5-M9): "PAGE 1/3".
+    this.pageText = this.add.text(0, 0, '', {
+      fontFamily: 'monospace', fontSize: '12px', color: '#22e6ff',
+    }).setOrigin(0.5).setDepth(CARD_DEPTH + 1);
 
     // Highlight ring: rides behind the highlighted card's sprite.
     this.ring = this.add.image(0, 0, 'ring')
@@ -228,11 +240,12 @@ export default class ShipSelect extends Phaser.Scene {
     return !isUnlocked(this.unlocked, ship.id);
   }
 
-  /** Move the highlight by delta (clamped at both ends), refresh the view. */
+  /** Move the highlight by delta (clamped at both ends), follow + refresh. */
   move(delta) {
     const next = Phaser.Math.Clamp(this.highlightIndex + delta, 0, SHIPS.length - 1);
     if (next === this.highlightIndex) return;
     this.highlightIndex = next;
+    this.shipPage = followPage(this.highlightIndex, MENU_PAGE_SIZE, SHIPS.length);
     playSfx('waveStart'); // blip: highlight moved
     this.refresh();
   }
@@ -242,6 +255,7 @@ export default class ShipSelect extends Phaser.Scene {
     if (index < 0 || index >= SHIPS.length) return;
     if (index === this.highlightIndex) return;
     this.highlightIndex = index;
+    this.shipPage = followPage(this.highlightIndex, MENU_PAGE_SIZE, SHIPS.length);
     playSfx('waveStart');
     this.refresh();
   }
@@ -292,6 +306,8 @@ export default class ShipSelect extends Phaser.Scene {
   refresh() {
     const ship = this.highlighted;
     const locked = this.isLocked(ship);
+    // v5-M9: the visible page follows the highlight; off-page cards hide.
+    this.layoutCardRow();
     // Cards: highlight ring rides the selected card; locked cards dim.
     this.cards.forEach((card, i) => {
       const selected = i === this.highlightIndex;
@@ -346,6 +362,31 @@ export default class ShipSelect extends Phaser.Scene {
     return 0xff2bd6; // magenta: the default hue the run starts with
   }
 
+  /**
+   * Place the CURRENT page's cards across the base (four per page, as the
+   * original four-card row) and hide every other page's cards — hidden
+   * sprites drop out of the input system too, so ‹ › + taps are the only
+   * way across pages.
+   */
+  layoutCardRow() {
+    const base = baseOf(this);
+    const rowY = base.y + 300;
+    const slot = base.width / MENU_PAGE_SIZE;
+    this.cards.forEach((card, i) => {
+      const on = onVisiblePage(i, this.shipPage, MENU_PAGE_SIZE, SHIPS.length);
+      card.sprite.setVisible(on);
+      card.name.setVisible(on);
+      card.tag.setVisible(on);
+      if (!on) return;
+      const cx = base.x + slot * ((i % MENU_PAGE_SIZE) + 0.5);
+      card.sprite.setPosition(cx, rowY);
+      card.name.setPosition(cx, rowY + 34);
+      card.tag.setPosition(cx, rowY + 52);
+    });
+    this.pageText.setText(
+      `PAGE ${this.shipPage + 1}/${pageCount(SHIPS.length, MENU_PAGE_SIZE)}`);
+  }
+
   /** Place everything against the base rect; re-run on every resize. */
   layoutViewport() {
     const base = baseOf(this);
@@ -354,17 +395,13 @@ export default class ShipSelect extends Phaser.Scene {
     this.demo.relayout();
     for (const layer of this.title) layer.setPosition(base.cx, base.y + 100);
 
-    // Ship row: four slots across the base, arrows at the flanks.
-    const rowY = base.y + 300;
-    const slot = base.width / SHIPS.length;
-    this.cards.forEach((card, i) => {
-      const cx = base.x + slot * (i + 0.5);
-      card.sprite.setPosition(cx, rowY);
-      card.name.setPosition(cx, rowY + 34);
-      card.tag.setPosition(cx, rowY + 52);
-    });
-    this.prevButton.setPosition(base.x + 16, rowY);
-    this.nextButton.setPosition(base.right - 16, rowY);
+    // Ship row: the CURRENT page's four slots across the base, arrows at
+    // the flanks (v5-M9: nine ships page four-across; the page follows the
+    // highlight — see layoutCardRow).
+    this.layoutCardRow();
+    this.prevButton.setPosition(base.x + 16, base.y + 300);
+    this.nextButton.setPosition(base.right - 16, base.y + 300);
+    this.pageText.setPosition(base.cx, base.y + 258);
     const selected = this.cards[this.highlightIndex];
     this.ring.setPosition(selected.sprite.x, selected.sprite.y);
 

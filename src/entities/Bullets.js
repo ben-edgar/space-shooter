@@ -12,6 +12,9 @@ import {
   NO_EFFECTS, steerToward, HOMING_RANGE_PX, HOMING_TURN_RATE,
 } from '../logic/runEffects.js';
 import { openVolley, volleyBulletAdded } from '../logic/chain.js';
+import { gunPlanFor, mothFiresForward, isShellShip, SHELL_SPEED_MUL,
+  SHELL_TEXTURE, isEchoShip, echoFiresGhost, ECHO_GHOST_DELAY_MS } from '../logic/shipGuns.js';
+import { overchargeActive, overchargeDamage } from '../logic/abilities.js';
 
 // Twin Cannon: the parallel shots of a twin volley sit this far either side
 // of the muzzle.
@@ -20,10 +23,18 @@ const TWIN_OFFSET_PX = 7;
 const BULLET_W = 4;
 const BULLET_H = 12;
 const SPEED = 520; // fallback only: effects carry the real speed
+// v5-M9 Anvil SHELL: a bigger, slower bolt (src/logic/shipGuns.js).
+const SHELL_W = 8;
+const SHELL_H = 18;
+const SHELL_PAD = 4;
+const SHELL_BODY_PAD = 2; // the physics body is the core, not the glow
 // Homing steering only runs while the run has the Homing Rounds upgrade.
 // A generous dt clamp keeps a frame hitch (or a freeze/resume jump) from
 // snapping a bullet 90° in one step.
 const HOMING_MAX_DT_MS = 64;
+// v5-M9 Echo GHOST VOLLEY: the repeat of every 4th volley rides this far
+// behind the real one (ms) and reads as an echo — same hue, translucent.
+const GHOST_ALPHA = 0.55;
 
 export function buildBulletTexture(scene) {
   if (scene.textures.exists('bullet')) return;
@@ -36,6 +47,19 @@ export function buildBulletTexture(scene) {
   g.fillStyle(0xffffff, 1);
   g.fillRect(3, 4, 2, BULLET_H - 4);
   g.generateTexture('bullet', BULLET_W + 4, BULLET_H + 4);
+  // v5-M9: the Anvil's shell — the same white bolt, bigger. Tinted with
+  // the shot's hue at fire time exactly like 'bullet' (the hue rule holds).
+  if (!scene.textures.exists(SHELL_TEXTURE)) {
+    g.clear();
+    g.fillStyle(0xffffff, 0.25);
+    g.fillRoundedRect(0, 0, SHELL_W + SHELL_PAD * 2, SHELL_H + SHELL_PAD * 2, 5);
+    g.fillStyle(0xffffff, 1);
+    g.fillRoundedRect(SHELL_PAD, SHELL_PAD, SHELL_W, SHELL_H, 3);
+    g.fillStyle(0xffffff, 1);
+    g.fillRect(SHELL_PAD + 2, SHELL_PAD + 3, SHELL_W - 4, SHELL_H - 6);
+    g.generateTexture(SHELL_TEXTURE,
+      SHELL_W + SHELL_PAD * 2, SHELL_H + SHELL_PAD * 2);
+  }
   g.destroy();
 }
 
@@ -86,14 +110,25 @@ export default class Bullets {
     // v5-M4 Flip Charge: the armed +N rides this volley (player volleys
     // only), then the bonus is spent.
     const fcBonus = droneShot ? 0 : (this.scene.flipChargeArmed ?? 0);
-    const dmgArg = fcBonus > 0
+    let dmgArg = fcBonus > 0
       ? (opts.dmg ?? eff.damage ?? 1) + fcBonus
       : opts.dmg;
+    // v5-M9 Lancet Overcharge: shots FIRED inside the window deal double
+    // damage (the multiplier rides on the bullet at spawn — in-flight
+    // bullets keep the damage they were fired with).
+    if (!droneShot
+      && overchargeActive(this.scene, this.scene.time?.now ?? 0)) {
+      dmgArg = overchargeDamage(dmgArg ?? eff.damage ?? 1, true);
+    }
     const twin = !droneShot && eff.twinEvery > 0
       && this.volleyCount % eff.twinEvery === 0;
-    const angles = droneShot || eff.volley <= 1
-      ? [0]
-      : eff.volleyAngles;
+    // v5-M9 Moth: the twin-diagonal plan REPLACES the straight fan — the
+    // side guns fire every volley, the weak forward shot every other one
+    // (pure cadence in src/logic/shipGuns.js, unit-tested).
+    const gun = droneShot ? null : gunPlanFor(this.scene.player?.ship);
+    const angles = gun
+      ? (mothFiresForward(this.volleyCount) ? [0] : [])
+      : (droneShot || eff.volley <= 1 ? [0] : eff.volleyAngles);
     // v3-M7 hue chain: everything ONE fire() spawns is a "volley" the
     // fizzle rule tracks. Exempt bullets (DESIGN): wing-drone shots, homing
     // curve-overshoots and Prism's alternating gun — its off-hue bullets
@@ -107,11 +142,17 @@ export default class Bullets {
     const volleyId = this.scene.chain && !chainSafe
       ? openVolley(this.scene.chain, hue)
       : null;
+    // v5-M9 Echo: the specs of EVERY bolt this volley spawns (fan, side
+    // guns, twin) — when this is a 4th volley, the ghost repeats exactly
+    // these 150 ms later (scheduled on the pause-shifted scene clock, fired
+    // from Bullets.update; scene.ghostVolleys rides timeBookkeeping).
+    const ghostSpecs = [];
     let spawned = 0;
     let first = null;
     for (const a of angles) {
       const bullet = this.spawnOne(x, y, hue, eff, a, dmgArg);
       if (bullet) {
+        ghostSpecs.push({ x, y, angle: a, dmg: dmgArg });
         bullet.volleyId = volleyId;
         bullet.chainSafe = chainSafe;
         if (volleyId != null) volleyBulletAdded(this.scene.chain, volleyId);
@@ -119,10 +160,27 @@ export default class Bullets {
         if (!first) first = bullet;
       }
     }
+    if (gun) {
+      // The Moth's diagonal side guns: every volley, both sides.
+      for (const a of gun.sideAngles) {
+        const bolt = this.spawnOne(x, y, hue, eff, a, dmgArg);
+        if (bolt) {
+          ghostSpecs.push({ x, y, angle: a, dmg: dmgArg });
+          bolt.volleyId = volleyId;
+          bolt.chainSafe = chainSafe;
+          if (volleyId != null) {
+            volleyBulletAdded(this.scene.chain, volleyId);
+          }
+          spawned += 1;
+          if (!first) first = bolt;
+        }
+      }
+    }
     if (twin) {
       // Twin Cannon: one extra parallel bolt rides the volley.
       const bolt = this.spawnOne(x + TWIN_OFFSET_PX, y, hue, eff, 0, dmgArg);
       if (bolt) {
+        ghostSpecs.push({ x: x + TWIN_OFFSET_PX, y, angle: 0, dmg: dmgArg });
         bolt.volleyId = volleyId;
         bolt.chainSafe = chainSafe;
         if (volleyId != null) volleyBulletAdded(this.scene.chain, volleyId);
@@ -133,6 +191,22 @@ export default class Bullets {
     if (spawned === 0 && volleyId != null) {
       // Nothing spawned: close the volley so it can't dangle in the map.
       this.scene.chain.volleys.delete(volleyId);
+    }
+    // v5-M9 Echo: every 4th player volley books a GHOST repeat 150 ms out
+    // (pure cadence in src/logic/shipGuns.js). Drone shots never echo.
+    if (!droneShot && ghostSpecs.length > 0
+      && isEchoShip(this.scene.player?.ship)
+      && echoFiresGhost(this.volleyCount)) {
+      const now = this.scene.time?.now ?? 0;
+      if (!Array.isArray(this.scene.ghostVolleys)) {
+        this.scene.ghostVolleys = [];
+      }
+      this.scene.ghostVolleys.push({
+        at: now + ECHO_GHOST_DELAY_MS,
+        specs: ghostSpecs,
+        hue,
+        volleyCount: this.volleyCount,
+      });
     }
     if (spawned > 0 && fcBonus > 0) {
       // The armed Flip Charge volley has fired: ONE volley only.
@@ -146,6 +220,21 @@ export default class Bullets {
   spawnOne(x, y, hue, eff, angleRad, dmgOverride) {
     const bullet = this.group.get(x, y, 'bullet');
     if (!bullet) return null;
+    // v5-M9 Anvil shells: a bigger, SLOWER bolt from its own texture. The
+    // texture/body are set per spawn because pooled bullets get reused
+    // across ships (and runs).
+    const shell = isShellShip(this.scene.ship);
+    bullet.setTexture(shell ? SHELL_TEXTURE : 'bullet');
+    if (bullet.body) {
+      if (shell) {
+        bullet.body.setSize(SHELL_W, SHELL_H);
+        bullet.body.setOffset(SHELL_BODY_PAD, SHELL_BODY_PAD);
+      } else {
+        // The plain bolt keeps its original body: the full 8x16 texture.
+        bullet.body.setSize(BULLET_W + 4, BULLET_H + 4);
+        bullet.body.setOffset(0, 0);
+      }
+    }
     // v3-M10 run stats: every real bullet spawned is a shot (the fire-150
     // mission; Hue Burst and Twin bolts count — they are shots). The
     // attract backdrop's autopilot shots do not (that run never banks).
@@ -154,7 +243,11 @@ export default class Bullets {
     }
     bullet.setActive(true).setVisible(true);
     bullet.body.reset(x, y);
-    const speed = eff.bulletSpeed ?? SPEED;
+    // v5-M9: pooled bolts must never inherit a ghost's translucency (or a
+    // dodge flicker) — every fresh spawn is opaque and real again.
+    bullet.setAlpha(1);
+    bullet.ghost = false;
+    const speed = (eff.bulletSpeed ?? SPEED) * (shell ? SHELL_SPEED_MUL : 1);
     bullet.setVelocity(Math.sin(angleRad) * speed, -Math.cos(angleRad) * speed);
     bullet.setTint(hue);
     bullet.hue = hue;
@@ -217,11 +310,71 @@ export default class Bullets {
   }
 
   /**
+   * v5-M9 Echo GHOST VOLLEY: spawn any booked ghost repeats that are due.
+   * The ghost is the real volley's exact specs (position, angle, damage)
+   * one ECHO_GHOST_DELAY_MS later: same hue, translucent (reads as an echo),
+   * and it chains like a real volley — its own openVolley, so its hits and
+   * misses ride the same chain/fizzle rules. Timestamps are the
+   * pause-shifted scene clock (scene.ghostVolleys rides timeBookkeeping),
+   * so a pause simply defers the echo.
+   * @param {number} time scene time in ms
+   */
+  tickGhostVolleys(time) {
+    const queue = this.scene.ghostVolleys;
+    if (!Array.isArray(queue) || queue.length === 0) return;
+    let anyDue = false;
+    for (const g of queue) {
+      if (time >= g.at) { anyDue = true; break; }
+    }
+    if (!anyDue) return;
+    const eff = this.effects ?? NO_EFFECTS;
+    const remaining = [];
+    for (const g of queue) {
+      if (time < g.at) {
+        remaining.push(g);
+        continue;
+      }
+      this.spawnGhost(g, eff, time);
+    }
+    this.scene.ghostVolleys = remaining;
+  }
+
+  /** Spawn one ghost volley's bolts (all translucent, hue-tracked). */
+  spawnGhost(g, eff, time) {
+    const volleyId = this.scene.chain
+      ? openVolley(this.scene.chain, g.hue)
+      : null;
+    let spawned = 0;
+    for (const spec of g.specs) {
+      const bullet = this.spawnOne(spec.x, spec.y, g.hue, eff,
+        spec.angle, spec.dmg);
+      if (!bullet) continue;
+      bullet.ghost = true;
+      bullet.setAlpha(GHOST_ALPHA);
+      bullet.volleyId = volleyId;
+      bullet.chainSafe = false;
+      if (volleyId != null) volleyBulletAdded(this.scene.chain, volleyId);
+      spawned += 1;
+    }
+    if (spawned === 0 && volleyId != null) {
+      this.scene.chain.volleys.delete(volleyId);
+    }
+    if (spawned > 0) playSfxInScene(this.scene, 'shoot');
+    // e2e seam: when the ghost actually landed (delay measured against the
+    // real volley's fire() call by the specs).
+    if (Array.isArray(this.scene.ghostLog)) {
+      this.scene.ghostLog.push({ at: time, volleyCount: g.volleyCount });
+    }
+  }
+
+  /**
    * Curve homing bullets, then remove bullets that left the PLAYFIELD (top,
    * or the sides now that Spread fans exist).
    * @param {number} [time] scene time in ms (dt source for homing)
    */
   update(time = 0) {
+    // v5-M9 Echo: due ghost volleys spawn off this same pause-shifted clock.
+    this.tickGhostVolleys(time);
     if (this.lastUpdateAt > 0 && time > this.lastUpdateAt) {
       this.steerHoming(Math.min(HOMING_MAX_DT_MS,
         time - this.lastUpdateAt));

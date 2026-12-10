@@ -13,6 +13,9 @@ import {
   requestedSeed, requestedBossesStart,
 } from '../../urlOptions.js';
 import { shipById, STARTER_SHIP_ID } from '../../logic/ships.js';
+import { createRewindRing } from '../../logic/abilities.js';
+import { isSatelliteShip } from '../../logic/shipGuns.js';
+import Satellites from '../../entities/Satellites.js';
 import { dailyShipId, dailyKey, resolveRunSeed } from '../../logic/daily.js';
 import { makeRngChannels } from '../../logic/rng.js';
 import { freshRunStats } from './runstats.js';
@@ -85,6 +88,35 @@ export function initRunState(scene) {
   scene.abilityChargeArmed = false;
   /** Scene time Bulwark's Aegis Wall invulnerability ends (pause-shifted). */
   scene.aegisWallUntil = 0;
+  // --- v5-M9 new-ship ability state --------------------------------
+  /** Scene time Lancet's Overcharge window ends (pause-shifted). */
+  scene.overchargeUntil = 0;
+  /** Scene time Moth's Flare decoy expires (pause-shifted). */
+  scene.flareUntil = 0;
+  /** The flare's position, captured at use (dives retarget it). */
+  scene.flareX = null;
+  scene.flareY = null;
+  /** Scene time Anvil's Quake shockwave fired (drives the push curve). */
+  scene.quakeStartedAt = null;
+  /** e2e seam: divers the last quake stunned. */
+  scene.quakeStunned = 0;
+  // --- v5-M9 Task B: Echo ghost volleys + rewind ring, Halo satellites ---
+  /** Booked ECHO ghost-volley repeats {at, specs, hue, volleyCount} — the
+   * `at` stamps are pause-shifted via timeBookkeeping (Bullets.tickGhostVolleys). */
+  scene.ghostVolleys = [];
+  /** ECHO position ring buffer: [{t, x, y}] on the pause-shifted clock;
+   * every sample's `t` shifts over a pause (REWIND never reads paused time). */
+  scene.rewindRing = createRewindRing();
+  /** e2e seam: the last REWIND actually snapped (false = no history that old). */
+  scene.rewindSnapped = false;
+  /** Where the last REWIND landed ({x, y}, or null). */
+  scene.rewindTo = null;
+  /** HALO satellite manager (src/entities/Satellites.js), or null. */
+  scene.satellites = null;
+  /** e2e seam: enemy bullets the satellites ate this run. */
+  scene.satelliteBlocks = 0;
+  /** e2e seam: bullets the last HUE NOVA converted to shards. */
+  scene.hueNovaConverted = 0;
   /** e2e seam: how many abilities this run has fired. */
   scene.abilityUses = 0;
   /** Wing Drone sprite (created when the upgrade is picked), or null. */
@@ -431,6 +463,13 @@ export function setupWorld(scene, rngs, runSave) {
   scene.aegisRing = scene.add.image(0, 0, 'ring')
     .setTint(0xffffff).setAlpha(0.45).setScale(AEGIS_RING_SCALE)
     .setDepth(4).setVisible(false);
+
+  // v5-M9 HALO: two orbiting satellites ride the ship (Game.update flies
+  // them and their block pass; null for every other hull).
+  if (isSatelliteShip(scene.ship)) {
+    scene.satellites = new Satellites(scene, scene.player.hue);
+    scene.satelliteBlocks = 0;
+  }
 
   // NOTE on callback arg order: for overlap(group, sprite) Phaser runs
   // collideSpriteVsGroup, whose callback receives (sprite, groupChild) —

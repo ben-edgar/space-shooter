@@ -223,7 +223,10 @@ export default class HowTo extends Phaser.Scene {
       text.setPosition(base.cx, y);
       y += 20;
     }
-    y += 6;
+    // v5-M9: the spacers below shrank a few px so the rules block's
+    // new-abilities line still leaves the ENEMIES section above the
+    // TUTORIAL button (the e2e "pages cleanly" specs measure exactly this).
+    y += 2;
     this.controlsHeading.setPosition(base.cx, y);
     y += 24;
     for (const text of this.controlsTexts) {
@@ -234,7 +237,7 @@ export default class HowTo extends Phaser.Scene {
     // column stays ~211 px wide — clear of the 540 px edges), four rows a
     // page, then the ‹ n/m › pager. e2e seam: the section's lowest pixel
     // must stay under +716 (see tests/e2e/v5-howto.json).
-    y += 10;
+    y += 4;
     this.enemiesHeading.setPosition(base.cx, y);
     y += 20;
     const half = Math.ceil(this.enemiesTexts.length / 2);

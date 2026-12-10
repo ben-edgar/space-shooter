@@ -9,7 +9,11 @@
  * - damage: base damage per matching hit.
  * - hitboxScale: multiplier on the base hitbox radius (Wasp is slippery).
  * - price: shards to unlock (0 = starter).
- * - special: behavior key the scene switches on ('none' | 'altHue' | 'shieldStart').
+ * - special: behavior key the scene switches on ('none' | 'altHue' |
+ *   'shieldStart' | 'twinDiagonal' | 'shells').
+ * - pierce (v5-M9, optional): base extra enemies a shot passes through
+ *   after damaging one (Lancet's needle: 1). Additive with the Piercing
+ *   upgrade in deriveEffects.
  */
 export const SHIPS = [
   {
@@ -35,6 +39,38 @@ export const SHIPS = [
     speed: 270, lives: 3, fireCooldownMs: 180, damage: 1,
     hitboxScale: 1, special: 'altHue',
     desc: 'Shots alternate magenta and cyan.',
+  },
+  // v5-M9: the nine-ship roster (ECHO and HALO close it out in M9 Task B).
+  // Priced above Prism; the old four ids never change.
+  {
+    id: 'lancet', name: 'Lancet', price: 600,
+    speed: 200, lives: 3, fireCooldownMs: 300, damage: 2,
+    hitboxScale: 0.8, special: 'none', pierce: 1,
+    desc: 'Needle shots pierce one enemy.',
+  },
+  {
+    id: 'moth', name: 'Moth', price: 800,
+    speed: 280, lives: 3, fireCooldownMs: 190, damage: 1,
+    hitboxScale: 0.9, special: 'twinDiagonal',
+    desc: 'Diagonal side guns, weak forward shot.',
+  },
+  {
+    id: 'anvil', name: 'Anvil', price: 1000,
+    speed: 170, lives: 4, fireCooldownMs: 420, damage: 2,
+    hitboxScale: 1.25, special: 'shells',
+    desc: 'Slow, heavy 2-damage shells.',
+  },
+  {
+    id: 'echo', name: 'Echo', price: 1300,
+    speed: 260, lives: 3, fireCooldownMs: 200, damage: 1,
+    hitboxScale: 1, special: 'echoVolley',
+    desc: 'Every 4th volley repeats as a ghost volley.',
+  },
+  {
+    id: 'halo', name: 'Halo', price: 1600,
+    speed: 250, lives: 3, fireCooldownMs: 210, damage: 1,
+    hitboxScale: 1, special: 'satellites',
+    desc: 'Two orbiting satellites block enemy shots.',
   },
 ];
 

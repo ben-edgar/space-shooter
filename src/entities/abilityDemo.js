@@ -72,8 +72,112 @@ export default class AbilityDemo {
       case 'wasp': this.fan(); break;
       case 'bulwark': this.flare(); break;
       case 'prism': this.nova(); break;
+      case 'lancet': this.needle(); break;
+      case 'moth': this.sides(); break;
+      case 'anvil': this.shock(); break;
+      case 'echo': this.echoBeat(); break;
+      case 'halo': this.orbit(); break;
       default: break;
     }
+  }
+
+  /** Lancet (v5-M9): one fast needle shot straight up — the pierce gun. */
+  needle() {
+    const { x, y } = this.getPos();
+    const shot = this.shots[0];
+    shot.setTexture('bullet').setTint(HUE_MAGENTA).setAlpha(1)
+      .setRotation(0).setScale(0.7, 1.4).setPosition(x, y - 26)
+      .setVisible(true);
+    this.scene.tweens.add({
+      targets: shot, y: y - 170, alpha: 0,
+      duration: 340, ease: 'Quad.easeIn',
+      onComplete: () => { shot.setVisible(false); shot.setScale(0.8); },
+    });
+  }
+
+  /** Moth (v5-M9): the twin diagonal side guns, one beat each fire. */
+  sides() {
+    const { x, y } = this.getPos();
+    this.shots.slice(0, 2).forEach((shot, i) => {
+      const a = i === 0 ? -0.38 : 0.38; // ±22°: the shipGuns splay
+      shot.setTexture('bullet').setTint(HUE_MAGENTA).setAlpha(1)
+        .setRotation(a).setScale(0.8).setPosition(x, y - 26)
+        .setVisible(true);
+      this.scene.tweens.add({
+        targets: shot,
+        x: x + Math.sin(a) * 120, y: y - 26 - Math.cos(a) * 120, alpha: 0,
+        duration: 480, ease: 'Quad.easeOut',
+        onComplete: () => shot.setVisible(false),
+      });
+    });
+  }
+
+  /** Anvil (v5-M9): a heavy white shockwave ring rolls out under the hull. */
+  shock() {
+    const { x, y } = this.getPos();
+    this.ring.setTexture('ring').setTint(0xffffff).setPosition(x, y)
+      .setScale(0.8).setAlpha(0.85).setVisible(true);
+    this.scene.tweens.add({
+      targets: this.ring, scale: 7, alpha: 0, duration: 560,
+      ease: 'Quad.easeOut',
+      onComplete: () => this.ring.setVisible(false),
+    });
+  }
+
+  /**
+   * Echo (v5-M9): the ghost volley — one shot flies up, and a translucent
+   * copy repeats the same flight 150 ms later (the ship's own cadence rule,
+   * decorative). The second shot rides the delayed tween; stop()/relayout()
+   * kill it with the rest of the pool.
+   */
+  echoBeat() {
+    const { x, y } = this.getPos();
+    const fly = (shot, alpha, delay) => {
+      shot.setTexture('bullet').setTint(HUE_MAGENTA).setAlpha(alpha)
+        .setRotation(0).setScale(0.8).setPosition(x, y - 26)
+        .setVisible(true);
+      this.scene.tweens.add({
+        targets: shot,
+        y: y - 26 - 150, alpha: 0,
+        duration: 420, delay, ease: 'Quad.easeOut',
+        onComplete: () => shot.setVisible(false),
+      });
+    };
+    fly(this.shots[0], 1, 0);      // the real volley
+    fly(this.shots[1], 0.55, 150); // ...and its ghost, 150 ms behind
+  }
+
+  /**
+   * Halo (v5-M9): the two satellites sweep one orbit around the hull ring —
+   * two dots on opposite sides, then a small nova ring closes the beat.
+   */
+  orbit() {
+    const { x, y } = this.getPos();
+    this.ring.setTexture('ring').setTint(HUE_MAGENTA).setPosition(x, y)
+      .setScale(1.6).setAlpha(0.9).setVisible(true);
+    const dots = [this.shots[0], this.shots[1]];
+    dots.forEach((dot, i) => {
+      const a0 = i * Math.PI;
+      dot.setTexture('ring').setTint(0xffffff).setScale(0.22).setAlpha(0.95)
+        .setPosition(x + Math.cos(a0) * 34, y + Math.sin(a0) * 34)
+        .setVisible(true);
+      const proxy = { a: a0 };
+      this.scene.tweens.add({
+        targets: proxy, a: a0 + Math.PI * 2, duration: 900,
+        ease: 'Sine.inOut',
+        onUpdate: () => {
+          dot.setPosition(
+            x + Math.cos(proxy.a) * 34,
+            y + Math.sin(proxy.a) * 34);
+        },
+        onComplete: () => dot.setVisible(false),
+      });
+    });
+    this.scene.tweens.add({
+      targets: this.ring, scale: 3.4, alpha: 0, duration: 900,
+      ease: 'Quad.easeOut', delay: 60,
+      onComplete: () => this.ring.setVisible(false),
+    });
   }
 
   /** Whisper: blink 60 px right with a two-step ghost trail, then settle. */
