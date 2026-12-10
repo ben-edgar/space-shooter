@@ -66,6 +66,85 @@ export function columnSpacing(width) {
   return BASE_SPACING_X * speedScale(width);
 }
 
+// --- v5-M5: fair on phones — the reaction gap -------------------------------
+//
+// Playtest: on a tall narrow screen the pillar columns reached far down and
+// pinched the ship. The LOWEST settled formation/squad slot must now sit at
+// least REACTION_GAP_RATIO of the playfield height above the ship's row, on
+// every screen.
+
+/** Fraction of the playfield height that must stay free under the formation. */
+export const REACTION_GAP_RATIO = 0.45;
+/** The ship's row sits this many px above the field bottom (field.bottom - 50). */
+export const SHIP_ROW_INSET = 50;
+
+/**
+ * The reaction-gap ceiling (v5-M5): `minSlotY = shipY - 0.45 * fieldHeight`,
+ * expressed RELATIVE to the field top (field.y), because the ship sits at
+ * `field.y + fieldHeight - SHIP_ROW_INSET`. The lowest settled formation or
+ * squad slot must never sit below this line.
+ * @param {number} fieldHeight playfield height in px (960)
+ * @returns {number} max settled slot y, relative to field.y
+ */
+export function reactionGapMinY(fieldHeight) {
+  return fieldHeight - SHIP_ROW_INSET
+    - REACTION_GAP_RATIO * fieldHeight;
+}
+
+/**
+ * The reaction-gap ceiling in SLOT-RELATIVE coordinates: spawn code places
+ * slots at `field.y + TOP_Y + slot.y`, so this is the largest `slot.y` the
+ * reaction gap allows (the gap ceiling minus the top margin).
+ * @param {number} fieldHeight playfield height in px
+ * @param {number} topMarginY the top margin the slot anchor adds (TOP_Y)
+ * @returns {number}
+ */
+export function reactionGapSlotMaxY(fieldHeight, topMarginY) {
+  return reactionGapMinY(fieldHeight) - topMarginY;
+}
+
+// --- v5-M5: width-scaled bullet density ---------------------------------------
+//
+// A phone should not face a desktop's bullet density in a third of the width:
+// enemy fire intervals stretch by 1/widthScale and the simultaneous-diver
+// cap shrinks by widthScale on narrow playfields.
+
+/** Enemy fire intervals never stretch past 1/0.55 of the desktop cadence. */
+export const DENSITY_MIN_SCALE = 0.55;
+
+/**
+ * v5-M5 density scale: `clamp(playfieldWidth / 540, 0.55, 1)`. 1 at 540 px
+ * and wider (desktop cadence unchanged); 0.55 floor on the narrowest phones.
+ * @param {number} width playfield (canvas) width in px
+ * @returns {number} scale in [0.55, 1]
+ */
+export function widthScale(width) {
+  if (!(width > 0)) return 1;
+  return Math.min(1, Math.max(DENSITY_MIN_SCALE, width / REFERENCE_W));
+}
+
+/**
+ * An enemy fire interval stretched for the playfield width: `intervalMs /
+ * widthScale(width)` — the same ms on desktop, longer on narrow screens.
+ * @param {number} intervalMs the wave-config interval in ms
+ * @param {number} width playfield width in px
+ * @returns {number} scaled interval in ms
+ */
+export function scaledFireIntervalMs(intervalMs, width) {
+  return intervalMs / widthScale(width);
+}
+
+/**
+ * The effective simultaneous-diver cap for a playfield width: the wave cap
+ * times widthScale, floored at 1 (`max(1, round(maxDivers * widthScale))`).
+ * @param {number} maxDivers waveConfig.maxDivers
+ * @param {number} width playfield width in px
+ * @returns {number} the cap, >= 1
+ */
+export function effectiveDiverCap(maxDivers, width) {
+  return Math.max(1, Math.round(maxDivers * widthScale(width)));
+}
+
 /**
  * Re-project an x coordinate from one playfield rect onto another (resize
  * safety): the RELATIVE position across the field is preserved, so nothing

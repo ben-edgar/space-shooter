@@ -4,9 +4,11 @@ import {
   swayOffset,
   swayRamp,
   shapeSlots,
+  slotSpanX,
   flyInDelay,
   flyInStart,
   guardianNeighborCol,
+  NARROW_PILLAR_WIDTH,
 } from '../../logic/formation.js';
 import { diveShotsDue } from '../../logic/dive.js';
 import { modifierEffects } from '../../logic/modifiers.js';
@@ -23,7 +25,11 @@ import {
   MINER_HOVER_RATIO, MINER_DROP_MS, MINER_FIRST_DROP_MS,
   MINER_SWAY_AMPLITUDE, MINER_SWAY_PERIOD_MS,
 } from '../../logic/roster.js';
-import { playfieldOf } from '../../ui/viewport.js';
+import { playfieldOf, playfieldDisplayWidth } from '../../ui/viewport.js';
+import {
+  reactionGapMinY, reactionGapSlotMaxY,
+  scaledFireIntervalMs,
+} from '../../logic/playfield.js';
 import {
   ENEMY_W, SPACING_Y, TOP_Y,
   SWAY_AMPLITUDE, SWAY_FREQUENCY, SWAY_PHASE_STEP, SWAY_RAMP_S,
@@ -267,7 +273,18 @@ export function spawnFormation(mgr, cfg = waveConfig(1), rng = Math.random, type
   // v3-M8: the wave's SHAPE (grid/wedge/pillars/stagger, seeded from wave 6
   // on) places the slots; shapeSlots centers x on 0 and keeps the slot count
   // and row/col indices, so 'grid' lands on exactly the old pixels.
-  const slots = shapeSlots(cfg.shape, rows, cols, spacingX, SPACING_Y);
+  // v5-M5: portrait playfields split the pillars into 4 edge columns, and
+  // every shape's lowest slot is clamped to the reaction gap (minSlotY =
+  // shipY - 0.45 * fieldHeight, slot-relative via TOP_Y).
+  // v5-M5 keys the portrait split off the ON-SCREEN width (the 540-px-min
+  // canvas is squeezed below it on phones); the slot geometry itself stays
+  // in game px against the full field.
+  const displayW = playfieldDisplayWidth(mgr.scene);
+  const slots = shapeSlots(cfg.shape, rows, cols, spacingX, SPACING_Y, {
+    narrow: displayW < NARROW_PILLAR_WIDTH,
+    fieldWidth: field.width,
+    maxBandY: reactionGapSlotMaxY(field.height, TOP_Y),
+  });
   const hues = assignWaveHues(rows * cols, cfg.cyanRatio, rng);
   mgr.flying = true;
 
@@ -279,8 +296,9 @@ export function spawnFormation(mgr, cfg = waveConfig(1), rng = Math.random, type
       scatter: 26,
     });
     // Sway room shrinks as the formation widens so edge drones (and their
-    // sway) stay inside the playfield.
-    const formW = (cols - 1) * spacingX + ENEMY_W;
+    // sway) stay inside the playfield. v5-M5: measured from the ACTUAL slot
+    // span, so the edge-hugging portrait pillars get the same guarantee.
+    const formW = slotSpanX(slots) + ENEMY_W;
     const swayAmplitude = Math.max(0, Math.min(
       SWAY_AMPLITUDE, (field.width - 24 - formW) / 2));
     const type = types?.[i] ?? 'diver';
@@ -339,7 +357,9 @@ export function spawnSquad(mgr, cfg, size, types = null) {
   mgr.flying = true;
   for (let i = 0; i < size; i++) {
     const targetX = centerX + (i - (cols - 1) / 2) * spacingX;
-    const targetY = field.y + TOP_Y + row * SPACING_Y;
+    // v5-M5: the squad row respects the reaction gap like every slot.
+    const targetY = field.y + Math.min(
+      TOP_Y + row * SPACING_Y, reactionGapMinY(field.height));
     const start = flyInStart(i, { x: targetX, y: targetY }, {
       above: TOP_Y + 40,
       scatter: 26,
@@ -383,12 +403,19 @@ export function spawnSquad(mgr, cfg, size, types = null) {
  */
 function diveFireConfig(mgr, fireMul) {
   let cfg = mgr.diveFireCfg;
-  if (!cfg || cfg.wave !== mgr.waveCfg || cfg.mul !== fireMul) {
+  // v5-M5: bullet density scales with the playfield width — the narrower the
+  // field, the longer the fire interval (x 1/widthScale), so a phone doesn't
+  // face a desktop's cadence in a third of the width. Rebuilt on resize too.
+  const width = playfieldDisplayWidth(mgr.scene);
+  if (!cfg || cfg.wave !== mgr.waveCfg || cfg.mul !== fireMul
+    || cfg.width !== width) {
     cfg = {
       wave: mgr.waveCfg,
       mul: fireMul,
+      width,
       firstShotMs: mgr.waveCfg.fire.firstShotMs / fireMul,
-      intervalMs: mgr.waveCfg.fire.intervalMs / fireMul,
+      intervalMs: scaledFireIntervalMs(
+        mgr.waveCfg.fire.intervalMs / fireMul, width),
       maxShots: mgr.waveCfg.fire.maxShots,
     };
     mgr.diveFireCfg = cfg;

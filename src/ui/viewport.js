@@ -31,6 +31,22 @@ export function playfieldOf(scene) {
 }
 
 /**
+ * The playfield's ON-SCREEN (CSS px) width (v5-M5). The canvas never goes
+ * below the 540-px base (Scale.EXPAND), but on a phone it is squeezed into
+ * a narrower viewport, so the world is physically smaller than 540 px there.
+ * v5-M5's narrow-pillar split and bullet-density scale key off THIS width,
+ * not the 540-px-min game width: it is what the player actually sees. Falls
+ * back to the game width when the canvas has no layout box (tests/Node).
+ * @param {Phaser.Scene} scene
+ * @returns {number} on-screen playfield width in CSS px
+ */
+export function playfieldDisplayWidth(scene) {
+  const rect = scene.game?.canvas?.getBoundingClientRect?.();
+  if (rect && rect.width > 0) return rect.width;
+  return scene.scale.width;
+}
+
+/**
  * Run `handler` on every scale-manager resize, and unregister it on scene
  * shutdown so a restarted scene never accumulates stale listeners.
  * @param {Phaser.Scene} scene

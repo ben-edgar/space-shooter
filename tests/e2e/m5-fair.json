@@ -1,0 +1,338 @@
+[
+ {
+  "name": "v5-M5: ?shape=grid at 390x844, wave 12 settled + one squad \u2014 the reaction gap (45% of the playfield above the ship) holds",
+  "viewport": "phone",
+  "query": "scene=Game&wave=12&shape=grid&seed=3&god=1&tutorial=0",
+  "steps": [
+   {
+    "name": "the grid formation launched (32 enemies)",
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 30",
+    "timeout": 15000
+   },
+   {
+    "name": "every enemy settled (no 'entering' members left)",
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.getChildren().every((e) => !e.active || e.state !== 'entering')",
+    "timeout": 15000
+   },
+   {
+    "name": "kill 24 \u2014 the standing formation hits the 40% squad trigger",
+    "eval": "window.game.scene.getScene('Game').debugKillN(24)",
+    "expect": {
+     "gte": 20
+    }
+   },
+   {
+    "name": "squad 1 flew in and arrived (no squad members still entering)",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const sq = g.enemies.group.getChildren().filter((e) => e.active && e.squad); return sq.length > 0 && sq.every((e) => e.state !== 'entering'); })()",
+    "timeout": 20000
+   },
+   {
+    "name": "v5-M5: the gap between the lowest SETTLED enemy and the ship's row is >= 45% of the playfield height (squad row included)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const f = g.playfield; const shipY = g.player.sprite.y; const ys = g.enemies.group.getChildren().filter((e) => e.active && (e.state === 'formation' || e.state === 'hovering')).map((e) => e.y); return shipY - Math.max(...ys) >= 0.45 * f.height - 0.5; })()",
+    "expect": {
+     "equals": true
+    }
+   }
+  ]
+ },
+ {
+  "name": "v5-M5: ?shape=grid at 844x390, wave 12 settled + one squad \u2014 the reaction gap (45% of the playfield above the ship) holds",
+  "viewport": "phone-landscape",
+  "query": "scene=Game&wave=12&shape=grid&seed=3&god=1&tutorial=0",
+  "steps": [
+   {
+    "name": "the grid formation launched (36 enemies)",
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 30",
+    "timeout": 15000
+   },
+   {
+    "name": "every enemy settled (no 'entering' members left)",
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.getChildren().every((e) => !e.active || e.state !== 'entering')",
+    "timeout": 15000
+   },
+   {
+    "name": "kill 24 \u2014 the standing formation hits the 40% squad trigger",
+    "eval": "window.game.scene.getScene('Game').debugKillN(24)",
+    "expect": {
+     "gte": 20
+    }
+   },
+   {
+    "name": "squad 1 flew in and arrived (no squad members still entering)",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const sq = g.enemies.group.getChildren().filter((e) => e.active && e.squad); return sq.length > 0 && sq.every((e) => e.state !== 'entering'); })()",
+    "timeout": 20000
+   },
+   {
+    "name": "v5-M5: the gap between the lowest SETTLED enemy and the ship's row is >= 45% of the playfield height (squad row included)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const f = g.playfield; const shipY = g.player.sprite.y; const ys = g.enemies.group.getChildren().filter((e) => e.active && (e.state === 'formation' || e.state === 'hovering')).map((e) => e.y); return shipY - Math.max(...ys) >= 0.45 * f.height - 0.5; })()",
+    "expect": {
+     "equals": true
+    }
+   }
+  ]
+ },
+ {
+  "name": "v5-M5: ?shape=wedge at 390x844, wave 12 settled + one squad \u2014 the reaction gap (45% of the playfield above the ship) holds",
+  "viewport": "phone",
+  "query": "scene=Game&wave=12&shape=wedge&seed=3&god=1&tutorial=0",
+  "steps": [
+   {
+    "name": "the wedge formation launched (32 enemies)",
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 30",
+    "timeout": 15000
+   },
+   {
+    "name": "every enemy settled (no 'entering' members left)",
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.getChildren().every((e) => !e.active || e.state !== 'entering')",
+    "timeout": 15000
+   },
+   {
+    "name": "kill 24 \u2014 the standing formation hits the 40% squad trigger",
+    "eval": "window.game.scene.getScene('Game').debugKillN(24)",
+    "expect": {
+     "gte": 20
+    }
+   },
+   {
+    "name": "squad 1 flew in and arrived (no squad members still entering)",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const sq = g.enemies.group.getChildren().filter((e) => e.active && e.squad); return sq.length > 0 && sq.every((e) => e.state !== 'entering'); })()",
+    "timeout": 20000
+   },
+   {
+    "name": "v5-M5: the gap between the lowest SETTLED enemy and the ship's row is >= 45% of the playfield height (squad row included)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const f = g.playfield; const shipY = g.player.sprite.y; const ys = g.enemies.group.getChildren().filter((e) => e.active && (e.state === 'formation' || e.state === 'hovering')).map((e) => e.y); return shipY - Math.max(...ys) >= 0.45 * f.height - 0.5; })()",
+    "expect": {
+     "equals": true
+    }
+   }
+  ]
+ },
+ {
+  "name": "v5-M5: ?shape=wedge at 844x390, wave 12 settled + one squad \u2014 the reaction gap (45% of the playfield above the ship) holds",
+  "viewport": "phone-landscape",
+  "query": "scene=Game&wave=12&shape=wedge&seed=3&god=1&tutorial=0",
+  "steps": [
+   {
+    "name": "the wedge formation launched (36 enemies)",
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 30",
+    "timeout": 15000
+   },
+   {
+    "name": "every enemy settled (no 'entering' members left)",
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.getChildren().every((e) => !e.active || e.state !== 'entering')",
+    "timeout": 15000
+   },
+   {
+    "name": "kill 24 \u2014 the standing formation hits the 40% squad trigger",
+    "eval": "window.game.scene.getScene('Game').debugKillN(24)",
+    "expect": {
+     "gte": 20
+    }
+   },
+   {
+    "name": "squad 1 flew in and arrived (no squad members still entering)",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const sq = g.enemies.group.getChildren().filter((e) => e.active && e.squad); return sq.length > 0 && sq.every((e) => e.state !== 'entering'); })()",
+    "timeout": 20000
+   },
+   {
+    "name": "v5-M5: the gap between the lowest SETTLED enemy and the ship's row is >= 45% of the playfield height (squad row included)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const f = g.playfield; const shipY = g.player.sprite.y; const ys = g.enemies.group.getChildren().filter((e) => e.active && (e.state === 'formation' || e.state === 'hovering')).map((e) => e.y); return shipY - Math.max(...ys) >= 0.45 * f.height - 0.5; })()",
+    "expect": {
+     "equals": true
+    }
+   }
+  ]
+ },
+ {
+  "name": "v5-M5: ?shape=pillars at 390x844, wave 12 settled + one squad \u2014 the reaction gap (45% of the playfield above the ship) holds",
+  "viewport": "phone",
+  "query": "scene=Game&wave=12&shape=pillars&seed=3&god=1&tutorial=0",
+  "steps": [
+   {
+    "name": "the pillars formation launched (32 enemies)",
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 30",
+    "timeout": 15000
+   },
+   {
+    "name": "every enemy settled (no 'entering' members left)",
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.getChildren().every((e) => !e.active || e.state !== 'entering')",
+    "timeout": 15000
+   },
+   {
+    "name": "kill 24 \u2014 the standing formation hits the 40% squad trigger",
+    "eval": "window.game.scene.getScene('Game').debugKillN(24)",
+    "expect": {
+     "gte": 20
+    }
+   },
+   {
+    "name": "squad 1 flew in and arrived (no squad members still entering)",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const sq = g.enemies.group.getChildren().filter((e) => e.active && e.squad); return sq.length > 0 && sq.every((e) => e.state !== 'entering'); })()",
+    "timeout": 20000
+   },
+   {
+    "name": "v5-M5: the gap between the lowest SETTLED enemy and the ship's row is >= 45% of the playfield height (squad row included)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const f = g.playfield; const shipY = g.player.sprite.y; const ys = g.enemies.group.getChildren().filter((e) => e.active && (e.state === 'formation' || e.state === 'hovering')).map((e) => e.y); return shipY - Math.max(...ys) >= 0.45 * f.height - 0.5; })()",
+    "expect": {
+     "equals": true
+    }
+   }
+  ]
+ },
+ {
+  "name": "v5-M5: ?shape=pillars at 844x390, wave 12 settled + one squad \u2014 the reaction gap (45% of the playfield above the ship) holds",
+  "viewport": "phone-landscape",
+  "query": "scene=Game&wave=12&shape=pillars&seed=3&god=1&tutorial=0",
+  "steps": [
+   {
+    "name": "the pillars formation launched (36 enemies)",
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 30",
+    "timeout": 15000
+   },
+   {
+    "name": "every enemy settled (no 'entering' members left)",
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.getChildren().every((e) => !e.active || e.state !== 'entering')",
+    "timeout": 15000
+   },
+   {
+    "name": "kill 24 \u2014 the standing formation hits the 40% squad trigger",
+    "eval": "window.game.scene.getScene('Game').debugKillN(24)",
+    "expect": {
+     "gte": 20
+    }
+   },
+   {
+    "name": "squad 1 flew in and arrived (no squad members still entering)",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const sq = g.enemies.group.getChildren().filter((e) => e.active && e.squad); return sq.length > 0 && sq.every((e) => e.state !== 'entering'); })()",
+    "timeout": 20000
+   },
+   {
+    "name": "v5-M5: the gap between the lowest SETTLED enemy and the ship's row is >= 45% of the playfield height (squad row included)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const f = g.playfield; const shipY = g.player.sprite.y; const ys = g.enemies.group.getChildren().filter((e) => e.active && (e.state === 'formation' || e.state === 'hovering')).map((e) => e.y); return shipY - Math.max(...ys) >= 0.45 * f.height - 0.5; })()",
+    "expect": {
+     "equals": true
+    }
+   }
+  ]
+ },
+ {
+  "name": "v5-M5: ?shape=stagger at 390x844, wave 12 settled + one squad \u2014 the reaction gap (45% of the playfield above the ship) holds",
+  "viewport": "phone",
+  "query": "scene=Game&wave=12&shape=stagger&seed=3&god=1&tutorial=0",
+  "steps": [
+   {
+    "name": "the stagger formation launched (32 enemies)",
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 30",
+    "timeout": 15000
+   },
+   {
+    "name": "every enemy settled (no 'entering' members left)",
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.getChildren().every((e) => !e.active || e.state !== 'entering')",
+    "timeout": 15000
+   },
+   {
+    "name": "kill 24 \u2014 the standing formation hits the 40% squad trigger",
+    "eval": "window.game.scene.getScene('Game').debugKillN(24)",
+    "expect": {
+     "gte": 20
+    }
+   },
+   {
+    "name": "squad 1 flew in and arrived (no squad members still entering)",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const sq = g.enemies.group.getChildren().filter((e) => e.active && e.squad); return sq.length > 0 && sq.every((e) => e.state !== 'entering'); })()",
+    "timeout": 20000
+   },
+   {
+    "name": "v5-M5: the gap between the lowest SETTLED enemy and the ship's row is >= 45% of the playfield height (squad row included)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const f = g.playfield; const shipY = g.player.sprite.y; const ys = g.enemies.group.getChildren().filter((e) => e.active && (e.state === 'formation' || e.state === 'hovering')).map((e) => e.y); return shipY - Math.max(...ys) >= 0.45 * f.height - 0.5; })()",
+    "expect": {
+     "equals": true
+    }
+   }
+  ]
+ },
+ {
+  "name": "v5-M5: ?shape=stagger at 844x390, wave 12 settled + one squad \u2014 the reaction gap (45% of the playfield above the ship) holds",
+  "viewport": "phone-landscape",
+  "query": "scene=Game&wave=12&shape=stagger&seed=3&god=1&tutorial=0",
+  "steps": [
+   {
+    "name": "the stagger formation launched (36 enemies)",
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 30",
+    "timeout": 15000
+   },
+   {
+    "name": "every enemy settled (no 'entering' members left)",
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.getChildren().every((e) => !e.active || e.state !== 'entering')",
+    "timeout": 15000
+   },
+   {
+    "name": "kill 24 \u2014 the standing formation hits the 40% squad trigger",
+    "eval": "window.game.scene.getScene('Game').debugKillN(24)",
+    "expect": {
+     "gte": 20
+    }
+   },
+   {
+    "name": "squad 1 flew in and arrived (no squad members still entering)",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const sq = g.enemies.group.getChildren().filter((e) => e.active && e.squad); return sq.length > 0 && sq.every((e) => e.state !== 'entering'); })()",
+    "timeout": 20000
+   },
+   {
+    "name": "v5-M5: the gap between the lowest SETTLED enemy and the ship's row is >= 45% of the playfield height (squad row included)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const f = g.playfield; const shipY = g.player.sprite.y; const ys = g.enemies.group.getChildren().filter((e) => e.active && (e.state === 'formation' || e.state === 'hovering')).map((e) => e.y); return shipY - Math.max(...ys) >= 0.45 * f.height - 0.5; })()",
+    "expect": {
+     "equals": true
+    }
+   }
+  ]
+ },
+ {
+  "name": "v5-M5: ?shape=pillars on a 390px phone \u2014 FOUR pillar columns (2 per side, 8 each) at the very field edges, compressed into the reaction band",
+  "viewport": "phone",
+  "query": "scene=Game&wave=12&shape=pillars&seed=3&god=1&tutorial=0",
+  "steps": [
+   {
+    "name": "the 4x8 pillar wave launched",
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 32",
+    "timeout": 15000
+   },
+   {
+    "name": "every enemy settled (no 'entering' members left)",
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.getChildren().every((e) => !e.active || e.state !== 'entering')",
+    "timeout": 15000
+   },
+   {
+    "name": "four distinct columns of 8 (clustered on the settled slot x, sway ignored)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const xs = g.enemies.group.getChildren().filter((e) => e.active).map((e) => e.baseX).sort((a, b) => a - b); const clusters = []; for (const x of xs) { const c = clusters[clusters.length - 1]; if (c && x - c[c.length - 1] <= 30) c.push(x); else clusters.push([x]); } return [clusters.length, clusters.map((c) => c.length).join(',')]; })()",
+    "expect": {
+     "equals": [
+      4,
+      "8,8,8,8"
+     ]
+    }
+   },
+   {
+    "name": "the outer columns hug the edges: within 15..45px of each field edge (26px inset + sway)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const f = g.playfield; const xs = g.enemies.group.getChildren().filter((e) => e.active).map((e) => e.baseX); const lo = Math.min(...xs); const hi = Math.max(...xs); return Math.min(lo - f.x, f.right - hi); })()",
+    "expect": {
+     "gte": 15
+    }
+   },
+   {
+    "name": "...and not further inside than 45px",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const f = g.playfield; const xs = g.enemies.group.getChildren().filter((e) => e.active).map((e) => e.baseX); const lo = Math.min(...xs); const hi = Math.max(...xs); return Math.max(lo - f.x, f.right - hi); })()",
+    "expect": {
+     "lte": 45
+    }
+   },
+   {
+    "name": "v5-M5: the pillar bottoms respect the reaction gap too",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const f = g.playfield; const ys = g.enemies.group.getChildren().filter((e) => e.active).map((e) => e.baseY); return g.player.sprite.y - Math.max(...ys) >= 0.45 * f.height - 0.5; })()",
+    "expect": {
+     "equals": true
+    }
+   }
+  ]
+ }
+]

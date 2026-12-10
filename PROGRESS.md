@@ -1,7 +1,28 @@
 # PROGRESS
 
-**Where I am (updated after every milestone):** M1–M4 done. Next: M5
-(fair on phones — the pillar fix) per DESIGN.md "v5-M5".
+**Where I am (updated after every milestone):** M1–M5 done. Next: M6
+(sound: fixed SFX + wave end, richer engine, arrangements) — three worker
+tasks, then the M6 checkpoint FULL SUITE.
+
+## M5 — fair on phones, the pillar fix (DONE)
+
+- Reaction gap (DESIGN v5-M5): lowest formation slot AND squad rows stay
+  ≥45% of the playfield height above the ship (`reactionGapMinY` in
+  src/logic/playfield.js); all four shapes clamp; pillars compress.
+- Portrait pillars (playfield display width <500 px — the canvas is EXPAND
+  so GAME width never drops below 540; `playfieldDisplayWidth` in
+  src/ui/viewport.js keys the split off the CSS rect): 2 columns per side
+  at the very edges, rows compressed into the top band.
+- widthScale = clamp(w/540, 0.55, 1): dive-fire and sniper intervals
+  ×1/ws, diver cap max(1, round(maxDivers×ws)); waveConfig (M3) untouched.
+- `?shape=` already existed (v3-M8) and is in the README — verified.
+- Reviewer: all areas pass; one cosmetic note left (sniper FIRST shot
+  delay not width-scaled — cadence only, not density).
+- Checks: 631 unit tests (+14 m5fair); new tests/e2e/m5-fair.json 9/9;
+  full suite 226/227 (the 1 fail was a Chrome startup flake, exit 3;
+  wave-seed passed 5/5 on retry). variety.json updated for the intended
+  4-column/interval behavior. Pillars 390×844 before/after screenshotted
+  and looked at: before pinched to ~y600, after leaves a clear gap.
 
 ## M4 — upgrades that reward flipping (DONE)
 

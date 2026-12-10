@@ -3,6 +3,8 @@
 // it (extracted from src/scenes/Game.js — M2 split).
 import { pickDiveCandidates, DIVE_PATTERNS,
   DIVE_PATTERN_FIRST_WAVE } from '../../logic/dive.js';
+import { effectiveDiverCap } from '../../logic/playfield.js';
+import { playfieldDisplayWidth } from '../../ui/viewport.js';
 
 /**
  * Ask the pure scheduler whether some formation enemy dives this frame.
@@ -23,13 +25,17 @@ export function maybeStartDive(scene, time) {
   if (scene.tutorial && scene.tutorial.active) return;
   const alive = scene.enemies.group.getChildren().filter((e) => e.active);
   // v5-M3 simultaneous-diver cap (waveConfig.maxDivers: 1 / 2 / 3 / 4 at
-  // waves <8 / 8 / 16 / 25). Checked BEFORE the scheduler runs, so nothing
-  // is drawn while the cap holds (the ?seed= stream stays a function of the
-  // dive sequence, not the frame count). Splitlings (children) dive on
-  // their own one-shot paths and don't count; kamikaze dives DO (they are
-  // real dives). A pincer pair may momentarily push one past the cap —
-  // the pair is a single scheduling decision.
-  const maxDivers = scene.waveCfg.maxDivers ?? 1;
+  // waves <8 / 8 / 16 / 25), scaled by the v5-M5 widthScale so a phone
+  // never faces a desktop's diver count in a third of the width:
+  // effectiveCap = max(1, round(maxDivers * widthScale(width))). Checked
+  // BEFORE the scheduler runs, so nothing is drawn while the cap holds (the
+  // ?seed= stream stays a function of the dive sequence, not the frame
+  // count). Splitlings (children) dive on their own one-shot paths and
+  // don't count; kamikaze dives DO (they are real dives). A pincer pair may
+  // momentarily push one past the cap — the pair is a single scheduling
+  // decision.
+  const maxDivers = effectiveDiverCap(
+    scene.waveCfg.maxDivers ?? 1, playfieldDisplayWidth(scene));
   let diving = 0;
   for (const e of alive) {
     if (e.state === 'diving' && !e.child) diving++;

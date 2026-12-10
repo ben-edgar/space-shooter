@@ -13,7 +13,8 @@ import {
   splitlingDiveParams, SNIPER_COOLDOWN_MS,
   SNIPER_BULLET_SPEED, KAMIKAZE_SPEED,
 } from '../../logic/roster.js';
-import { playfieldOf } from '../../ui/viewport.js';
+import { playfieldOf, playfieldDisplayWidth } from '../../ui/viewport.js';
+import { widthScale } from '../../logic/playfield.js';
 import {
   DIVE_SWING_MIN, DIVE_SWING_JITTER, DIVE_MARGIN,
   RETURN_SPEED, TANK_SWING_FACTOR,
@@ -141,7 +142,11 @@ export function fireSniperShot(mgr, enemy, player, timeMs, fireMul = 1) {
   const bullet = mgr.enemyBullets.fire(
     enemy.x, fromY, v.vx, v.vy, { aimed: true, sigilHue: enemy.hue });
   if (bullet) {
-    enemy.nextShotAt = timeMs + SNIPER_COOLDOWN_MS / Math.max(0.1, fireMul);
+    // v5-M5: the sniper's fire interval stretches on narrow playfields
+    // (x 1/widthScale), like every other enemy fire schedule.
+    enemy.nextShotAt = timeMs + SNIPER_COOLDOWN_MS
+      / Math.max(0.1, fireMul)
+      / widthScale(playfieldDisplayWidth(mgr.scene));
   }
 }
 
