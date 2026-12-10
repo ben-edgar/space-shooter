@@ -347,12 +347,8 @@
     }
    },
    {
-    "name": "clear any overlay the wave-clear may have raised (Space confirms a card; otherwise it just fires harmlessly)",
-    "press": "Space"
-   },
-   {
-    "name": "the scene is back to unblocked gameplay before testing the recharge",
-    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return !g.upgradeScreen && g.waveCardStart === null && g.stoppingAt === null; })()",
+    "name": "unblock gameplay: the pulse may have wiped wave 1 and raised the upgrade card late — dismiss it whenever it appears (press 1 = pick first card), then wait for clear gameplay",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); if (g.upgradeScreen) {   window.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 49, which: 49, bubbles: true })); } return !g.upgradeScreen && g.waveCardStart === null && g.stoppingAt === null; })()",
     "timeout": 10000
    },
    {
@@ -365,7 +361,7 @@
     "press": "Z"
    },
    {
-    "name": "the recharged Z registers (polled \u2014 a fixed wait flaked under suite load)",
+    "name": "the recharged Z registers (polled — a fixed wait flaked under suite load)",
     "waitFor": "window.game.scene.getScene('Game').abilityUses === 2",
     "timeout": 3000
    }
@@ -438,7 +434,7 @@
   ]
  },
  {
-  "name": "abilities (touch, phone): the bottom-left \u2726 button fires the ability with a tap; a second tap within the cooldown does nothing",
+  "name": "abilities (touch, phone): the bottom-left ✦ button fires the ability with a tap; a second tap within the cooldown does nothing",
   "viewport": "phone",
   "query": "scene=Game&ship=whisper&touch=1&god=1&tutorial=0",
   "steps": [

@@ -131,7 +131,7 @@
  {
   "name": "M7 (v5-M2e updated): How To Play ENEMIES lists starters plus the MET types only — wrapped and paged (flinker + elite met)",
   "viewport": "small",
-  "query": "scene=Game&demo=1&wave=8&seed=1",
+  "query": "scene=HowTo",
   "steps": [
    {
     "wait": 800
@@ -141,13 +141,13 @@
     "timeout": 2000
    },
    {
-    "name": "page 1 lists the starters first and the wrapped FLINKER line (v5-M2e wraps at 32 chars)",
-    "eval": "(() => { const lines = window.game.scene.getScene('HowTo').enemiesTexts.map((t) => t.text); const joined = lines.join('|'); return [lines[0].startsWith('DIVER'), joined.includes('FLINKER — IT FLIPS HUE.'), lines.length]; })()",
+    "name": "page 1 is a full page of wrapped lines, starters first (v5-M2e wraps at 32 chars, 8 lines per page)",
+    "eval": "(() => { const h = window.game.scene.getScene('HowTo'); return [h.enemyPages.length, h.enemiesTexts.length, h.enemyPages[0][0].startsWith('DIVER')]; })()",
     "expect": {
      "equals": [
-      true,
-      true,
-      8
+      2,
+      8,
+      true
      ]
     }
    },
@@ -156,10 +156,11 @@
     "press": "ArrowRight"
    },
    {
-    "eval": "(() => { const h = window.game.scene.getScene('HowTo'); return [h.enemyPageIndex, h.enemiesTexts.map((t) => t.text).join('|').includes(\"ELITE — TOUGHER AND FASTER.\")]; })()",
+    "eval": "(() => { const h = window.game.scene.getScene('HowTo'); const joined = h.enemiesTexts.map((t) => t.text).join('|'); return [h.enemyPageIndex, joined.includes('FLINKER — IT FLIPS HUE.'), joined.includes('ELITE — TOUGHER AND FASTER.')]; })()",
     "expect": {
      "equals": [
       1,
+      true,
       true
      ]
     }
@@ -172,16 +173,22 @@
     }
    },
    {
-    "name": "wrapping keeps every visual line inside the 540 px base (no edge overflow)",
-    "eval": "(() => { const h = window.game.scene.getScene('HowTo'); const n = h.enemyPages.length; const bad = []; for (let i = 0; i < n; i++) { h.enemyPageIndex = i; h.refreshEnemyPage(); for (const t of h.enemiesTexts) { if (t.x - t.width / 2 < 0 || t.x + t.width / 2 > 540) bad.push(t.text); } } return bad; })()",
+    "name": "every visual line sits inside the 540 px base (canvas coords offset by the base) and the whole section clears the TUTORIAL button",
+    "eval": "(() => { const h = window.game.scene.getScene('HowTo'); const canvasW = window.game.scale.canvas.width; const bx = Math.max(0, Math.floor((canvasW - 540) / 2)); const bad = []; const n = h.enemyPages.length; let lowest = -Infinity; for (let i = 0; i < n; i++) { h.enemyPageIndex = i; h.refreshEnemyPage();  for (const t of h.enemiesTexts) {   if (t.x - t.width / 2 < bx || t.x + t.width / 2 > bx + 540) bad.push(t.text);   lowest = Math.max(lowest, t.y + t.height / 2); }  lowest = Math.max(lowest, h.enemiesPageText.y + h.enemiesPageText.height / 2); } const tutorialTop = h.tutorialButton.y - h.tutorialButton.height / 2; return [bad, lowest < tutorialTop]; })()",
     "expect": {
-     "equals": []
+     "equals": [
+      [],
+      true
+     ]
     }
    },
    {
     "shot": "shots/e2e-m7-howto-enemies.png"
    }
-  ]
+  ],
+  "storage": {
+   "huebreaker.save.v2": "{\"version\":3,\"metEnemies\":[\"flinker\",\"elite\"]}"
+  }
  },
  {
   "name": "M7: How To Play ENEMIES lists starters plus the MET types only (flinker + elite met)",
@@ -199,13 +206,14 @@
     "timeout": 2000
    },
    {
-    "eval": "(() => { const lines = window.game.scene.getScene('HowTo').enemiesTexts.map((t) => t.text); return [lines.length, window.game.scene.getScene('HowTo').enemyPages.length, lines.some((l) => l.startsWith('FLINKER') || l.startsWith('GUARDIAN') || l.startsWith('MINER') || l.startsWith('ELITE')), lines.some((l) => l.startsWith('DIVER'))]; })()",
+    "name": "the met flinker + elite lines AND the starters are in the section (across its pages), and not the unmet ones",
+    "eval": "(() => { const h = window.game.scene.getScene('HowTo'); const all = h.enemyPages.flat().join('|'); return [h.enemyPages.length, all.includes('FLINKER — IT FLIPS HUE. SHOOT ON'), all.includes('ELITE — TOUGHER AND FASTER.'), all.includes('GUARDIAN') || all.includes('MINER')]; })()",
     "expect": {
      "equals": [
-      6,
-      1,
-      false,
-      true
+      2,
+      true,
+      true,
+      false
      ]
     }
    }
@@ -224,11 +232,12 @@
     "timeout": 2000
    },
    {
-    "eval": "(() => { const lines = window.game.scene.getScene('HowTo').enemiesTexts.map((t) => t.text); return [lines.length, lines.some((l) => l.startsWith('FLINKER') || l.startsWith('GUARDIAN') || l.startsWith('MINER') || l.startsWith('ELITE')), lines.some((l) => l.startsWith('DIVER'))]; })()",
+    "eval": "(() => { const h = window.game.scene.getScene('HowTo'); const all = h.enemyPages.flat().join('|'); return [h.enemyPages.length, all.includes('FLINKER') || all.includes('GUARDIAN') || all.includes('MINER') || all.includes('ELITE'), h.enemyPages[0][0].startsWith('DIVER'), all.includes('SPLITLINGS')]; })()",
     "expect": {
      "equals": [
-      6,
+      2,
       false,
+      true,
       true
      ]
     }
