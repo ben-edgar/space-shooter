@@ -131,9 +131,9 @@
   ]
  },
  {
-  "name": "v4-M9: Settings renders the VIBRATION row when navigator.vibrate exists — stub, open Settings from Title, toggle it, verify persistence",
+  "name": "v5-M2h: Settings renders the VIBRATION row only on TOUCH devices with navigator.vibrate — stub + touch, open Settings from Title, row flips OFF and persists",
   "viewport": "phone",
-  "query": "scene=Title",
+  "query": "scene=Title&touch=1",
   "steps": [
    {
     "wait": 800
@@ -185,6 +185,114 @@
    },
    {
     "shot": "shots/e2e-haptics-settings-off.png"
+   }
+  ]
+ },
+ {
+  "name": "v5-M2h: VIBRATION OFF from Pause → Settings applies MID-RUN (the very next ability buzz is silenced, no new run needed)",
+  "viewport": "phone",
+  "mobile": true,
+  "query": "scene=Game&ship=whisper&god=1&seed=7&tutorial=0&touch=1",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').waveCardStart === null",
+    "timeout": 10000
+   },
+   {
+    "name": "stub the Vibration API and prove the run STARTS with it on",
+    "eval": "(() => { window.__vibes = []; navigator.vibrate = (p) => { window.__vibes.push(p); return true; }; const g = window.game.scene.getScene('Game'); return [g.hapticsEnabled, g.abilityReadyAt <= g.time.now]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "ability buzzes once",
+    "press": "Z"
+   },
+   {
+    "eval": "window.__vibes.length",
+    "expect": {
+     "equals": 1
+    }
+   },
+   {
+    "name": "pause (P) and open SETTINGS from the pause menu the way a player does",
+    "press": "P"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').gamePaused === true",
+    "timeout": 3000
+   },
+   {
+    "tapObject": "window.game.scene.getScene('Game').pauseOverlay.rows[1].hit"
+   },
+   {
+    "waitFor": "window.game.scene.isActive('Settings')",
+    "timeout": 3000
+   },
+   {
+    "name": "flip VIBRATION OFF — the RUNNING run's flag flips with it (the screen says APPLIES RIGHT AWAY)",
+    "tapObject": "window.game.scene.getScene('Settings').vibrationHit"
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const s = window.game.scene.getScene('Settings'); return [g.hapticsEnabled, s.vibrationText.text, JSON.parse(localStorage.getItem('huebreaker.save.v2')).settings.vibration]; })()",
+    "expect": {
+     "equals": [
+      false,
+      "OFF",
+      false
+     ]
+    }
+   },
+   {
+    "name": "back out and resume",
+    "eval": "window.game.scene.getScene('Settings').goBack(); true",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "waitFor": "window.game.scene.isActive('Settings') === false",
+    "timeout": 3000
+   },
+   {
+    "press": "P"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').gamePaused === false",
+    "timeout": 3000
+   },
+   {
+    "name": "next ability use does NOT buzz (same run — pre-fix it waited for the next run)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); g.debugAbilityRecharge(); return true; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "press": "Z"
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.abilityUses, window.__vibes.length]; })()",
+    "expect": {
+     "equals": [
+      2,
+      1
+     ]
+    }
+   },
+   {
+    "name": "...and the row's note says it applies right away",
+    "eval": "window.game.scene.getScene('Settings').vibrationSub.text",
+    "expect": {
+     "equals": "APPLIES RIGHT AWAY"
+    }
    }
   ]
  }

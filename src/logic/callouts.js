@@ -144,3 +144,79 @@ export function enemySectionLines(metEnemies) {
   }
   return lines;
 }
+// --- v5-M2e: the How To Play ENEMIES section fits at every size ------------------
+//
+// The section used to center 42-character lines at ±140 px (past the edge
+// on 540-wide screens) and stack up to ten rows into the TUTORIAL button's
+// hit zone. M7 adds four more enemy types, so the section now WRAPS each
+// line to a column-width budget and PAGINATES: at most HOWTO_ENEMY_PAGE_LINES
+// visual lines per page, laid out in two columns by the scene.
+
+/** Max characters per visual enemy line (11px monospace ≈ 6.6px/char →
+ *  ~211 px, so a ±130 px column stays clear of the 540 px edges). */
+export const HOWTO_ENEMY_MAX_CHARS = 32;
+
+/** Visual lines per ENEMIES page (the scene lays them out 2 columns × 4 rows). */
+export const HOWTO_ENEMY_PAGE_LINES = 8;
+
+/**
+ * Word-boundary wrap: split `text` into chunks of at most `maxChars`
+ * characters. A single word longer than the budget is kept whole (it can
+ * only be an em-dash fragment) — the budget is generous enough that real
+ * lines never need it. Pure — tested.
+ * @param {string} text
+ * @param {number} maxChars
+ * @returns {string[]}
+ */
+export function wrapEnemyLine(text, maxChars = HOWTO_ENEMY_MAX_CHARS) {
+  const line = typeof text === 'string' ? text : '';
+  if (line.length <= maxChars) return line ? [line] : [];
+  const words = line.split(' ');
+  const out = [];
+  let cur = '';
+  for (const w of words) {
+    if (cur === '') cur = w;
+    else if ((`${cur} ${w}`).length <= maxChars) cur += ` ${w}`;
+    else { out.push(cur); cur = w; }
+  }
+  if (cur !== '') out.push(cur);
+  return out;
+}
+
+/**
+ * The ENEMIES section as PAGES of wrapped visual lines: every line of
+ * enemySectionLines(metEnemies) wrapped to maxChars, chunked into pages of
+ * at most perPage visual lines. An empty met list still lists the starters
+ * (enemySectionLines' rule). Pure — tested.
+ * @param {*} metEnemies a save's metEnemies value
+ * @param {{maxChars?: number, perPage?: number}} [opts]
+ * @returns {string[][]} one array of lines per page (>= 1 page always)
+ */
+export function enemySectionPages(metEnemies, opts = {}) {
+  const maxChars = Number.isFinite(opts.maxChars) && opts.maxChars > 0
+    ? Math.floor(opts.maxChars) : HOWTO_ENEMY_MAX_CHARS;
+  const perPage = Number.isFinite(opts.perPage) && opts.perPage > 0
+    ? Math.floor(opts.perPage) : HOWTO_ENEMY_PAGE_LINES;
+  const wrapped = [];
+  for (const line of enemySectionLines(metEnemies)) {
+    wrapped.push(...wrapEnemyLine(line, maxChars));
+  }
+  const pages = [];
+  for (let i = 0; i < wrapped.length; i += perPage) {
+    pages.push(wrapped.slice(i, i + perPage));
+  }
+  return pages.length > 0 ? pages : [[]];
+}
+
+/**
+ * The visual lines of page `index` (hostile indexes wrap into range; a
+ * single-page section always answers page 0). Pure — tested.
+ * @param {string[][]} pages enemySectionPages() output
+ * @param {number} index
+ * @returns {string[]}
+ */
+export function enemyPageAt(pages, index) {
+  const list = Array.isArray(pages) && pages.length > 0 ? pages : [[]];
+  const n = Number.isFinite(index) ? Math.floor(index) : 0;
+  return list[((n % list.length) + list.length) % list.length];
+}

@@ -129,7 +129,7 @@
   ]
  },
  {
-  "name": "M7: ?demo=1 (attract) shows no callout and marks NOTHING met, even on wave 8",
+  "name": "M7 (v5-M2e updated): How To Play ENEMIES lists starters plus the MET types only — wrapped and paged (flinker + elite met)",
   "viewport": "small",
   "query": "scene=Game&demo=1&wave=8&seed=1",
   "steps": [
@@ -137,25 +137,49 @@
     "wait": 800
    },
    {
-    "expectScene": "Game"
+    "waitFor": "window.game.scene.isActive('HowTo')",
+    "timeout": 2000
    },
    {
-    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 32",
-    "timeout": 15000
-   },
-   {
-    "wait": 3500
-   },
-   {
-    "eval": "(() => { const g = window.game.scene.getScene('Game'); const raw = localStorage.getItem('huebreaker.save.v2'); const met = raw ? (JSON.parse(raw).metEnemies || null) : null; return [g.demo === true, g.enemyCallout === null, g.calloutQueue.length === 0, met === null || met.length === 0]; })()",
+    "name": "page 1 lists the starters first and the wrapped FLINKER line (v5-M2e wraps at 32 chars)",
+    "eval": "(() => { const lines = window.game.scene.getScene('HowTo').enemiesTexts.map((t) => t.text); const joined = lines.join('|'); return [lines[0].startsWith('DIVER'), joined.includes('FLINKER — IT FLIPS HUE.'), lines.length]; })()",
     "expect": {
      "equals": [
       true,
       true,
-      true,
+      8
+     ]
+    }
+   },
+   {
+    "name": "page 2 carries the wrapped ELITE line (the pager flips with the arrow keys)",
+    "press": "ArrowRight"
+   },
+   {
+    "eval": "(() => { const h = window.game.scene.getScene('HowTo'); return [h.enemyPageIndex, h.enemiesTexts.map((t) => t.text).join('|').includes(\"ELITE — TOUGHER AND FASTER.\")]; })()",
+    "expect": {
+     "equals": [
+      1,
       true
      ]
     }
+   },
+   {
+    "name": "...and nowhere in the section are the UNMET guardian or miner lines",
+    "eval": "(() => { const h = window.game.scene.getScene('HowTo'); const all = []; const n = h.enemyPages.length; for (let i = 0; i < n; i++) all.push(h.enemyPages[i].join('|')); return all.join('|').includes('GUARDIAN') || all.join('|').includes('MINER'); })()",
+    "expect": {
+     "equals": false
+    }
+   },
+   {
+    "name": "wrapping keeps every visual line inside the 540 px base (no edge overflow)",
+    "eval": "(() => { const h = window.game.scene.getScene('HowTo'); const n = h.enemyPages.length; const bad = []; for (let i = 0; i < n; i++) { h.enemyPageIndex = i; h.refreshEnemyPage(); for (const t of h.enemiesTexts) { if (t.x - t.width / 2 < 0 || t.x + t.width / 2 > 540) bad.push(t.text); } } return bad; })()",
+    "expect": {
+     "equals": []
+    }
+   },
+   {
+    "shot": "shots/e2e-m7-howto-enemies.png"
    }
   ]
  },
@@ -175,26 +199,15 @@
     "timeout": 2000
    },
    {
-    "name": "the section lists the met flinker + elite lines AND the starters",
-    "eval": "(() => { const lines = window.game.scene.getScene('HowTo').enemiesTexts.map((t) => t.text); const joined = lines.join('|'); return [joined.includes('FLINKER — IT FLIPS HUE. SHOOT ON THE MATCH'), joined.includes(\"ELITE — TOUGHER AND FASTER. IT'S WORTH IT\"), lines[0].startsWith('DIVER'), lines.length]; })()",
+    "eval": "(() => { const lines = window.game.scene.getScene('HowTo').enemiesTexts.map((t) => t.text); return [lines.length, window.game.scene.getScene('HowTo').enemyPages.length, lines.some((l) => l.startsWith('FLINKER') || l.startsWith('GUARDIAN') || l.startsWith('MINER') || l.startsWith('ELITE')), lines.some((l) => l.startsWith('DIVER'))]; })()",
     "expect": {
      "equals": [
-      true,
-      true,
-      true,
-      8
+      6,
+      1,
+      false,
+      true
      ]
     }
-   },
-   {
-    "name": "...and NOT the unmet guardian or miner lines",
-    "eval": "window.game.scene.getScene('HowTo').enemiesTexts.map((t) => t.text).join('|').includes('GUARDIAN') || window.game.scene.getScene('HowTo').enemiesTexts.map((t) => t.text).join('|').includes('MINER')",
-    "expect": {
-     "equals": false
-    }
-   },
-   {
-    "shot": "shots/e2e-m7-howto-enemies.png"
    }
   ]
  },

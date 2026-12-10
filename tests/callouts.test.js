@@ -10,6 +10,7 @@ import {
   STARTER_ENEMY_IDS, CALLOUT_ORDER, KNOWN_MET_IDS,
   sanitizeMetEnemies, isMet, markMet, calloutKeyFor, enemyLineFor,
   enemySectionLines,
+  wrapEnemyLine, enemySectionPages, enemyPageAt,
 } from '../src/logic/callouts.js';
 import { ENEMY_TYPES, ENEMY_STATS } from '../src/logic/enemyTypes.js';
 
@@ -140,4 +141,37 @@ test('enemySectionLines: starters always, met non-starters in order', () => {
   a.push('BOGUS');
   assert.deepEqual(enemySectionLines(['miner']).length,
     starters.length + 1);
+});
+// --- v5-M2e: the How To Play ENEMIES section wraps and paginates ------------------
+
+test('wrapEnemyLine: short lines pass through, long ones wrap on word boundaries', () => {
+  assert.deepEqual(wrapEnemyLine('TANK — ARMORED. TAKES EXTRA HITS', 32),
+    ['TANK — ARMORED. TAKES EXTRA HITS']);
+  assert.deepEqual(
+    wrapEnemyLine('FLINKER — IT FLIPS HUE. SHOOT ON THE MATCH', 32),
+    ['FLINKER — IT FLIPS HUE. SHOOT ON', 'THE MATCH']);
+  assert.deepEqual(wrapEnemyLine('', 32), []);
+  assert.deepEqual(wrapEnemyLine(null, 32), []);
+});
+
+test('enemySectionPages: starters + met lines wrap into pages of at most 8', () => {
+  const fresh = enemySectionPages([]);
+  assert.ok(fresh.length >= 1);
+  assert.ok(fresh[0].length <= 8);
+  assert.ok(fresh[0].some((l) => l.startsWith('DIVER')));
+  // Every visual line respects the column budget.
+  for (const page of enemySectionPages(KNOWN_MET_IDS)) {
+    for (const line of page) {
+      assert.ok(line.length <= 32, `line over budget: ${line}`);
+    }
+  }
+});
+
+test('enemyPageAt wraps hostile indexes into range', () => {
+  const pages = [['a'], ['b'], ['c']];
+  assert.deepEqual(enemyPageAt(pages, 0), ['a']);
+  assert.deepEqual(enemyPageAt(pages, 3), ['a']);
+  assert.deepEqual(enemyPageAt(pages, -1), ['c']);
+  assert.deepEqual(enemyPageAt(pages, undefined), ['a']);
+  assert.deepEqual(enemyPageAt([], 0), []);
 });

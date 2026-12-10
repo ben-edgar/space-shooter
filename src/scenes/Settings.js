@@ -25,10 +25,12 @@
 //   never colour-only. save.settings.colorblind, next run.
 // - REDUCED FLASHING ON/OFF (v3-M11): no camera flashes and shakes clamped
 //   to ≤30%. save.settings.reducedFlash, next run.
-// - VIBRATION ON/OFF (v4-M9): navigator.vibrate pulses on ability use/ready,
-//   life lost and boss kill. save.settings.vibration, next run. The row is
-//   only RENDERED where 'vibrate' in navigator (headless/desktop Chrome has
-//   no Vibration API → five rows, exactly as before).
+// - VIBRATION ON/OFF (v4-M9, v5-M2h): navigator.vibrate pulses on ability
+//   use/ready, life lost and boss kill. save.settings.vibration — applies
+//   IMMEDIATELY (the running run's flag is updated on every toggle), noted
+//   on screen. The row is only RENDERED on TOUCH devices that have
+//   navigator.vibrate (desktop Chrome has the function but nothing can
+//   vibrate — a dead control there): five rows everywhere else.
 //
 // e2e seams: this.save, this.cursor, this.volumePercentText,
 // this.musicPercentText, this.shakeText, this.colorblindText,
@@ -52,6 +54,7 @@ import {
   setShakeStrengthInSave, setColorblindInSave, setReducedFlashInSave,
   setVibrationInSave,
 } from '../logic/settings.js';
+import { shouldShowVibrationRow } from '../logic/haptics.js';
 import Starfield from '../entities/Starfield.js';
 
 const DEPTH = 40; // overlay scenes paint above every other scene
@@ -79,13 +82,16 @@ export default class Settings extends Phaser.Scene {
     initMusic();
     setTrack(trackForScene('Settings'));
     this.touch = isTouchDevice();
-    // v4-M9: the VIBRATION row exists only where the browser has the
-    // Vibration API; everywhere else this screen keeps its five rows and
-    // the save's settings.vibration stays an inert (feature-gated) flag.
-    // NOTE: headless/desktop Chrome DOES expose navigator.vibrate (a no-op
-    // on desktop), so the six-row layout is the common one in tests.
-    this.vibrateSupported = typeof navigator !== 'undefined'
-      && 'vibrate' in navigator;
+    // v4-M9 / v5-M2h: the VIBRATION row exists only on TOUCH devices with
+    // the Vibration API (shouldShowVibrationRow, pure): desktop Chrome
+    // exposes navigator.vibrate but nothing can ever vibrate, so the row
+    // would be a dead control there. Everywhere else this screen keeps its
+    // five rows and the save's settings.vibration stays an inert
+    // (feature-gated) flag.
+    this.vibrateSupported = shouldShowVibrationRow({
+      vibrate: typeof navigator !== 'undefined' && 'vibrate' in navigator,
+      touch: this.touch,
+    });
     this.rowCount = this.vibrateSupported ? 6 : 5;
     this.storage = browserStorage();
     this.save = loadSave(this.storage);
@@ -217,6 +223,12 @@ export default class Settings extends Phaser.Scene {
         fontFamily: 'monospace', fontSize: '17px', fontStyle: 'bold',
         color: '#22e6ff',
       }).setOrigin(0.5).setDepth(DEPTH + 2);
+      // v5-M2h: the row applies MID-RUN (the running Game's flag is updated
+      // on every toggle), so the screen says so — the other rows still ride
+      // the NEXT run.
+      this.vibrationSub = this.add.text(0, 0, 'APPLIES RIGHT AWAY', {
+        fontFamily: 'monospace', fontSize: '10px', color: '#9aa0b4',
+      }).setOrigin(0.5).setDepth(DEPTH + 2);
       this.vibrationHit = this.add.zone(0, 0, TRACK_WIDTH, 52)
         .setDepth(DEPTH + 4).setInteractive({ useHandCursor: true });
       this.vibrationHit.on('pointerdown', () => {
@@ -338,11 +350,19 @@ export default class Settings extends Phaser.Scene {
     this.refresh();
   }
 
-  /** Flip the VIBRATION flag (v4-M9): persist, re-render (next run). */
+  /** Flip the VIBRATION flag (v4-M9): persist, re-render, and — v5-M2h —
+   *  apply it to the RUNNING run right away (no more waiting for the next
+   *  run; the pause menu's Settings is exactly where players toggle it). */
   toggleVibration() {
     this.save = setVibrationInSave(this.save,
       !this.save.settings.vibration);
     saveGame(this.storage, this.save);
+    const on = this.save.settings.vibration === true;
+    const game = this.scene.get('Game');
+    if (game && game.sys && game.sys.isActive()
+      && Object.prototype.hasOwnProperty.call(game, 'hapticsEnabled')) {
+      game.hapticsEnabled = on; // e2e seam the run's gate reads per buzz
+    }
     playSfx('waveStart');
     this.refresh();
   }
@@ -459,6 +479,7 @@ export default class Settings extends Phaser.Scene {
     if (this.vibrateSupported) {
       this.vibrationLabel.setPosition(base.cx, base.y + 714);
       this.vibrationText.setPosition(base.cx, base.y + 742);
+      this.vibrationSub.setPosition(base.cx, base.y + 762);
       this.vibrationHit.setPosition(base.cx, base.y + 728);
     }
     this.note.setPosition(base.cx, base.y + 712 + shift);

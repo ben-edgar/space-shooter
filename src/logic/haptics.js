@@ -48,3 +48,16 @@ export function shouldVibrate(state) {
   const s = (typeof state === 'object' && state !== null) ? state : {};
   return s.enabled === true && s.demo !== true && s.hidden !== true;
 }
+
+/**
+ * Does the Settings screen show the VIBRATION row (v5-M2h)? Only on TOUCH
+ * devices that have navigator.vibrate: desktop Chrome exposes the function
+ * but nothing can ever vibrate, so the row would be a dead control there.
+ * Hostile inputs mean NO. Pure — tested.
+ * @param {{vibrate?: unknown, touch?: unknown}} [state]
+ * @returns {boolean}
+ */
+export function shouldShowVibrationRow(state) {
+  const s = (typeof state === 'object' && state !== null) ? state : {};
+  return s.vibrate === true && s.touch === true;
+}

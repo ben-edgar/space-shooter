@@ -31,6 +31,25 @@ function toCount(raw) {
 }
 
 /**
+ * Which page address a share should carry (v5-M2g): on the website the game
+ * runs in a same-origin frame, so the frame's own href is NOT the page
+ * people should open — the PARENT page's address wins when there is one.
+ * The caller passes null for "no same-origin parent read succeeded"
+ * (not framed, or cross-origin); hostile/empty parent values are treated
+ * as absent. shareText strips the query either way. Pure — tested.
+ * @param {*} ownHref the game frame's own address
+ * @param {*} parentHref the parent's address, or null/undefined when
+ *   unavailable
+ * @returns {*} the address to share (possibly '' → shareText omits it)
+ */
+export function pickShareHref(ownHref, parentHref) {
+  if (typeof parentHref === 'string' && parentHref.trim() !== '') {
+    return parentHref;
+  }
+  return ownHref;
+}
+
+/**
  * Strip the query string AND the fragment from a page address: everything
  * from the first '?' or '#' onward goes. Non-string/empty/hostile input →
  * '' (the caller then omits the URL line).

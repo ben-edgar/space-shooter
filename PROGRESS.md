@@ -1,8 +1,61 @@
 # PROGRESS
 
+## ▶ RESUME HERE (paused mid-M2, user restarting the harness)
+
+**State:** all code compiles (`node --check` clean on every touched file);
+589 unit tests pass (`node --test tests/`). M1 committed+pushed. M2 is code-
+complete but NOT yet committed: the HowTo e2e run was interrupted mid-suite.
+
+**Uncommitted M2 work (all written, unit-tested):**
+- a. Music stuck-menu fix — COMMITTED (in M1).
+- e. HowTo ENEMIES wrap+pagination: `wrapEnemyLine`/`enemySectionPages`/
+  `enemyPageAt` in src/logic/callouts.js (32-char budget, 8 lines/page,
+  2 cols ±130); HowTo.js rework (pager ‹n/m›, arrows/comma/period keys,
+  pitches 22→20); tests/e2e/enemy-callouts.json cases 2+3 rewritten for
+  wrapped/paged content; new unit tests in tests/callouts.test.js.
+- f. Share cancel quiet: shareFlow.js AbortError catch; share.json case 2
+  rewritten (AbortError silent; other rejections still fall back). PASSED.
+- g. Framed-parent share href: pickShareHref in src/logic/share.js +
+  shareHrefFor in shareFlow.js (guarded parent read); unit tests in
+  tests/share.test.js. PASSED (unit).
+- h. Vibration: shouldShowVibrationRow (src/logic/haptics.js); Settings.js
+  row only on touch+vibrate, toggleVibration applies to the live Game scene
+  immediately + "APPLIES RIGHT AWAY" sub-line; haptics.json case 4 gets
+  &touch=1, new mid-run case appended. PASSED (e2e).
+- i. Parent viewport offsets: src/logic/viewport.js uses parent vv offsets
+  when the intersection wins; 4 new tests in tests/viewport.test.js. PASSED.
+
+**To resume, in order:**
+1. `node scripts/play.mjs tests/e2e/enemy-callouts.json tests/e2e/menus.json
+   tests/e2e/save-compat.json > shots/m2b.log 2>&1; tail -1 shots/m2b.log`
+   (was interrupted; re-run it). Also `tests/e2e/viewport.json`,
+   `tests/e2e/fullwidth.json`, `tests/e2e/scale.json` (viewport/share/
+   Settings/HowTo touched — run them too, generously).
+2. Screenshot HowTo at 3 sizes with ALL enemies met (seed
+   tests/fixtures/save-v4.json metEnemies): desktop 1280x800, phone
+   390x844, phone-landscape 844x390; open the PNGs, confirm no edge
+   overflow and clear of the TUTORIAL button. (M7 will add 4 more enemies —
+   the pagination must still fit.)
+3. Related-specs sweep + commit+push M2 ("v5-M2: five screen, share and
+   sizing bugs"), then a PROGRESS.md M2 entry.
+4. Then M3 (difficulty curve) per DESIGN.md "v5-M3" — waves.js/enemyTypes.js/
+   bosses.js + DESIGN numbers already written; waves.js is broad → full
+   suite after (first checkpoint, timeout 3600).
+
 ## Working notes (overnight-v5, in progress)
 
-**Where I am:** M1 done (four gameplay/audio bugs), M2 next.
+**Where I am:** M1 done, M2 nearly done (HowTo e2e + screenshots left).
+
+**Process deviation (recorded once, applies all night):** this pi session
+exposes no subagent-spawning tool (only read/bash/edit/write), and the one
+remaining channel — the nested `pi -p` CLI — is BLOCKED by the safety
+baseline in unattended runs ("needs user confirmation… do not retry or
+work around"; logged, not retried). So the worker → reviewer → worker
+chains in OVERNIGHT-v5.md are NOT executable here. The orchestrator does
+every milestone itself, applying the same gates: fix-with-failing-test-
+first, self-review of every diff against the original claims, related-spec
+scope per milestone, full suite at the checkpoints, screenshots inspected
+at all three sizes.
 
 ### Step 0: baseline
 

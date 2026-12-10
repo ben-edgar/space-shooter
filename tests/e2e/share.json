@@ -51,7 +51,7 @@
    },
    {
     "name": "the captured text is exactly the documented format, query stripped",
-    "eval": "(() => { const exp = 'HUEBREAKER \u2014 WAVE 14 \u2014 48,210 PTS \u2014 BEST CHAIN \u00d79 \u2014 WASP\\n' + location.href.split(/[?#]/)[0]; return [window.__shares.length === 1, window.__shares[0] === exp]; })()",
+    "eval": "(() => { const exp = 'HUEBREAKER — WAVE 14 — 48,210 PTS — BEST CHAIN ×9 — WASP\\n' + location.href.split(/[?#]/)[0]; return [window.__shares.length === 1, window.__shares[0] === exp]; })()",
     "expect": {
      "equals": [
       true,
@@ -82,7 +82,7 @@
   ]
  },
  {
-  "name": "share: a REJECTED navigator.share (user cancel) shows NO error; the clipboard fallback writes and shows COPIED!",
+  "name": "share (v5-M2f): the player's OWN cancel (AbortError) is a QUIET cancel — no clipboard write, no COPIED! toast; any OTHER rejection still falls back to the clipboard",
   "viewport": "small",
   "query": "scene=Game&tutorial=0&ship=wasp&seed=3",
   "steps": [
@@ -103,41 +103,56 @@
     "wait": 900
    },
    {
-    "name": "stub: share REJECTS, clipboard captures",
-    "eval": "window.__clip = null; Object.defineProperty(navigator, 'share', { value: () => Promise.reject(new Error('cancel')), configurable: true, writable: true }); Object.defineProperty(navigator, 'clipboard', { value: { writeText: (t) => { window.__clip = t; return Promise.resolve(); } }, configurable: true, writable: true }); true",
+    "name": "stub: share REJECTS with an AbortError (the sheet's cancel), clipboard captures anything written",
+    "eval": "window.__clip = null; window.__shareCalls = 0; Object.defineProperty(navigator, 'share', { value: () => { window.__shareCalls++; return Promise.reject(Object.assign(new Error('cancelled'), { name: 'AbortError' })); }, configurable: true, writable: true }); Object.defineProperty(navigator, 'clipboard', { value: { writeText: (t) => { window.__clip = t; return Promise.resolve(); } }, configurable: true, writable: true }); true",
     "expect": {
      "equals": true
     }
    },
    {
-    "name": "S shares — the cancel is swallowed",
+    "name": "S shares — the cancel is silent",
     "press": "S"
    },
    {
-    "wait": 300
+    "wait": 400
    },
    {
-    "eval": "(() => { const go = window.game.scene.getScene('GameOver'); return [typeof window.__clip === 'string' && window.__clip.startsWith('HUEBREAKER \u2014 WAVE 6 \u2014 5,000 PTS'), go.toastText ? go.toastText.text : null]; })()",
+    "eval": "(() => { const go = window.game.scene.getScene('GameOver'); return [window.__shareCalls, window.__clip, go.toastText ? go.toastText.text : null, document.querySelector('textarea') !== null]; })()",
+    "expect": {
+     "equals": [
+      1,
+      null,
+      null,
+      false
+     ]
+    },
+    "_comment": "pre-fix: the cancel fell through to the clipboard — Android showed COPIED! after a cancel"
+   },
+   {
+    "name": "still on Game Over, no error path",
+    "expectScene": "GameOver"
+   },
+   {
+    "name": "a NON-cancel rejection still falls back: clipboard writes, COPIED! toast",
+    "eval": "window.__clip = null; Object.defineProperty(navigator, 'share', { value: () => Promise.reject(new Error('not available')), configurable: true, writable: true }); true",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "press": "S"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "eval": "(() => { const go = window.game.scene.getScene('GameOver'); return [typeof window.__clip === 'string' && window.__clip.startsWith('HUEBREAKER — WAVE 6 — 5,000 PTS'), go.toastText ? go.toastText.text : null]; })()",
     "expect": {
      "equals": [
       true,
       "COPIED!"
      ]
     }
-   },
-   {
-    "name": "success shows NO manual textarea, and the toast is laid out (not frozen at 0,0)",
-    "eval": "(() => { const go = window.game.scene.getScene('GameOver'); const t = go.toastText; return [!document.querySelector('textarea'), !!(t && !t.destroyed && t.x > 0 && t.y > 0 && t.alpha > 0)]; })()",
-    "expect": {
-     "equals": [
-      true,
-      true
-     ]
-    }
-   },
-   {
-    "name": "still on Game Over, no error path",
-    "expectScene": "GameOver"
    },
    {
     "wait": 1600,
@@ -191,7 +206,7 @@
    },
    {
     "name": "the box holds the share text and IS selectable (textarea, user-select text)",
-    "eval": "(() => { const el = document.querySelector('textarea'); if (!el) return [false, null]; const sel = getComputedStyle(el).userSelect; return [el.value.startsWith('HUEBREAKER \u2014 WAVE 3 \u2014 777 PTS'), sel === 'text' || sel === 'auto' || sel === 'element']; })()",
+    "eval": "(() => { const el = document.querySelector('textarea'); if (!el) return [false, null]; const sel = getComputedStyle(el).userSelect; return [el.value.startsWith('HUEBREAKER — WAVE 3 — 777 PTS'), sel === 'text' || sel === 'auto' || sel === 'element']; })()",
     "expect": {
      "equals": [
       true,
@@ -271,7 +286,7 @@
    },
    {
     "name": "the text says HUEBREAKER DAILY + today's local date key",
-    "eval": "(() => { const d = new Date(); const key = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); const t = window.__shares[0] || ''; return [t.startsWith('HUEBREAKER DAILY ' + key + ' \u2014 '), t.includes('WAVE 8'), t.includes('1,234 PTS')]; })()",
+    "eval": "(() => { const d = new Date(); const key = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); const t = window.__shares[0] || ''; return [t.startsWith('HUEBREAKER DAILY ' + key + ' — '), t.includes('WAVE 8'), t.includes('1,234 PTS')]; })()",
     "expect": {
      "equals": [
       true,

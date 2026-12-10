@@ -2,27 +2,32 @@
 // GameOver.js stays a screen. Same helper style as the rest of src/ui/ —
 // functions take the scene, keep the Phaser object state on it (scene.toastText,
 // scene.copyBoxEl) and are safe to call when the piece was never shown.
-import { shareText } from '../logic/share.js';
+import { shareText, pickShareHref } from '../logic/share.js';
 import { baseOf } from './viewport.js';
 
 /**
- * Share one finished run: navigator.share when available; a REJECTED share
- * (e.g. the user cancelled) is NOT an error — it falls through to the
+ * Share one finished run: navigator.share when available. The player's OWN
+ * cancel (an AbortError rejection) is a QUIET cancel — no clipboard write, no
+ * COPIED! toast (Android showed "COPIED!" after a cancel; iOS could pop the
+ * manual-copy box). Every OTHER share failure still falls through to the
  * clipboard like any other unavailable share. Clipboard success flashes a
  * COPIED! toast; if that fails too, an on-screen selectable box holds the
  * text to copy by hand. Never throws, no network calls.
  * @param {import('../scenes/GameOver.js').default} scene
  */
 export function shareRun(scene) {
-  const href = typeof location !== 'undefined' ? location.href : '';
+  const href = shareHrefFor();
   const text = shareText(scene.shareResult, href);
   const nav = typeof navigator !== 'undefined' ? navigator : {};
   if (typeof nav.share === 'function') {
     try {
       const p = nav.share({ text });
       if (p && typeof p.catch === 'function') {
-        // Cancelled/rejected share → clipboard fallback, no error shown.
-        p.catch(() => copyFallback(scene, text));
+        // v5-M2f: the user's own cancel is not an error worth a fallback.
+        p.catch((err) => {
+          if (err && err.name === 'AbortError') return;
+          copyFallback(scene, text);
+        });
         return;
       }
       return; // resolved without a promise: assume it worked
@@ -32,6 +37,30 @@ export function shareRun(scene) {
     }
   }
   copyFallback(scene, text);
+}
+
+/**
+ * The page address a SHARE should carry (v5-M2g): on the website the game
+ * runs in a SAME-ORIGIN frame, so location.href is the frame's own address
+ * — not the page people should open. When framed by a same-origin parent,
+ * share the PARENT page's address instead (shareText strips its query);
+ * a cross-origin parent read throws and quietly falls back to our own.
+ * The picking rule is pure (pickShareHref, src/logic/share.js); only the
+ * guarded read lives here.
+ * @returns {string}
+ */
+export function shareHrefFor() {
+  const own = typeof location !== 'undefined' ? location.href : '';
+  try {
+    if (typeof window !== 'undefined' && window.parent
+      && window.parent !== window) {
+      // Throws for a cross-origin parent: fall back to our own address.
+      return pickShareHref(own, window.parent.location.href);
+    }
+  } catch {
+    // Cross-origin: the own address stands.
+  }
+  return own;
 }
 
 /** Clipboard write with a COPIED! toast, manual box as the last resort. */
