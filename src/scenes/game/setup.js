@@ -26,6 +26,8 @@ import { paletteForSector } from '../../logic/sectors.js';
 import { setVolume } from '../../audio/Sfx.js';
 import { volumeFor, effectiveShakeStrength } from '../../logic/settings.js';
 import { deriveEffects } from '../../logic/runEffects.js';
+import { deriveFlipEffects } from '../../logic/flipUpgrades.js';
+import { initFlipRewards } from './flipRewards.js';
 import { playfieldOf } from '../../ui/viewport.js';
 import { createPlayerFx } from './fx.js';
 import { browserStorage } from './storage.js';
@@ -46,7 +48,15 @@ export function initRunState(scene) {
   // restart — the demo loop and every new run — builds freshStacks()), and
   // scene.runEffects holds every derived stat (src/logic/runEffects.js).
   scene.runStacks = freshStacks();
-  scene.runEffects = deriveEffects(scene.runStacks);
+  scene.runEffects = {
+    ...deriveEffects(scene.runStacks),
+    // v5-M4: the flip-reward effects ride alongside the M3-derived stats
+    // (src/logic/flipUpgrades.js deriveFlipEffects — one plain object).
+    flip: deriveFlipEffects(scene.runStacks),
+  };
+  // v5-M4 flip-reward state machines (marks, flipCharge clock, rhythm
+  // streak, secondWind use, parry flip timestamp).
+  initFlipRewards(scene);
   // v3-M10: the run's observables for missions + stats (runstats.js). The
   // hit/kill/clear hooks (wave.js, hits.js, combat.js, cards.js,
   // Bullets.spawnOne) feed it; the run-end fold snapshots it.
@@ -341,7 +351,10 @@ export function installRunState(scene, data) {
   // and the save's permanent Precision track divides the cooldown too
   // (M8). A fresh pick re-derives through applyRunEffects, which passes
   // both this.ship and this.permStats.
-  scene.runEffects = deriveEffects(scene.runStacks, scene.ship, runSave.perm);
+  scene.runEffects = {
+    ...deriveEffects(scene.runStacks, scene.ship, runSave.perm),
+    flip: deriveFlipEffects(scene.runStacks),
+  };
   // Equipped cosmetics (M8): looks only. The attract backdrop AND ?demo=1
   // keep the default look so demos and screenshots stay deterministic.
   const equippedCosmetics = runSave.equippedCosmetics;

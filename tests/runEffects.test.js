@@ -19,6 +19,7 @@ import {
   totalStackLevels,
 } from '../src/logic/upgrades.js';
 import { makeRngChannels } from '../src/logic/rng.js';
+import { deriveFlipEffects } from '../src/logic/flipUpgrades.js';
 import {
   upgradeCardRects, moveHighlight, CARD_WIDTH, CARD_HEIGHT, CARD_GAP,
 } from '../src/logic/cards.js';
@@ -149,11 +150,18 @@ test('overcharge/piercing/aegis read straight off the levels', () => {
   assert.equal(aegisCharges({}), 0);
 });
 
-test('boolean flags come from level presence only', () => {
+test('boolean flags come from level presence only (v5-M4: phaseRounds is dead)', () => {
   const eff = deriveEffects({
-    phaseRounds: 1, homing: 1, novaFlip: 1, wingDrone: 1,
+    homing: 1, novaFlip: 1, wingDrone: 1,
   });
-  assert.ok(eff.phaseRounds && eff.homing && eff.novaFlip && eff.wingDrone);
+  assert.ok(eff.homing && eff.novaFlip && eff.wingDrone);
+  // v5-M4: wrong-hue chips are gone. phaseRounds no longer exists in the
+  // pool, so even a stale stack entry cannot revive them (the core rule:
+  // wrong-hue shots NEVER damage). Marking lives in flipUpgrades.js.
+  const stale = deriveEffects({ phaseRounds: 3 });
+  assert.equal(stale.phaseRounds, false);
+  assert.equal(stale.phaseChip, 0);
+  assert.equal(stale.wrongHueChip, 0);
 });
 
 test('M3: every derived field for the new upgrades tracks its level', () => {
@@ -205,13 +213,18 @@ test('M3: evolutions merge with their pair as maximums, never downgrades', () =>
   const both = deriveEffects({ ...s('prismLance', 1), spread: 3, piercing: 3 });
   assert.equal(both.volley, 4);
   assert.equal(both.pierceExtra, 3);
-  // Hue Storm: chip at least 2, nova radius doubled
+  // Hue Storm (v5-M4): nova radius doubled and NO wrong-hue chips anymore —
+  // flipping detonates the marks instead (the mark math lives in
+  // src/logic/flipUpgrades.js and is pinned in tests/m4flip.test.js).
   const storm = deriveEffects(s('hueStorm', 1));
-  assert.equal(storm.wrongHueChip, 2);
+  assert.equal(storm.wrongHueChip, 0);
   assert.equal(storm.novaFlip, true);
   assert.equal(storm.novaRadius, 280);
-  const stormPhase = deriveEffects({ ...s('hueStorm', 1), phaseRounds: 3, novaFlip: 3 });
-  assert.equal(stormPhase.wrongHueChip, 3); // phase III chips more
+  // A stale phaseRounds stack can't chip damage anymore, and Nova III under
+  // Hue Storm still doubles (230 -> 460).
+  const stormNova = deriveEffects({ ...s('hueStorm', 1), phaseRounds: 3, novaFlip: 3 });
+  assert.equal(stormNova.wrongHueChip, 0);
+  assert.equal(stormNova.novaRadius, 460);
   // Swarm Core: at least 2 drones, +1 drone damage
   const swarm = deriveEffects(s('swarmCore', 1));
   assert.equal(swarm.droneCount, 2);
@@ -296,22 +309,29 @@ test('draft determinism: the 5th channel of ?seed= pins the card sequence', () =
   assert.deepEqual(longDraw(ten), longDraw(ten));
   assert.notDeepEqual(longDraw(ten), longDraw([2, ...ten.slice(1)]));
   // The e2e specs pin the wave-1 draft for seed 1 (regression guard).
+  // v5-M4 reshuffled the pool (phaseRounds -> chromaticMark + 7 new flip
+  // upgrades), so the pinned sequence moved; it is re-pinned here.
   const first = draftUpgrades({
     count: 3, stacks: freshStacks(), rng: makeRngChannels(1, 5)[4],
   });
-  assert.deepEqual(first.map((c) => c.id), ['phaseRounds', 'thrust', 'wealth']);
+  assert.deepEqual(first.map((c) => c.id),
+    ['shieldBattery', 'thrust', 'rapidFire']);
 });
 
 test('every pool id maps to a derived effect (no dead upgrades)', () => {
   // Each upgrade must actually change SOME derived stat or a documented
   // scene behavior; the mapping below is the contract the Game scene uses.
+  // v5-M4: the flip upgrades derive through flipUpgrades.deriveFlipEffects
+  // (the wiring task merges the two objects; this test checks the union).
   const statBearing = {
     rapidFire: (e) => e.fireCooldownMs,
     bulletSpeed: (e) => e.bulletSpeed,
     thrust: (e) => e.moveSpeed,
     magnet: (e) => e.pickupRadius,
     spread: (e) => e.volley,
-    phaseRounds: (e) => e.phaseChip,
+    // v5-M4: chromaticMark replaced phaseRounds; its effect is the mark cap
+    // (runEffects' legacy phaseChip field is dead, always 0 now).
+    chromaticMark: (e) => e.flip.chromaticMarkMax,
     scavengerRun: (e) => e.dropBonus,
     wealth: (e) => e.valueBonus,
     aegis: (e) => e.aegis,
@@ -339,6 +359,13 @@ test('every pool id maps to a derived effect (no dead upgrades)', () => {
     feverDream: (e) => e.enemyBulletSlow,
     kineticLeap: (e) => e.ramDamage,
     executor: (e) => e.executorRate,
+    // v5-M4 flip upgrades (flipUpgrades.deriveFlipEffects fields)
+    rhythm: (e) => e.flip.rhythmCap,
+    flipCharge: (e) => e.flip.flipChargeBonus,
+    parry: (e) => e.flip.parryWindowMs,
+    overflow: (e) => e.flip.overflowPct,
+    chainArc: (e) => e.flip.chainArcTargets,
+    secondWind: (e) => e.flip.secondWindInvulnMs,
     // evolutions
     prismLance: (e) => e.volley,
     hueStorm: (e) => e.novaRadius,
@@ -349,8 +376,11 @@ test('every pool id maps to a derived effect (no dead upgrades)', () => {
     if (u.id === 'extraLife') continue; // immediate effect (a life), not a stat
     const fn = statBearing[u.id];
     assert.ok(fn, `${u.id} has no derived-stat mapping`);
-    const before = fn(deriveEffects({}));
-    const after = fn(deriveEffects({ [u.id]: 1 }));
+    const combined = (stacks) => ({
+      ...deriveEffects(stacks), flip: deriveFlipEffects(stacks),
+    });
+    const before = fn(combined({}));
+    const after = fn(combined({ [u.id]: 1 }));
     assert.notDeepEqual(after, before, `${u.id} changes nothing`);
   }
   // extraLife is immediate (lives), not a stat — check it at least exists.

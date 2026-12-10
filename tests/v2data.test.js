@@ -105,16 +105,22 @@ test('canAfford / trySpend', () => {
   assert.equal(trySpend(99, 100), null);
 });
 
-// --- upgrades (v3 M3: 33 base + 4 evolutions, LEVELS not maxStacks) ---------
+// --- upgrades (v3 M3: base + 4 evolutions, LEVELS not maxStacks; v5 M4 adds
+// 7 flip-reward upgrades and retires phaseRounds) -----------------------------
 
 const NEW_IDS = [
   'twinCannon', 'ricochet', 'slowField', 'heavyCaliber', 'greedy',
   'frostRounds', 'berserk', 'thornBurst', 'luckyCharm', 'quickDraw',
   'stormBarrel', 'shieldBattery', 'warpDrive', 'bloodOath', 'midasTouch',
   'feverDream', 'kineticLeap', 'executor',
+  // v5-M4 flip rewards + the phaseRounds replacement (same slot/rarity)
+  'chromaticMark', 'rhythm', 'flipCharge', 'parry', 'overflow', 'chainArc',
+  'secondWind',
 ];
+// v2 ids kept in the v3 pool. phaseRounds was REMOVED in v5-M4 (wrong-hue
+// shots never damage again — the core rule); 14 v2 ids are kept.
 const OLD_IDS = [
-  'rapidFire', 'bulletSpeed', 'thrust', 'magnet', 'spread', 'phaseRounds',
+  'rapidFire', 'bulletSpeed', 'thrust', 'magnet', 'spread',
   'scavengerRun', 'wealth', 'aegis', 'homing', 'piercing', 'extraLife',
   'novaFlip', 'wingDrone', 'overcharge',
 ];
@@ -124,7 +130,7 @@ const rngLCG = (s0) => {
   return () => (s = (s * 1103515245 + 12345) % 2 ** 31) / 2 ** 31;
 };
 
-test('pool is the 33 base upgrades (15 v2 ids kept) + 4 evolutions', () => {
+test('pool is the 39 base upgrades (14 v2 ids kept) + 4 evolutions', () => {
   const ids = new Set();
   for (const u of UPGRADE_POOL) {
     assert.ok(RARITIES[u.rarity], `${u.id} has bad rarity ${u.rarity}`);
@@ -137,16 +143,23 @@ test('pool is the 33 base upgrades (15 v2 ids kept) + 4 evolutions', () => {
       assert.equal(u.rarity, 'epic');
       assert.equal(u.evolvesFrom.length, 2);
     } else {
-      assert.equal(u.maxLevel, MAX_LEVEL, `${u.id} base maxLevel`);
+      // v5-M4: base cards max at 3, except the one designed max-1 card.
+      assert.ok(u.maxLevel === MAX_LEVEL || u.maxLevel === 1,
+        `${u.id} base maxLevel`);
+      if (u.maxLevel === 1) {
+        assert.equal(u.id, 'secondWind',
+          'v5-M4: secondWind is the only max-1 base card');
+      }
     }
   }
-  assert.equal(UPGRADE_POOL.length, 37);
+  assert.equal(UPGRADE_POOL.length, 43);
   for (const id of [...OLD_IDS, ...NEW_IDS]) {
     assert.ok(upgradeById(id), `missing upgrade ${id}`);
     assert.ok(!isEvolved(id), `${id} must not be an evolution`);
   }
-  // hue-playing upgrades are in the pool
-  for (const id of ['phaseRounds', 'novaFlip', 'wingDrone']) {
+  // hue-playing upgrades are in the pool (chromaticMark replaced the
+  // removed phaseRounds in its slot — wrong-hue hits mark, never damage).
+  for (const id of ['chromaticMark', 'novaFlip', 'wingDrone']) {
     assert.ok(upgradeById(id), `missing hue upgrade ${id}`);
   }
 });
@@ -154,7 +167,9 @@ test('pool is the 33 base upgrades (15 v2 ids kept) + 4 evolutions', () => {
 test('evolution table matches DESIGN: 4 pairs, partners carry evolvesWith', () => {
   assert.deepEqual(EVOLUTIONS.map((e) => [e.pair, e.id]), [
     [['spread', 'piercing'], 'prismLance'],
-    [['phaseRounds', 'novaFlip'], 'hueStorm'],
+    // v5-M4: the Hue Storm pair is chromaticMark + novaFlip (phaseRounds
+    // is gone; flipping detonates the marks instead of chipping).
+    [['chromaticMark', 'novaFlip'], 'hueStorm'],
     [['wingDrone', 'overcharge'], 'swarmCore'],
     [['magnet', 'scavengerRun'], 'singularity'],
   ]);

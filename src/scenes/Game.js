@@ -43,6 +43,10 @@ import {
 import { noteBulletMiss } from './game/chain.js';
 import { onBulletHitMine, onMineHitPlayer } from './game/mines.js';
 import {
+  onPlayerFlip, syncMarkPips, spendFlipCharge,
+} from './game/flipRewards.js';
+import { isTouchDevice } from '../ui/touch.js';
+import {
   onEnemyBulletHitPlayer, onDivingEnemyHitPlayer, consumeAegis,
   debugEndRun, respawnPlayer, hitPlayer, updateAegisVisual,
 } from './game/hits.js';
@@ -97,6 +101,14 @@ export default class Game extends Phaser.Scene {
 
     // Every plain state field the run starts with (setup.js initRunState).
     initRunState(this);
+
+    // v5-M4 touch runs: when the run STARTS with touch controls (a touch
+    // device or ?touch=1, never the demo/attract autopilot), every
+    // speedOnly upgrade (Thrust) stays out of every draft and the card
+    // shop for the WHOLE run — draftFilter in src/logic/upgrades.js does
+    // the excluding; this flag is the run's answer to "is this a touch
+    // run?". Keyboard runs keep them.
+    this.touchRun = isTouchDevice() && !this.demo;
 
     // M5 juice: parallax starfield behind everything (depth < 0) and audio
     // setup (gesture-gated; sounds render on the first play after a gesture,
@@ -347,6 +359,25 @@ export default class Game extends Phaser.Scene {
     tryNovaFlip(this, time);
   }
 
+  /**
+   * v5-M4: the ONE seam every hue flip rides through (the update loop's
+   * hue-delta detection AND the touch flip button): HUD repaint, the
+   * flip-reward bookkeeping (parry timestamp, flipCharge arming) and the
+   * nova (which detonates every mark under Hue Storm).
+   * @param {number} time scene time in ms
+   */
+  noteHueFlip(time) {
+    this.updateHueHud();
+    onPlayerFlip(this, time);
+    this.tryNovaFlip(time);
+  }
+
+  /**
+   * v5-M4: spend the armed Flip Charge bonus (Bullets.fire calls it once
+   * the armed volley has actually fired — one volley only).
+   */
+  spendFlipCharge() { spendFlipCharge(this); }
+
   update(time, delta) {
     // v3-M12: sample EVERY frame (fixed ring buffer, no allocations) before
     // any early return, and keep the ?fps=1 overlay ticking — even frozen
@@ -466,8 +497,7 @@ export default class Game extends Phaser.Scene {
         this.player.autopilotUpdate(
           time, this.bullets, targets, threats);
         if (this.player.hue !== before) {
-          this.updateHueHud();
-          this.tryNovaFlip(time);
+          this.noteHueFlip(time);
         }
         // v3 M4: the demo uses its ability when a diver closes in (the
         // pure rule lives in src/logic/abilities.js autoUseAbility).
@@ -476,8 +506,7 @@ export default class Game extends Phaser.Scene {
         const before = this.player.hue;
         this.player.update(time, this.bullets);
         if (this.player.hue !== before) {
-          this.updateHueHud();
-          this.tryNovaFlip(time);
+          this.noteHueFlip(time);
         }
       }
     }
@@ -500,6 +529,9 @@ export default class Game extends Phaser.Scene {
       this.shieldRegenAt = time + this.runEffects.shieldRegenMs;
     }
     this.enemies.update(time, this.player.dead ? null : this.player.sprite);
+    // v5-M4 Chromatic Mark: the mark pips ride above their enemy every
+    // frame (flipRewards.syncMarkPips — no-op while nothing is marked).
+    syncMarkPips(this);
     // v5-M3 reinforcement squads: fly the next squad in when the standing
     // formation drops to its trigger share (src/scenes/game/wave.js).
     tickSquads(this);

@@ -1,8 +1,33 @@
 # PROGRESS
 
-**Where I am (updated after every milestone):** M1 done+reviewed, M2 done,
-M3 built (worker A logic + worker B wiring + reviewer + fix-up worker);
-M3 checkpoint FULL SUITE running — commit+push when it passes, then M4.
+**Where I am (updated after every milestone):** M1–M4 done. Next: M5
+(fair on phones — the pillar fix) per DESIGN.md "v5-M5".
+
+## M4 — upgrades that reward flipping (DONE)
+
+- Phase Rounds REMOVED (core rule: wrong-hue never damages); Chromatic Mark
+  takes its slot (same rarity, index 20 — seeded drafts move minimally;
+  wave-1 seed-1 pin is now shieldBattery/thrust/rapidFire). Wrong-hue hits
+  leave hue-tinted pips (cap 1/2/3), break the chain as before; the next
+  matching hit pays +1/mark and clears. Hue Storm now pairs chromaticMark
+  + novaFlip: flip detonates every mark (1 dmg each), nova radius ×2.
+  Nothing persisted ever referenced phaseRounds (verified + test-enforced).
+- Six new upgrades wired on a new pure module (src/logic/flipUpgrades.js)
+  with a thin scene layer (src/scenes/game/flipRewards.js): flipCharge,
+  rhythm, parry, overflow, chainArc, secondWind (DESIGN numbers, unit-
+  pinned). Card icons are glyph prefixes (♪ ϟ ≋ ✕ ⊘ ≫ ↯ ✳ »).
+- Touch runs never draft Thrust (speedOnly + draftFilter through every
+  draft/reroll/locked-carry call site); Ship Select hides the SPEED bar on
+  touch. e2e: phone never sees Thrust over many seeded waves, same seeds
+  on desktop do (tests/e2e/m4-flip.json).
+- Reviewer: all six areas pass. Three findings fixed by the orchestrator:
+  secondWind survival now breaks the chain (hits.js + e2e assertion), an
+  out-of-window flip no longer disarms an armed flipCharge bonus
+  (flipRewards.js), stale Phase-Rounds comment in enemyTypes.js.
+- Checks: 619 unit tests pass; related e2e sweep 41 files: 212/212 spec
+  summaries pass (shots/m4-related.log) after the fixes; m4-flip 5/5.
+  Screenshots: new cards on phone + desktop (icons/text/evolution hint),
+  Ship Select touch (no SPEED) vs desktop, secondWind survival.
 
 ## M3 — a real difficulty curve (code complete; checkpoint suite pending)
 

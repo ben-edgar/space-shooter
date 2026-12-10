@@ -1,8 +1,7 @@
 // Mine combat (v3 M5): player-shot vs mine and mine-vs-ship handlers.
 // Mines are hue-colored destructible entities (NOT enemy bullets — see
 // src/entities/Mines.js for the documented choice): a MATCHING-hue shot
-// pops them, a wrong-hue shot (and any Phase Rounds chip) passes straight
-// through with no effect. Mine contact damage is not a "shot": it goes
+// pops them, a wrong-hue shot passes straight through with no effect. Mine contact damage is not a "shot": it goes
 // through the same gates as an enemy-bullet touch — god mode, respawn
 // i-frames, Warp Drive dodge (rolled once, cached on the mine) and Aegis.
 import { rollDodge } from '../../logic/dodge.js';

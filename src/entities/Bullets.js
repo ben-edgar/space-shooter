@@ -69,6 +69,9 @@ export default class Bullets {
    * Twin Cannon (v3 M3): every `effects.twinEvery`-th PLAYER volley fires a
    * twin shot — two parallel bolts either side of the muzzle on top of the
    * normal fan. Drone shots ({ fan: false }) bypass the counter.
+   * v5-M4 Flip Charge: when the scene armed a bonus (flip within 1 s of a
+   * kill), the NEXT player volley deals +N per bullet and spends it — one
+   * volley only (scene.spendFlipCharge). Drone shots never arm or spend.
    * @param {number} x
    * @param {number} y
    * @param {number} hue the shooter's current hue (required)
@@ -80,6 +83,12 @@ export default class Bullets {
     const eff = this.effects ?? NO_EFFECTS;
     const droneShot = opts.fan === false;
     if (!droneShot) this.volleyCount += 1;
+    // v5-M4 Flip Charge: the armed +N rides this volley (player volleys
+    // only), then the bonus is spent.
+    const fcBonus = droneShot ? 0 : (this.scene.flipChargeArmed ?? 0);
+    const dmgArg = fcBonus > 0
+      ? (opts.dmg ?? eff.damage ?? 1) + fcBonus
+      : opts.dmg;
     const twin = !droneShot && eff.twinEvery > 0
       && this.volleyCount % eff.twinEvery === 0;
     const angles = droneShot || eff.volley <= 1
@@ -101,7 +110,7 @@ export default class Bullets {
     let spawned = 0;
     let first = null;
     for (const a of angles) {
-      const bullet = this.spawnOne(x, y, hue, eff, a, opts.dmg);
+      const bullet = this.spawnOne(x, y, hue, eff, a, dmgArg);
       if (bullet) {
         bullet.volleyId = volleyId;
         bullet.chainSafe = chainSafe;
@@ -112,7 +121,7 @@ export default class Bullets {
     }
     if (twin) {
       // Twin Cannon: one extra parallel bolt rides the volley.
-      const bolt = this.spawnOne(x + TWIN_OFFSET_PX, y, hue, eff, 0, opts.dmg);
+      const bolt = this.spawnOne(x + TWIN_OFFSET_PX, y, hue, eff, 0, dmgArg);
       if (bolt) {
         bolt.volleyId = volleyId;
         bolt.chainSafe = chainSafe;
@@ -124,6 +133,10 @@ export default class Bullets {
     if (spawned === 0 && volleyId != null) {
       // Nothing spawned: close the volley so it can't dangle in the map.
       this.scene.chain.volleys.delete(volleyId);
+    }
+    if (spawned > 0 && fcBonus > 0) {
+      // The armed Flip Charge volley has fired: ONE volley only.
+      this.scene.spendFlipCharge?.();
     }
     if (first) playSfxInScene(this.scene, 'shoot'); // quiet blip per volley
     return first;

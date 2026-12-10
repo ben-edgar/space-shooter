@@ -41,9 +41,9 @@ and boss part kills count too). The chain pays while it lives:
    (the gray pass-through flicker).
 2. **The player being hit** (an Aegis block or a dodge does not count).
 
-**Exempt from breaking:** wing-drone shots, homing curve-overshoots,
-Phase Rounds / Hue Storm chips, and Prism's alternating gun — its off-hue
-bullets pass through "purified". Missed shots never break the chain either,
+**Exempt from breaking:** wing-drone shots, homing curve-overshoots, and
+Prism's alternating gun — its off-hue bullets pass through "purified".
+Missed shots never break the chain either,
 but a **fizzle** stings: a volley that hits *nothing* while a matching-hue
 enemy is on screen, after the bullets have passed the enemy rows, costs the
 chain 2 (a gray puff, no sound). Deliberate spraying is mildly punished;
@@ -376,8 +376,8 @@ Flinkers that flip hue every 2.5 s (a glow swells just before each flip);
 **ringed hexagons** are Guardians whose 2-hp shield soaks hits first and
 whose linked row-neighbor takes NO damage until the Guardian dies (follow
 the link line); **wide triangles** are Miners that hover high and drop hue
-carrying **mines** — shoot a mine in ITS hue to pop it, any other hue (and
-every Phase Rounds chip) passes through. From wave 10, 12% of spawns roll
+carrying **mines** — shoot a mine in ITS hue to pop it, any other hue
+passes through. From wave 10, 12% of spawns roll
 **Elites**: a pulsing white outline, double hp, double points, +50% drop
 chance and +2 shard value. Kills score by type (10 / 25 / 40 / 15 / 20 / 5 /
 30 / 45 / 35 points, elites ×2); the high score is kept locally.
@@ -446,10 +446,19 @@ Every time you clear a formation the world freezes and **3 upgrade cards**
 appear — pick one to continue into the next wave. Cards show a name, a
 rarity (COMMON grey, RARE cyan, EPIC magenta), a **Lv** badge when you already
 own the upgrade (the line below shows the NEXT level's numbers) and a one-line
-effect; the pool lives in `src/logic/upgrades.js` (37 cards, weighted
-60/30/10, levels 0–III) and derived stats in `src/logic/runEffects.js`.
+effect; the pool lives in `src/logic/upgrades.js` (43 cards — 39 base +
+4 evolutions, weighted 60/30/10, levels 0–III), derived stats in
+`src/logic/runEffects.js` and the flip-reward upgrades (v5-M4:
+**Chromatic Mark**, **Flip Charge**, **Rhythm**, **Parry**, **Overflow**,
+**Chain Arc**, **Second Wind** — math in `src/logic/flipUpgrades.js`).
 Picking a card whose two halves both sit at III offers its **EVOLVED** card
-instead (gold frame). **Cursed cards** (☠, red panel) carry a big upside and a
+instead (gold frame). Wrong-hue shots **never** deal damage: with
+**Chromatic Mark** a wrong-hue hit leaves a mark (hue-coloured pips) and
+your next MATCHING hit deals +1 per mark — and the **Hue Storm** evolution
+(chromaticMark + novaFlip) makes flipping detonate every mark on screen.
+On a TOUCH run the move-speed-only cards (Thrust) never appear in a draft
+or the card shop — the ship goes straight to the finger.
+**Cursed cards** (☠, red panel) carry a big upside and a
 permanent downside line. Pick with **`1` `2` `3`** directly, or move the
 highlight with **arrows / `A` `D`** and confirm with **`Space` / `Enter`**;
 on touch, **tap a card**. The card screen doubles as a small shop: **`R`**

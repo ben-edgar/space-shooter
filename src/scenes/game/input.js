@@ -57,8 +57,9 @@ export function wireSceneInput(scene) {
         // steering); a dead ship or the frozen upgrade screen ignores it.
         if (scene.gamePaused || scene.upgradeScreen || scene.player.dead) return;
         scene.player.flipHue();
-        scene.updateHueHud();
-        scene.tryNovaFlip(scene.time.now);
+        // v5-M4: the ONE flip seam — HUD, parry timestamp, flipCharge
+        // arming and the nova (Hue Storm detonates marks) all ride it.
+        scene.noteHueFlip(scene.time.now);
       },
       onPause: () => scene.togglePause(),
       // Ability button (v3 M4): same eligibility gate as the Z key —

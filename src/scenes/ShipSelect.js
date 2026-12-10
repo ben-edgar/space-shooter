@@ -146,15 +146,24 @@ export default class ShipSelect extends Phaser.Scene {
 
     // Stat bars: SPEED / LIVES / FIRE RATE. Each is a dim track with a
     // coloured fill scaled 0..1 (refreshed on every highlight move).
+    // v5-M4: TOUCH runs hide the SPEED bar — move-speed upgrades never
+    // draft on touch (draftFilter), and the ship goes straight to the
+    // finger, so a speed stat would promise a lever that doesn't exist.
+    this.barKeys = this.touch
+      ? ['lives', 'fire']
+      : ['speed', 'lives', 'fire'];
     this.bars = {};
     for (const key of ['speed', 'lives', 'fire']) {
       const label = this.add.text(0, 0, key.toUpperCase(), {
         fontFamily: 'monospace', fontSize: '13px', color: '#9aa0b4',
-      }).setOrigin(1, 0.5).setDepth(CARD_DEPTH + 1);
+      }).setOrigin(1, 0.5).setDepth(CARD_DEPTH + 1)
+        .setVisible(this.barKeys.includes(key));
       const track = this.add.rectangle(0, 0, 170, 10, 0x2a2a3e)
-        .setOrigin(0, 0.5).setDepth(CARD_DEPTH + 1);
+        .setOrigin(0, 0.5).setDepth(CARD_DEPTH + 1)
+        .setVisible(this.barKeys.includes(key));
       const fill = this.add.rectangle(0, 0, 0, 10, 0x22e6ff)
-        .setOrigin(0, 0.5).setDepth(CARD_DEPTH + 2);
+        .setOrigin(0, 0.5).setDepth(CARD_DEPTH + 2)
+        .setVisible(this.barKeys.includes(key));
       this.bars[key] = { label, track, fill };
     }
 
@@ -369,9 +378,10 @@ export default class ShipSelect extends Phaser.Scene {
     this.abilityDescText.setPosition(base.cx, base.y + 653);
     this.priceText.setPosition(base.cx, base.y + 682);
 
-    // Stat bars, stacked: label right-aligned left of a 170px track.
+    // Stat bars, stacked: label right-aligned left of a 170px track. Only
+    // the visible bars take a row (touch runs skip SPEED — see create).
     const barX = base.cx - 60;
-    ['speed', 'lives', 'fire'].forEach((key, i) => {
+    this.barKeys.forEach((key, i) => {
       const y = base.y + 716 + i * 26;
       const bar = this.bars[key];
       bar.label.setPosition(barX - 12, y);

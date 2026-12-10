@@ -90,6 +90,10 @@ function setupEnemy(mgr, o) {
   /** Roster type id (src/logic/enemyTypes.js); stats + behavior key it. */
   enemy.type = o.type;
   enemy.behavior = stats.behavior;
+  // v5-M4 Chromatic Mark: the mark-state id, FRESH per spawn (a pooled or
+  // re-tweened hull never inherits an old foe's marks). Assigned lazily by
+  // scenes/game/flipRewards.js from scene.markSeq on the first mark.
+  enemy.markId = null;
   // Elites (v3 M5): rolled BEFORE setupEnemy on the dedicated elite channel
   // (mgr.eliteRng) so ?seed=N stays deterministic without shifting the
   // other streams. The roll short-circuits rather than always drawing:

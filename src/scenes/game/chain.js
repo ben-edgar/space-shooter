@@ -63,11 +63,13 @@ export function noteBulletTouched(scene, bullet) {
  * A player bullet TOUCHED an enemy whose hue does NOT match (the
  * pass-through spark path): break the chain unless the bullet is exempt
  * (drone shot / homing overshoot / Prism alternating gun — all folded
- * into bullet.chainSafe at fire time) or a Phase Rounds chip landed on
- * this touch (`chipped`). The break flash fires only on a real break.
+ * into bullet.chainSafe at fire time). The `chipped` flag is dead since
+ * v5-M4 (Phase Rounds is gone — wrong-hue hits mark, never damage); it
+ * stays for the pure rule's exemption shape. The break flash fires only
+ * on a real break.
  * @param {import('../Game.js').default} scene
  * @param {Phaser.GameObjects.Sprite} bullet
- * @param {boolean} [chipped=false] a wrongHueChip chip landed this touch
+ * @param {boolean} [chipped=false] dead since v5-M4: no chip can land
  */
 export function noteWrongHueTouch(scene, bullet, chipped = false) {
   if (!scene.chain) return;

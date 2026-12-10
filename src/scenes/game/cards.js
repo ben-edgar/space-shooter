@@ -18,6 +18,7 @@ import {
   applyReroll, applyLock, applyPick, carryLockedCard, LOCK_COST, rerollCost,
 } from '../../logic/cardShop.js';
 import { deriveEffects } from '../../logic/runEffects.js';
+import { deriveFlipEffects } from '../../logic/flipUpgrades.js';
 import { gainLife } from '../../logic/lives.js';
 import { playSfx } from '../../audio/Sfx.js';
 import { showUpgradeCards } from '../../ui/upgradeCards.js';
@@ -68,6 +69,8 @@ function buildInitialCards(scene) {
   const draft = () => draftUpgrades({
     count: 3, stacks: scene.runStacks,
     wave: scene.waveNumber, rng: scene.cardRng,
+    // v5-M4: touch runs never draft speedOnly cards (draftFilter).
+    touch: scene.touchRun === true,
   });
   const offerIds = offeredCardIds();
   if (offerIds.length > 0) {
@@ -86,6 +89,7 @@ function buildInitialCards(scene) {
     return carryLockedCard({
       lockedId: scene.lockedCardId, stacks: scene.runStacks,
       wave: scene.waveNumber, rng: scene.cardRng,
+      touch: scene.touchRun === true,
     });
   }
   let cards = draft();
@@ -219,6 +223,7 @@ export function rerollCards(scene) {
     stacks: scene.runStacks,
     wave: scene.waveNumber,
     rng: scene.cardRng,
+    touch: scene.touchRun === true,
   });
   if (!result) return false;
   if (!scene.spendRunShards(result.cost)) return false;
@@ -233,6 +238,7 @@ export function rerollCards(scene) {
         const more = draftUpgrades({
           count: 3, stacks: scene.runStacks,
           wave: scene.waveNumber, rng: scene.cardRng,
+          touch: scene.touchRun === true,
         }).filter((c) => c.id !== locked.id && !rest.some((r) => r.id === c.id));
         if (more.length === 0) break;
         rest = [...rest, ...more];
@@ -331,7 +337,10 @@ export function pickUpgrade(scene, index) {
  * @param {import('../Game.js').default} scene
  */
 export function applyRunEffects(scene) {
-  scene.runEffects = deriveEffects(scene.runStacks, scene.ship, scene.permStats);
+  scene.runEffects = {
+    ...deriveEffects(scene.runStacks, scene.ship, scene.permStats),
+    flip: deriveFlipEffects(scene.runStacks),
+  };
   scene.player.speed = scene.runEffects.moveSpeed;
   // Berserk / Executor fold into the live cooldown here (fire.js).
   refreshFireRate(scene);

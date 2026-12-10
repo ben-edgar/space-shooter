@@ -1,0 +1,245 @@
+[
+ {
+  "name": "v5-M4 touch runs: on a phone (touch), a seeded draft NEVER offers Thrust (speedOnly)",
+  "viewport": "phone",
+  "query": "scene=Game&seed=1&god=1&touch=1&tutorial=0",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "expectScene": "Game"
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').touchRun === true",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); if (!g.upgradeScreen && g.waveCardStart === null) { const ts = [...new Set(g.enemies.group.getChildren().filter((e) => e.active).map((e) => e.type))]; for (const t of ts) g.debugHitType(t, 9); } return !!g.upgradeScreen; })()",
+    "timeout": 30000
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const ids = g.upgradeScreen.cards.map((c) => c.id); return [ids.join(','), ids.includes('thrust'), g.upgradeScreen.cards.length]; })()",
+    "expect": {
+     "equals": [
+      "rapidFire,stormBarrel,feverDream",
+      false,
+      3
+     ]
+    },
+    "_comment": "the SAME seed on desktop (next spec) offers Thrust in slot 2 — draftFilter drops it here for the whole run"
+   },
+   {
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return !!g.upgradeScreen && g.upgradeScreen.revealDone; })()",
+    "timeout": 5000
+   },
+   {
+    "name": "phone screenshot of the touch card screen (no Thrust, icons on the names)",
+    "shot": "shots/m4-cards-touch.png"
+   }
+  ]
+ },
+ {
+  "name": "v5-M4 control: the SAME seed on desktop DOES offer Thrust (keyboard runs keep speed upgrades)",
+  "viewport": "small",
+  "query": "scene=Game&seed=1&god=1&tutorial=0",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "expectScene": "Game"
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').touchRun === false",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); if (!g.upgradeScreen && g.waveCardStart === null) { const ts = [...new Set(g.enemies.group.getChildren().filter((e) => e.active).map((e) => e.type))]; for (const t of ts) g.debugHitType(t, 9); } return !!g.upgradeScreen; })()",
+    "timeout": 30000
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const ids = g.upgradeScreen.cards.map((c) => c.id); return [ids.includes('thrust'), g.upgradeScreen.cards.length]; })()",
+    "expect": {
+     "equals": [
+      true,
+      3
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "v5-M4 Second Wind: a lethal hit survives once (bullets cleared, ~2s invuln, CHAIN breaks as on any hit), the second lethal hit ends the run",
+  "viewport": "small",
+  "query": "scene=Game&seed=4&god=1&chain=6&upgrade=secondWind:1&tutorial=0",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "expectScene": "Game"
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.runStacks.secondWind, g.secondWindState.used, g.lives.lives]; })()",
+    "expect": {
+     "equals": [
+      1,
+      false,
+      3
+     ]
+    }
+   },
+   {
+    "name": "drop to the last life and put two enemy bullets in flight",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); g.lives = { lives: 1 }; const p = g.player.sprite; g.enemyBullets.fire(p.x + 150, p.y - 60, 0, 40); g.enemyBullets.fire(p.x - 150, p.y - 60, 0, 40); return g.enemyBullets.group.countActive(true) >= 2; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "the lethal hit is SURVIVED: no life lost, every bullet cleared, ~2s invulnerability, run continues",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); g.hitPlayer(); return [g.lives.lives, g.enemyBullets.group.countActive(true), g.invulnUntil - g.time.now > 1700, g.stoppingAt === null, g.secondWindState.used, g.player.dead === false, g.chain.chain === 0]; })()",
+    "expect": {
+     "equals": [
+      1,
+      0,
+      true,
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "shot": "shots/m4-secondwind.png"
+   },
+   {
+    "name": "the second lethal hit is NOT survived: the run ends",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); g.invulnUntil = 0; g.hitPlayer(); return [g.lives.lives, g.stoppingAt !== null, g.secondWindState.used]; })()",
+    "expect": {
+     "equals": [
+      0,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "waitFor": "window.game.scene.isActive('GameOver')",
+    "timeout": 5000
+   }
+  ]
+ },
+ {
+  "name": "v5-M4 Rhythm: alternating kill hues speeds the fire rate up +4% per alternation; a same-hue kill resets it",
+  "viewport": "small",
+  "query": "scene=Game&wave=6&seed=7&god=1&upgrade=rhythm:1&tutorial=0",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "expectScene": "Game"
+   },
+   {
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.waveCardStart === null && g.enemies.group.countActive(true) >= 8; })()",
+    "timeout": 15000
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); g.diveNextAt = Number.MAX_SAFE_INTEGER; window.__base = g.player.fireDelayMs; const find = (h) => g.enemies.group.getChildren().find((x) => x.active && x.hp > 0 && x.hue === h && x.type !== 'tank' && x.type !== 'kamikaze'); const m = find(0xff2bd6); const c = find(0x22e6ff); if (!m || !c) return 'nohuepair'; g.debugHitType(m.type, 99, (x) => x === m); g.debugHitType(c.type, 99, (x) => x === c); return [g.rhythmState.alternations, g.player.fireDelayMs < window.__base, Math.abs(g.player.fireDelayMs - window.__base / 1.04) < 0.5]; })()",
+    "expect": {
+     "equals": [
+      1,
+      true,
+      true
+     ]
+    },
+    "_comment": "one magenta kill then one cyan kill = 1 alternation: +4% fire rate (cooldown / 1.04)"
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const last = g.rhythmState.lastHue; const same = g.enemies.group.getChildren().find((x) => x.active && x.hp > 0 && x.hue === last && x.type !== 'tank' && x.type !== 'kamikaze'); if (!same) return 'none'; g.debugHitType(same.type, 99, (x) => x === same); return [g.rhythmState.alternations, Math.abs(g.player.fireDelayMs - window.__base) < 0.5]; })()",
+    "expect": {
+     "equals": [
+      0,
+      true
+     ]
+    },
+    "_comment": "two same-hue kills in a row reset the streak: the fire rate is back to base"
+   }
+  ]
+ },
+ {
+  "name": "v5-M4 Flip Charge: kill, flip within 1s — the next volley hits +1 and the bonus is spent (one volley only)",
+  "viewport": "small",
+  "query": "scene=Game&seed=9&god=1&upgrade=flipCharge:1&tutorial=0",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "expectScene": "Game"
+   },
+   {
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.waveCardStart === null && g.enemies.group.countActive(true) >= 8; })()",
+    "timeout": 15000
+   },
+   {
+    "name": "kill one enemy (the 1s flip window opens)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const e = g.enemies.group.getChildren().find((x) => x.active && x.hp > 0 && x.type !== 'tank'); if (!e) return false; g.debugHitType(e.type, 99, (x) => x === e); return g.flipChargeState.killAt !== null; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "flip (X) within the window: the next volley is armed +1",
+    "press": "X",
+    "ms": 80
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').flipChargeArmed",
+    "expect": {
+     "equals": 1
+    }
+   },
+   {
+    "press": "Space",
+    "ms": 120
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const dmg = [...g.bullets.group.getChildren()].filter((b) => b.active).map((b) => b.dmg); return [dmg.length >= 1, dmg.every((v) => v === 2), g.flipChargeArmed === 0]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true
+     ]
+    },
+    "_comment": "the armed volley deals 2 (1 base + 1 flip charge) and the bonus is spent"
+   },
+   {
+    "wait": 2200,
+    "_comment": "let the armed (dmg-2) volley leave the screen before the next one fires"
+   },
+   {
+    "press": "Space",
+    "ms": 120
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const dmg = [...g.bullets.group.getChildren()].filter((b) => b.active).map((b) => b.dmg); return [dmg.length >= 1, dmg.every((v) => v === 1)]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    },
+    "_comment": "the volley AFTER the armed one is back to base damage — one volley only"
+   }
+  ]
+ }
+]

@@ -70,10 +70,10 @@ export const ENEMY_STATS = {
 
 /**
  * Guardian shield: hp absorbed BEFORE the core takes any damage (M5).
- * ANY damage instance lands here first — a wrong-hue Phase Rounds chip
- * chips the SHIELD, it never bypasses it to reach the core (documented
- * decision: the shield is a pure hp buffer, so "the chip must not bypass
- * the shield" holds in the strictest sense — the chip can't skip past it).
+ * ANY damage instance lands here first — the shield is a pure hp buffer,
+ * so nothing can bypass it to reach the core. (v5-M4: wrong-hue shots no
+ * longer deal damage at all, so the old "Phase Rounds chip chips the
+ * shield" case is gone; the rule is unchanged for everything else.)
  */
 export const GUARDIAN_SHIELD_HP = 2;
 

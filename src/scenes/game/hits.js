@@ -3,11 +3,13 @@
 // src/scenes/Game.js unchanged — M2 split).
 import { isGameOver, loseLife } from '../../logic/lives.js';
 import { rollDodge } from '../../logic/dodge.js';
+import { isParry, secondWindAvailable, secondWindTrigger } from '../../logic/flipUpgrades.js';
 import { playSfx } from '../../audio/Sfx.js';
 import { AEGIS_RING_SCALE } from './setup.js';
 import { refreshFireRate } from './fire.js';
 import { damageEnemy, shockwave, isGuardianShielded } from './combat.js';
 import { notePlayerHit } from './chain.js';
+import { surviveSecondWind } from './flipRewards.js';
 import { haptic } from './haptics.js';
 import { explodeCapped } from '../../logic/particleCap.js';
 import { setLivesHud } from './hud.js';
@@ -27,6 +29,19 @@ export function onEnemyBulletHitPlayer(scene, _sprite, bullet) {
   if (!bullet || !bullet.active) return;
   if (scene.player.dead || scene.stoppingAt !== null) return;
   if (scene.god || scene.time.now < scene.invulnUntil) return; // pass through
+  // v5-M4 Parry: flipping within 120/160/200 ms BEFORE this bullet would
+  // hit absorbs it — a pure time-window check against the scene's last
+  // flip timestamp (isParry is chain-safe: a parry is not a hit, so the
+  // chain is never touched here).
+  const fx = scene.runEffects.flip;
+  if (fx && fx.parryWindowMs > 0 && scene.lastFlipAt !== null
+    && isParry(scene.runStacks?.parry ?? 0, scene.time.now, scene.lastFlipAt)) {
+    const px = bullet.x;
+    const py = bullet.y;
+    bullet.destroy();
+    explodeCapped(scene, scene.missFx, 5, px, py);
+    return;
+  }
   // Warp Drive (v3 M3): each enemy bullet rolls ONCE on first contact —
   // a dodged shot flickers translucent and passes harmlessly through,
   // forever (the roll is cached so overlapping frames can't re-roll or
@@ -116,6 +131,31 @@ export function updateAegisVisual(scene) {
 /** Lose a life: explode the ship, shake, flash, then respawn or end.
  * @param {import('../Game.js').default} scene */
 export function hitPlayer(scene) {
+  // v5-M4 Second Wind (once per run, ONLY when the upgrade is owned —
+  // the state exists from run start, the ownership gate is the effect
+  // flag): a LETHAL hit — the last life — is survived instead: the use is
+  // consumed, every enemy bullet clears and the ship lives with 2 s of
+  // invulnerability. Anything less lethal (or the use already spent) falls
+  // through to the normal life-lost path.
+  const flipFx = scene.runEffects.flip;
+  if (flipFx && flipFx.secondWind === true
+    && scene.lives.lives <= 1
+    && secondWindAvailable(scene.secondWindState)) {
+    const grant = secondWindTrigger(scene.secondWindState);
+    if (grant) {
+      scene.secondWindState = grant.state;
+      // The run took a hit (missions/stats still see it) but no life went.
+      if (scene.runStats && scene.waveIsBoss) {
+        scene.runStats.bossHitThisFight = true;
+      }
+      scene.invulnUntil = scene.time.now + grant.invulnMs;
+      // v5-M4 review: surviving is still BEING HIT — the hue chain breaks
+      // exactly as it does on the normal life-lost path.
+      notePlayerHit(scene);
+      surviveSecondWind(scene);
+      return;
+    }
+  }
   // v3-M10 run stats: a lost life breaks this wave's clean clock and marks
   // the CURRENT boss fight as touched (the beat-a-boss-untouched mission).
   if (scene.runStats) {

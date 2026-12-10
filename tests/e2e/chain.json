@@ -161,9 +161,9 @@
   ]
  },
  {
-  "name": "chain: a Phase Rounds chip on a wrong-hue touch does NOT break (a bare touch does \u2014 first spec)",
+  "name": "chain: v5-M4 Chromatic Mark \u2014 a wrong-hue touch BREAKS the chain, deals NO damage and leaves one mark pip (the payout spec is m4-flip.json)",
   "viewport": "small",
-  "query": "scene=Game&wave=8&seed=5&god=1&upgrade=phaseRounds:1&tutorial=0",
+  "query": "scene=Game&wave=8&seed=5&god=1&upgrade=chromaticMark:1&tutorial=0",
   "steps": [
    {
     "waitFor": "window.game.scene.getScene('Game').waveCardStart === null",
@@ -173,16 +173,15 @@
     "wait": 300
    },
    {
-    "eval": "(() => { const g = window.game.scene.getScene('Game'); g.diveNextAt = Number.MAX_SAFE_INTEGER; for (let k = 0; k < 2; k++) { const e = g.enemies.group.getChildren().find((x) => x.active && x.hp > 0 && x.type !== 'tank'); if (!e) break; g.debugHitType(e.type, 99, (x) => x === e); } const tank = g.enemies.group.getChildren().find((x) => x.active && x.type === 'tank'); return [g.chain.chain, Boolean(tank), g.runEffects.phaseRounds, g.runEffects.wrongHueChip]; })()",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); g.diveNextAt = Number.MAX_SAFE_INTEGER; for (let k = 0; k < 2; k++) { const e = g.enemies.group.getChildren().find((x) => x.active && x.hp > 0 && x.type !== 'tank'); if (!e) break; g.debugHitType(e.type, 99, (x) => x === e); } window.__hps = new Map(); for (const t of g.enemies.group.getChildren()) if (t.active && t.type === 'tank') window.__hps.set(t, t.hp); const tank = g.enemies.group.getChildren().find((x) => x.active && x.type === 'tank'); return [g.chain.chain, Boolean(tank), g.runEffects.flip.chromaticMarkMax]; })()",
     "expect": {
      "equals": [
       2,
       true,
-      true,
       1
      ]
     },
-    "_comment": "chain 2 built; a tank (hp 4) is alive so the chip cannot kill it mid-test"
+    "_comment": "chain 2 built; a tank (hp 4) is alive so no wrong-hue outcome can kill it mid-test; Chromatic Mark I is owned (cap 1)"
    },
    {
     "eval": "window.game.scene.getScene('Game').debugWrongHueTouch({ type: 'tank' })",
@@ -194,14 +193,29 @@
     "wait": 600
    },
    {
-    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.chain.chain > 0, g.chain.chain >= 2]; })()",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const marked = g.enemies.group.getChildren().filter((x) => x.active && (g.marks[x.markId] ?? 0) > 0); const m = marked[0]; window.__marked = m || null; const total = marked.reduce((a, x) => a + g.marks[x.markId], 0); const untouched = marked.every((x) => x.type === 'tank' && x.hp === window.__hps.get(x)); const pips = marked.every((x) => x.markPips && x.markPips.length === g.marks[x.markId]); return [g.chain.chain === 0, total >= 1, untouched, pips]; })()",
     "expect": {
      "equals": [
+      true,
+      true,
       true,
       true
      ]
     },
-    "_comment": "the chipped wrong-hue touch did not break: the chain is intact"
+    "_comment": "the wrong-hue touch broke the chain, dealt NO damage and left a mark (>=1, capped by the level) shown as hue pips \u2014 the seam may mark ANY tank, not necessarily the first one"
+   },
+   {
+    "shot": "shots/m4-marks-pip.png"
+   },
+   {
+    "eval": "(async () => { const g = window.game.scene.getScene('Game'); const m = window.__marked; if (!m || !m.active) return 'gone'; const start = window.__hps.get(m); for (let k = 0; k < 12; k++) {   if (!m.active || m.hp < start) break;   g.bullets.fire(m.x, m.y, m.hue, { fan: false });   await new Promise((r) => setTimeout(r, 150)); } return [start - m.hp, g.marks[m.markId] ?? 0]; })()",
+    "expect": {
+     "equals": [
+      2,
+      0
+     ]
+    },
+    "_comment": "a MATCHING shot into the marked foe deals 1 + 1 per mark and clears them (re-fired until one lands: a neighbouring flinker can intercept the pass-through zone for a frame)"
    }
   ]
  },
@@ -325,7 +339,7 @@
       1
      ]
     },
-    "_comment": "pre-fix: alpha stayed 0 after the fade — nothing ever restored it"
+    "_comment": "pre-fix: alpha stayed 0 after the fade \u2014 nothing ever restored it"
    },
    {
     "name": "build the chain back up past the HUD threshold (5 kills)",
@@ -347,7 +361,7 @@
       "CHAIN \u00d75"
      ]
     },
-    "_comment": "pre-fix: visible true but alpha 0 — an invisible counter for good"
+    "_comment": "pre-fix: visible true but alpha 0 \u2014 an invisible counter for good"
    }
   ]
  }
