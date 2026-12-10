@@ -25,6 +25,7 @@ import {
   TUTORIAL_HINTS, TUTORIAL_TIME_SCALE,
   createTutorialState, beginTutorial, tutorialAdvance, skipTutorial,
   isTutorialInputKey, abilityHintText, abilityHintArmed,
+  isPauseToggleKey, abilityHintChargingText,
 } from '../../logic/tutorial.js';
 import { abilityReady } from '../../logic/abilities.js';
 import { tutorialDisabled } from '../../urlOptions.js';
@@ -72,6 +73,8 @@ export function resetTutorial(scene) {
   // run either, or a spec's waitFor could pass on a stale value.
   scene.tutorialSaved = false;
   scene.tutorialShownHint = -1;
+  // v5-M1d: the charging-caption marker dies with the run too.
+  scene.tutorialChargingShown = false;
   stopAbilityPulses(scene);
   if (scene.tutorialBar) {
     // The objects usually died with the previous run's shutdown already;
@@ -197,6 +200,7 @@ function refreshTutorialBar(scene) {
     // at-the-controls pulses. This only runs once the ability is READY
     // (tutorialTick defers the paint via abilityHintArmed — a ✦ tap
     // during an earlier hint spends it on cooldown).
+    scene.tutorialChargingShown = false; // the charging line is replaced
     bar.text.setText(abilityHintText(scene.shipId, isTouchDevice()));
     bar.sub.setText(hint.subtext || '');
     startAbilityPulses(scene);
@@ -267,6 +271,21 @@ function stopAbilityPulses(scene) {
   }
 }
 
+/**
+ * v5-M1d: paint the ability hint's CHARGING caption once, while the
+ * ability recharges (see abilityHintChargingText). Idempotent per hint —
+ * refreshTutorialBar replaces it (and clears the marker) when the ability
+ * comes off cooldown.
+ * @param {import('../Game.js').default} scene
+ */
+function paintChargingAbilityHint(scene) {
+  if (!scene.tutorialBar || scene.tutorialChargingShown) return;
+  scene.tutorialChargingShown = true;
+  scene.tutorialBar.text.setText(
+    abilityHintChargingText(scene.shipId, isTouchDevice()));
+  scene.tutorialBar.sub.setText('');
+}
+
 /** The keydown skip rule (see maybeStartTutorial). */
 function onTutorialKeyDown(scene, event) {
   const state = scene.tutorial;
@@ -275,6 +294,11 @@ function onTutorialKeyDown(scene, event) {
   // Settings opened from pause, card screen) must NOT count as "skip the
   // tutorial" — that would silently consume the first-run hints.
   if (scene.gamePaused || scene.upgradeScreen) return;
+  // v5-M1b: the pause toggle's handler runs BEFORE this one, so a P press
+  // that RESUMES arrives here with gamePaused already false — without this
+  // guard the resume P looks like "any other key" and skips every hint.
+  // Pause-menu keys (P, Escape) never skip, whichever direction they flip.
+  if (isPauseToggleKey(event.code)) return;
   const key = keyNameOf(event.code);
   if (isTutorialInputKey(state, key)) return; // the hint's own input
   finishTutorial(scene, true);
@@ -309,6 +333,13 @@ export function tutorialTick(scene) {
     const ready = hint && hint.id === 'ability'
       ? abilityReady(scene, scene.time.now)
       : true;
+    if (hint && hint.id === 'ability' && !ready) {
+      // v5-M1d: the ability hint is up but its ability is still charging
+      // (a ✦ tap during hints 1–3 spent it) — paint the REAL caption with
+      // a charging line straight away, instead of leaving the previous
+      // hint's "MATCH THE HUE!" up for the whole cooldown.
+      paintChargingAbilityHint(scene);
+    }
     if (abilityHintArmed(state, ready)) {
       refreshTutorialBar(scene);
     }

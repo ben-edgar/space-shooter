@@ -248,6 +248,14 @@ export function setRunTrack(sel) {
 function requestTrack(id, sel) {
   const decision = requestDecision(track, id);
   if (decision === 'same') {
+    // v5-M1a (PR #8 review): the LATEST request wins. If this request matches
+    // the CURRENT track, any pending flip is stale and must be cancelled —
+    // otherwise menu → azure → menu inside one bar left azure queued to
+    // start at the bar line and play over the Hangar/Settings forever.
+    if (pendingId !== null) {
+      pendingId = null;
+      pendingSel = null;
+    }
     if (sel) runSel = sel;
     if (id !== null && timer === null && unlocked) startScheduler();
     return;

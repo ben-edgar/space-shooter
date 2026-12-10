@@ -1,0 +1,214 @@
+[
+ {
+  "name": "v5-M1b: pausing with P and resuming with P never skips the tutorial (same hint stays up, tutorialDone not saved)",
+  "viewport": "small",
+  "query": "scene=Game&seed=3&god=1",
+  "steps": [
+   {
+    "waitFor": "window.game.scene.getScene('Game').tutorial !== undefined && window.game.scene.getScene('Game').tutorial.active === true",
+    "timeout": 6000
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').waveCardStart === null",
+    "timeout": 10000
+   },
+   {
+    "name": "MOVE hint: steer past the gate so the tutorial is on hint 2 (FIRE)",
+    "hold": "ArrowRight",
+    "ms": 900
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').tutorial.hintIndex >= 1",
+    "timeout": 6000
+   },
+   {
+    "name": "pause with P (as the pause screen invites)",
+    "press": "P"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').gamePaused === true",
+    "timeout": 3000
+   },
+   {
+    "name": "resume with P — the pause toggle flips state before the tutorial's catch-all sees the key",
+    "press": "P"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').gamePaused === false",
+    "timeout": 3000
+   },
+   {
+    "name": "the SAME hint is still up and the tutorial was NOT saved as done",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.tutorial.active, g.tutorial.hintIndex, g.tutorialBar.text.text, g.tutorialSaved, g.tutorial.done, g.tutorial.skipped]; })()",
+    "expect": {
+     "equals": [
+      true,
+      1,
+      "SPACE / HOLD — FIRE",
+      false,
+      false,
+      false
+     ]
+    },
+    "_comment": "pre-fix: the resume P hit the tutorial's catch-all as 'any other key', skipped every hint and persisted tutorialDone"
+   },
+   {
+    "name": "and a second pause/resume cycle with P is safe too",
+    "press": "P"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').gamePaused === true",
+    "timeout": 3000
+   },
+   {
+    "press": "P"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').gamePaused === false",
+    "timeout": 3000
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.tutorial.active, g.tutorial.hintIndex, g.tutorialSaved]; })()",
+    "expect": {
+     "equals": [
+      true,
+      1,
+      false
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "v5-M1c: a chain that recrosses the HUD threshold inside the 350 ms break fade shows WHITE again (killTweensOf skips the fade's onComplete color reset)",
+  "viewport": "small",
+  "query": "scene=Game&seed=1&god=1&chain=6&tutorial=0",
+  "steps": [
+   {
+    "waitFor": "window.game.scene.getScene('Game').waveCardStart === null",
+    "timeout": 10000
+   },
+   {
+    "wait": 300
+   },
+   {
+    "name": "break the chain with a real wrong-hue touch",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); g.diveNextAt = Number.MAX_SAFE_INTEGER; return g.debugWrongHueTouch(); })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').chain.chain === 0",
+    "timeout": 3000
+   },
+   {
+    "name": "immediately (inside the 350 ms grey fade) rebuild past the threshold",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); for (let k = 0; k < 5; k++) { const e = g.enemies.group.getChildren().find((x) => x.active && x.hp > 0); if (!e) break; g.debugHitType(e.type, 99, (x) => x === e); } return g.chain.chain; })()",
+    "expect": {
+     "equals": 5
+    }
+   },
+   {
+    "wait": 100
+   },
+   {
+    "name": "the counter is visible, at alpha 1, and WHITE (not the break flash's grey)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.chainText.visible, g.chainText.alpha, g.chainText.style.color, g.chainText.text]; })()",
+    "expect": {
+     "equals": [
+      true,
+      1,
+      "#ffffff",
+      "CHAIN ×5"
+     ]
+    },
+    "_comment": "pre-fix: killing the fade tween skipped its onComplete, so the counter stayed #8a8f9c grey until the next break"
+   }
+  ]
+ },
+ {
+  "name": "v5-M1d: touch — spending the ability with a ✦ tap during an earlier hint, then flipping, shows the ability hint's CHARGING caption straight away (not the previous hint's text)",
+  "viewport": "phone",
+  "mobile": true,
+  "query": "scene=Game&seed=3&god=1",
+  "steps": [
+   {
+    "waitFor": "window.game.scene.getScene('Game').tutorial !== undefined && window.game.scene.getScene('Game').tutorial.active === true",
+    "timeout": 6000
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').waveCardStart === null",
+    "timeout": 10000
+   },
+   {
+    "name": "MOVE hint: steer past the gate with the arrow keys (the hint's own input on any device)",
+    "hold": "ArrowRight",
+    "ms": 900
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').tutorial.hintIndex >= 1",
+    "timeout": 6000
+   },
+   {
+    "name": "FIRE hint: one shot (keyDown, hold a beat, keyUp — a long HELD press auto-repeats and the repeat lands on the next hint as a skip; pre-existing behaviour, out of scope here)",
+    "keyDown": "Space"
+   },
+   {
+    "wait": 150
+   },
+   {
+    "keyUp": "Space"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').tutorial.hintIndex >= 2",
+    "timeout": 6000
+   },
+   {
+    "name": "HUE hint is up: tap the ✦ ability button — not a key, so it never skips; it spends DASH into cooldown",
+    "tapObject": "window.game.scene.getScene('Game').abilityButton"
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.tutorial.active, g.tutorial.hintIndex, g.abilityReadyAt > g.time.now]; })()",
+    "expect": {
+     "equals": [
+      true,
+      2,
+      true
+     ]
+    }
+   },
+   {
+    "name": "flip the hue with the hint's own key (X)",
+    "press": "X"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').tutorial.hintIndex >= 3",
+    "timeout": 6000
+   },
+   {
+    "name": "the ability hint is up while DASH still charges: the caption is the CHARGING line, not the HUE hint's",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.tutorial.hintIndex, g.tutorialBar.text.text, g.abilityReadyAt > g.time.now]; })()",
+    "expect": {
+     "equals": [
+      3,
+      "TAP ✦ — DASH: CHARGING…",
+      true
+     ]
+    },
+    "_comment": "pre-fix: the bar still said 'MATCH THE HUE!' for up to the whole cooldown"
+   },
+   {
+    "name": "once the ability recharges, the caption switches to the normal text",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); g.debugAbilityRecharge(); return true; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').tutorialBar.text.text.includes('QUICK DODGE')",
+    "timeout": 3000
+   }
+  ]
+ }
+]

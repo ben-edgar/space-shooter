@@ -1,6 +1,6 @@
 [
   {
-    "name": "save-compat: a populated v4 save loads intact — shards, ships, equip, perm tiers, cosmetics (Hangar + Ship Select)",
+    "name": "save-compat: a populated v4 save loads intact \u2014 shards, ships, equip, perm tiers, cosmetics (Hangar + Ship Select)",
     "viewport": "small",
     "query": "scene=Title",
     "storage": {
@@ -28,7 +28,7 @@
         "expect": {
           "equals": [
             1873,
-            "◆ 1873"
+            "\u25c6 1873"
           ]
         }
       },
@@ -79,6 +79,9 @@
       {
         "waitForScene": "Title",
         "timeout": 3000
+      },
+      {
+        "wait": 700
       },
       {
         "press": "Space"

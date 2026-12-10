@@ -1,5 +1,47 @@
 # PROGRESS
 
+## Working notes (overnight-v5, in progress)
+
+**Where I am:** M1 done (four gameplay/audio bugs), M2 next.
+
+### Step 0: baseline
+
+- Branch `overnight-v5` pushed. Unit baseline: 573 pass.
+- Full e2e baseline: 204 specs, 203 passed. NOTE: the run started before the
+  M1 fixes and the tool serves files from disk per page load, so later specs
+  ran against partially-fixed code — the single failure ("v4-M3 reviewer
+  fix" touch case in tutorial-ability.json) was actually the M1d behavior
+  change colliding with the old assertion, not a pre-existing v4 failure.
+  The spec has been updated to the new intended behavior.
+- `tests/e2e/save-compat.json` added (v4 fixture loads intact in Hangar +
+  Ship Select, survives reload); passes on v4 code. One flake fixed: Title
+  arms input 400 ms after (re)creation, so the spec now waits before Space.
+
+### M1 — four gameplay and audio bugs (DONE)
+
+- a. Music stuck-on-menu: `requestTrack` 'same' now cancels a stale pending
+  flip (Music.js). Unit tests with a stubbed AudioContext + manual audio
+  clock (tests/musicPending.test.js): menu→azure→menu within one bar leaves
+  nothing pending; the Settings-mid-bar case; a control that an UN-cancelled
+  pending still flips at the bar line.
+- b. P resume skipping the tutorial: pause-toggle keys (P, Escape) never
+  count as a tutorial skip (isPauseToggleKey, pure + unit tested; scene
+  guard in onTutorialKeyDown). e2e in tests/e2e/v5-bugs.json.
+- c. CHAIN counter stuck grey: updateChainHud restores the WHITE color when
+  it kills the break fade (the kill skipped the fade's onComplete reset).
+  e2e via the debugWrongHueTouch/debugHitType seams.
+- d. Ability hint caption: while the ability charges, the hint paints
+  "Z / TAP ✦ — <NAME>: CHARGING…" straight away (abilityHintChargingText,
+  pure + unit tested), switching to the normal text at READY. The old v4-M3
+  touch spec asserted the old deferred caption — updated to the new
+  behavior (its ring/pulse checks are untouched). e2e on a phone viewport.
+- Checks: 578 unit tests pass; related e2e (21 specs / 100 cases from
+  related-specs + smoke set): all pass (save-compat flake fixed above).
+- Found along the way (pre-existing, NOT fixed): a HELD fire key auto-
+  repeats; the repeat lands on the next hint and skips the tutorial. Specs
+  now use keyDown/wait/keyUp. Worth a look in polish.
+
+
 ## Morning summary (overnight-v4)
 
 **HUEBREAKER v4 is complete.** All 12 milestones of `OVERNIGHT-v4.md` are

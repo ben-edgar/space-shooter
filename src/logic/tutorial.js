@@ -227,3 +227,33 @@ export function isTutorialInputKey(state, key) {
   const hint = TUTORIAL_HINTS[state.hintIndex];
   return Boolean(hint && hint.keys.includes(key));
 }
+
+/**
+ * v5-M1b: the keys the PAUSE system consumes. The pause toggle's
+ * keydown-P handler runs BEFORE the tutorial's catch-all keydown handler,
+ * so by the time the tutorial sees a P press the pause state has already
+ * flipped — and a resume P would look like "any other key" and skip every
+ * hint. A press of one of these keys that pauses or resumes must NEVER
+ * count as a skip (Escape too: it belongs to the pause-menu world, not to
+ * the tutorial). Pure — tested.
+ * @param {string} code a DOM KeyboardEvent.code
+ * @returns {boolean}
+ */
+export function isPauseToggleKey(code) {
+  return code === 'KeyP' || code === 'Escape';
+}
+
+/**
+ * v5-M1d: the ability hint's caption while its ability is still charging
+ * (a ✦ tap during hints 1–3 spends it). Shows the real caption straight
+ * away with a charging line instead of leaving the PREVIOUS hint's text
+ * ("MATCH THE HUE!") up for up to 12 s. Pure — tested.
+ * @param {string} shipId a ship id
+ * @param {boolean} touch touch device?
+ * @returns {string} e.g. "Z / TAP ✦ — DASH: CHARGING…"
+ */
+export function abilityHintChargingText(shipId, touch) {
+  const def = abilityFor(shipId);
+  const name = def ? def.name : 'ABILITY';
+  return `${touch ? 'TAP \u2726' : 'Z / TAP \u2726'} \u2014 ${name}: CHARGING\u2026`;
+}
