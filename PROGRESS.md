@@ -77,7 +77,7 @@ design (shows off v5), which older attract expectations didn't know.
 no lowered tiers; new fields all ride version 3 with defaults; both the
 v4 and the new v5 fixtures load with nothing lost, at every commit.
 
-PR: (filled in below after `gh pr create`)
+PR: https://github.com/ben-edgar/space-shooter/pull/9 (opened, not merged).
 
 ## M14 — codex (DONE)
 
