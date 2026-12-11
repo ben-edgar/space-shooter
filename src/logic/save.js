@@ -37,6 +37,10 @@ import {
   shakeStrengthFromLegacyScreenShake,
 } from './settings.js';
 import { sanitizeMetEnemies } from './callouts.js';
+import {
+  sanitizeMetBosses, sanitizeMetModifiers, sanitizeKills,
+  sanitizeBossBestTimes, foldCodexKills,
+} from './codex.js';
 
 /** localStorage key for the save. Historical v2 name, kept on purpose:
  *  v2 saves already on disk under this key are what the v3 migration folds
@@ -90,6 +94,20 @@ export function defaultSave() {
     // 'elite') this save has already met. Rides the v3 format — saves
     // written before M7 sanitize to the empty list, no migration.
     metEnemies: [],
+    // v5-M14 CODEX fields (all ride the v3 format with per-field defaults —
+    // saves written before M14 sanitize to these, nothing is lost, no
+    // version bump): the boss ids beaten (metBosses, like metEnemies), the
+    // wave modifiers seen (metModifiers), the lifetime kill counts per
+    // enemy id (kills — folded from runStats at every run end) and the best
+    // boss kill time in seconds per boss id (bossBestTimes; absent = never
+    // beaten, recorded the moment a boss fight is won).
+    metBosses: [],
+    metModifiers: [],
+    // Zeroed per known id (the sanitize round-trip shape — an empty map
+    // and a zeroed map must be the SAME shape or deepEqual comparisons of
+    // a loaded save against defaultSave() would never agree).
+    kills: sanitizeKills({}),
+    bossBestTimes: {},
     // v3-M10 blocks (all ride the v2 format — no version bump; saves from
     // before M10 simply sanitise to these defaults):
     // lifetime counters for the Stats screen (src/scenes/Stats.js),
@@ -276,6 +294,13 @@ function sanitize(raw) {
   // v4-M7 met-enemy list (rides v3): sanitised to known ids, deduped —
   // hostile values (string, objects, unknown ids) degrade to a clean list.
   save.metEnemies = sanitizeMetEnemies(raw.metEnemies);
+  // v5-M14 codex fields: every map/list sanitizes independently (unknown
+  // ids dropped, hostile values degrade to the defaults), so a save written
+  // before the codex existed loads with empty lists and zeroed counts.
+  save.metBosses = sanitizeMetBosses(raw.metBosses);
+  save.metModifiers = sanitizeMetModifiers(raw.metModifiers);
+  save.kills = sanitizeKills(raw.kills);
+  save.bossBestTimes = sanitizeBossBestTimes(raw.bossBestTimes);
   // v3-M10 blocks: every field sanitises independently, so a save written
   // before missions/dailies/stats existed (any v2 save) sanitises to the
   // fresh defaults for all three while the rest of the save survives.
@@ -340,6 +365,9 @@ function sanitizeRunStats(raw) {
     cleanWaves: toCount(obj.cleanWaves),
     bossesClean: toCount(obj.bossesClean),
     killsByType: byType(obj.killsByType, KNOWN_KILL_TYPES),
+    // v5-M14: the elite flag is a kill COUNTER, not a type — foldCodexKills
+    // banks it into kills['elite'] at every run end.
+    eliteKills: toCount(obj.eliteKills),
     bossesKilled: byType(obj.bossesKilled, KNOWN_BOSS_IDS),
     picksByRarity: byType(obj.picksByRarity, KNOWN_RARITIES),
   };
@@ -527,6 +555,11 @@ export function foldRun(save, result) {
   const next = { ...save };
   next.stats = stats;
   next.missions = missionsOut.missions;
+  // v5-M14 codex: the run's per-type kill tallies (every kill pipeline
+  // feeds killsByType — see combat.js) and the elite counter bank into the
+  // lifetime kills map here, so the CODEX counts survive every run end.
+  next.kills = foldCodexKills(save.kills, runStats.killsByType,
+    runStats.eliteKills);
   // Shards: the run's haul PLUS any mission rewards crossed this run (paid
   // exactly once here — a completed mission leaves the active list, so no
   // later fold can pay it again).

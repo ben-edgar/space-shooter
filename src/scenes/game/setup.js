@@ -195,6 +195,9 @@ export function initRunState(scene) {
   scene.waveCardMs = WAVE_CARD_MS; // startWave refreshes per wave
   /** The live Boss (src/entities/Boss.js) or null. */
   scene.boss = null;
+  // v5-M14 codex: the fight clock (stamped by spawnBossWave, read by the
+  // wave-clear branch); null until a boss actually spawns.
+  scene.bossFightStartMs = null;
   // v5-M3: bosses the RUN has already passed (each boss-wave clear
   // increments it; bossHpMul scales the next boss by 1.35^this). Never
   // persisted — a fresh run (and every demo-loop restart) starts at 0.

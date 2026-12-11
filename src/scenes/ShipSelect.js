@@ -30,6 +30,9 @@ import ThrusterTrail from '../entities/ThrusterTrail.js';
 import { bankAngleDeg, settleToward } from '../logic/shipFeel.js';
 import { buildBulletTexture } from '../entities/Bullets.js';
 import { buildShipTextures, SHIP_DRAW } from '../entities/shipTextures.js';
+// v5-M15: guarded transitions + button hover/press feel.
+import { changeScene } from '../ui/sceneFlow.js';
+import { wireButtonFeel } from '../ui/menuButton.js';
 
 // Stat-bar normalisation ranges: wide enough that every ship reads clearly
 // against the extremes of the roster (see src/logic/ships.js). v5-M9: the
@@ -114,6 +117,9 @@ export default class ShipSelect extends Phaser.Scene {
       .setOrigin(0.5).setDepth(CARD_DEPTH).setInteractive({ useHandCursor: true });
     this.prevButton.on('pointerdown', () => this.move(-1));
     this.nextButton.on('pointerdown', () => this.move(1));
+    // v5-M15: hover/press states (the selection blip is their click sound).
+    wireButtonFeel(this, [this.prevButton], { click: false });
+    wireButtonFeel(this, [this.nextButton], { click: false });
 
     // The ship cards: hull sprite + name + price/lock line, PAGED four per
     // page (v5-M9: nine ships, ‹ › walk all of them and the page follows;
@@ -124,6 +130,8 @@ export default class ShipSelect extends Phaser.Scene {
         .setDepth(CARD_DEPTH + 1)
         .setInteractive({ useHandCursor: true });
       sprite.on('pointerdown', () => this.selectIndex(i));
+      // v5-M15: the card lifts under the pointer (the blip is the click).
+      wireButtonFeel(this, [sprite], { click: false });
       const name = this.add.text(0, 0, ship.name.toUpperCase(), {
         fontFamily: 'monospace', fontSize: '13px', color: '#ffffff',
       }).setOrigin(0.5, 0).setDepth(CARD_DEPTH + 1);
@@ -203,10 +211,12 @@ export default class ShipSelect extends Phaser.Scene {
     this.startHit = this.add.zone(0, 0, 220, 60).setOrigin(0.5)
       .setDepth(CARD_DEPTH + 3).setInteractive({ useHandCursor: true });
     this.startHit.on('pointerdown', () => this.confirm());
+    wireButtonFeel(this, [this.startHit], { click: false });
     this.backButton = this.add.text(0, 0, this.touch ? 'TAP BACK' : 'ESC BACK', {
       fontFamily: 'monospace', fontSize: '13px', color: '#9aa0b4',
     }).setOrigin(0.5).setDepth(CARD_DEPTH + 1).setInteractive({ useHandCursor: true });
     this.backButton.on('pointerdown', () => this.goBack());
+    wireButtonFeel(this, [this.backButton]);
 
     // Locked flash message (hidden until a locked confirm).
     this.lockedFlash = this.add.text(0, 0,
@@ -294,7 +304,7 @@ export default class ShipSelect extends Phaser.Scene {
     playSfx('upgradePick');
     // Boot the run with the chosen ship (Game resolves data.shipId first,
     // see its create()).
-    this.scene.start('Game', { shipId: ship.id });
+    changeScene(this, 'Game', { shipId: ship.id });
   }
 
   /** Show the LOCKED flash message for a moment (rate-safe). */
@@ -315,7 +325,7 @@ export default class ShipSelect extends Phaser.Scene {
 
   /** Esc / P / the BACK tag: back to the Title. */
   goBack() {
-    this.scene.start('Title');
+    changeScene(this, 'Title');
   }
 
   /** Repaint cards, ring, detail panel and bars for the highlight. */

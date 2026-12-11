@@ -52,6 +52,7 @@ import {
 } from './game/hits.js';
 import { startWave, launchWave, tickSquads } from './game/wave.js';
 import { noteWaveCleared, runStatsSnapshot } from './game/runstats.js';
+import { noteCodexBossVictory } from './game/codex.js';
 import { bossBlocksWaveClear, onBulletHitBossPart } from './game/boss.js';
 import { showUpgradeScreen, applyForcedStacks } from './game/cards.js';
 import { updateDrone } from './game/drone.js';
@@ -71,9 +72,15 @@ import {
   hitStopGate, noteFrameTime, tickFpsOverlay, buildFpsOverlay,
   layoutFpsOverlay, medianFrameTime, measureFrameTimes, debugLowLife,
 } from './game/feel.js';
+// v5-M15: the guarded scene change (GameOver gets a fade, never a cut).
+import { changeScene } from '../ui/sceneFlow.js';
 
 // Beat between a cleared formation and the next wave's card (ms).
 const PRE_CARD_DELAY_MS = 300;
+// v5-M15: the Title's attract demo opens here (see create()): wave 5 is
+// the first BOSS (bar + warning), wave 7 brings M7's BINARY pair, and the
+// banking ship + hit feedback show from frame one.
+const ATTRACT_START_WAVE = 4;
 // Juice tuning (M5).
 const SHAKE_WAVE_CLEAR_MS = 150; // formation cleared: soft rumble
 const SHAKE_WAVE_CLEAR_INTENSITY = 0.005;
@@ -199,7 +206,14 @@ export default class Game extends Phaser.Scene {
 
     // ?boss=<key> (v5-M8) wins over ?wave= when both are present: the run
     // starts AT the named boss's rotation-slot wave (eclipse → 20).
-    this.startWave(requestedBossStart() ?? requestedWave(), this.time.now);
+    // v5-M15: the Title's attract backdrop opens at wave 4 (unless a wave
+    // was explicitly requested) so the showcase reaches its features fast:
+    // the banking ship + hit feedback run from frame one, the BOSS BAR
+    // lands on wave 5, and M7's enemies (BINARY from wave 7) follow. The
+    // WAVE card is suppressed in attract, so the jump is invisible.
+    const startWaveN = requestedBossStart() ?? requestedWave();
+    this.startWave(this.attract && startWaveN === 1 ? ATTRACT_START_WAVE
+      : startWaveN, this.time.now);
 
     // v3-M11 first-run tutorial: a fresh save (tutorialDone false) runs the
     // three gated hints during wave 1 — the pure state machine and the bar
@@ -389,6 +403,8 @@ export default class Game extends Phaser.Scene {
     // frames are frames for the perf measurement.
     noteFrameTime(this, delta);
     tickFpsOverlay(this, time);
+    // v5-M15: the attract/demo showcase seams (e2e watches these flags).
+    if (this.demo) this.tickDemoFeatures();
 
     // Paused: everything below is frozen. P resumes (keydown event) and M
     // still toggles mute (shared helper listens independently).
@@ -442,7 +458,8 @@ export default class Game extends Phaser.Scene {
           // folds them into the v2 save (recordRunResult shardsEarned).
           // (A quit-to-Hangar run already banked itself and left the scene —
           // see quitToHangar/runBanked — so this path can't double-count.)
-          this.scene.start('GameOver', {
+          // v5-M15: the guarded fade — a death never hard-cuts to GameOver.
+          changeScene(this, 'GameOver', {
             score: this.score,
             shards: this.shardsEarned,
             // v3-M7: the run's best hue chain rides along so GameOver
@@ -596,6 +613,9 @@ export default class Game extends Phaser.Scene {
       // v3-M10: the wave cleared — count it for the missions/stats (clean
       // clears, boss tallies); runs through here exactly once per clear.
       noteWaveCleared(this);
+      // v5-M14 codex: a boss fight just won — mark it met and record the
+      // best kill time in the save immediately (attract/demo never record).
+      if (this.waveIsBoss) noteCodexBossVictory(this);
       // v5-M3: a boss the run just beat raises the next boss's hp
       // (bossHpMul ×1.35^bossesPassed). Not persisted — reset per run.
       if (this.waveIsBoss) this.bossesPassed += 1;
@@ -656,6 +676,32 @@ export default class Game extends Phaser.Scene {
 
   /** Show the "WAVE N" intro card for wave n (wave.js). */
   startWave(n, now) { startWave(this, n, now); }
+
+  /**
+   * v5-M15: the attract/demo showcase seam. Latches one-way flags for the
+   * v5 features the Title's attract demo shows off — the M11 banking ship,
+   * the M10 hit feedback (any enemy's white flash), and the M8 boss bar —
+   * so the e2e specs can wait for "the demo shows X" without watching
+   * pixels. Cheap: at most a handful of enemies scanned per frame, and the
+   * flags never reset (a demo loop that showed the feature keeps it).
+   */
+  tickDemoFeatures() {
+    const f = this.demoFeatures
+      ?? (this.demoFeatures = { banking: false, hitFeedback: false,
+        bossBar: false });
+    if (!f.banking && this.player && !this.player.dead
+      && Math.abs(this.player.bankDeg) > 2) {
+      f.banking = true;
+    }
+    if (!f.hitFeedback && this.enemies) {
+      for (const enemy of this.enemies.group.getChildren()) {
+        if (enemy.active && enemy.flashTimer) { f.hitFeedback = true; break; }
+      }
+    }
+    if (!f.bossBar && this.boss && !this.boss.cleared) {
+      f.bossBar = true; // the bar draws from the first fight frame on
+    }
+  }
 
   /** Bullet-vs-enemy overlap handler (combat.js). */
   onBulletHitEnemy(bullet, enemy) { onBulletHitEnemy(this, bullet, enemy); }

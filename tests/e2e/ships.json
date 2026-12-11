@@ -1,204 +1,704 @@
 [
-  {
-    "name": "ships: Title Space reaches ShipSelect; arrows clamp; Space on Whisper starts a whisper run",
-    "viewport": "small",
-    "steps": [
-      {"wait": 800},
-      {"expectScene": "Title"},
-      {"press": "Space"},
-      {"waitForScene": "ShipSelect", "timeout": 3000},
-      {"expectScene": "ShipSelect"},
-      {"eval": "window.game.scene.getScene('ShipSelect').cards.length", "expect": {"equals": 9}},
-      {"eval": "window.game.scene.getScene('ShipSelect').highlightIndex", "expect": {"equals": 0}},
-      {"shot": "shots/e2e-shipselect.png"},
-      {"press": "ArrowLeft"},
-      {"eval": "window.game.scene.getScene('ShipSelect').highlightIndex", "expect": {"equals": 0}},
-      {"press": "D"},
-      {"eval": "window.game.scene.getScene('ShipSelect').highlightIndex", "expect": {"equals": 1}},
-      {"press": "ArrowLeft"},
-      {"eval": "window.game.scene.getScene('ShipSelect').highlightIndex", "expect": {"equals": 0}},
-      {"press": "Space"},
-      {"waitForScene": "Game", "timeout": 3000},
-      {"expectScene": "Game"},
-      {"eval": "[window.game.scene.getScene('Game').shipId, window.game.scene.getScene('Game').player.shipId, window.game.scene.getScene('Game').player.speed, window.game.scene.getScene('Game').player.fireDelayMs, window.game.scene.getScene('Game').lives.lives]", "expect": {"equals": ["whisper", "whisper", 260, 200, 3]}},
-      {"expectStorage": {"key": "huebreaker.save.v2", "contains": "\"equippedShip\":\"whisper\""}}
-    ]
+ {
+  "name": "ships: Title Space reaches ShipSelect; arrows clamp; Space on Whisper starts a whisper run",
+  "viewport": "small",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "expectScene": "Title"
+   },
+   {
+    "press": "Space"
+   },
+   {
+    "waitForScene": "ShipSelect",
+    "timeout": 3000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
+    "expectScene": "ShipSelect"
+   },
+   {
+    "eval": "window.game.scene.getScene('ShipSelect').cards.length",
+    "expect": {
+     "equals": 9
+    }
+   },
+   {
+    "eval": "window.game.scene.getScene('ShipSelect').highlightIndex",
+    "expect": {
+     "equals": 0
+    }
+   },
+   {
+    "shot": "shots/e2e-shipselect.png"
+   },
+   {
+    "press": "ArrowLeft"
+   },
+   {
+    "eval": "window.game.scene.getScene('ShipSelect').highlightIndex",
+    "expect": {
+     "equals": 0
+    }
+   },
+   {
+    "press": "D"
+   },
+   {
+    "eval": "window.game.scene.getScene('ShipSelect').highlightIndex",
+    "expect": {
+     "equals": 1
+    }
+   },
+   {
+    "press": "ArrowLeft"
+   },
+   {
+    "eval": "window.game.scene.getScene('ShipSelect').highlightIndex",
+    "expect": {
+     "equals": 0
+    }
+   },
+   {
+    "press": "Space"
+   },
+   {
+    "waitForScene": "Game",
+    "timeout": 3000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
+    "expectScene": "Game"
+   },
+   {
+    "eval": "[window.game.scene.getScene('Game').shipId, window.game.scene.getScene('Game').player.shipId, window.game.scene.getScene('Game').player.speed, window.game.scene.getScene('Game').player.fireDelayMs, window.game.scene.getScene('Game').lives.lives]",
+    "expect": {
+     "equals": [
+      "whisper",
+      "whisper",
+      260,
+      200,
+      3
+     ]
+    }
+   },
+   {
+    "expectStorage": {
+     "key": "huebreaker.save.v2",
+     "contains": "\"equippedShip\":\"whisper\""
+    }
+   }
+  ]
+ },
+ {
+  "name": "ships: locked ship cannot start \u2014 Space flashes LOCKED and stays on ShipSelect; Esc goes back",
+  "viewport": "small",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "press": "Space"
+   },
+   {
+    "waitForScene": "ShipSelect",
+    "timeout": 3000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
+    "press": "ArrowRight"
+   },
+   {
+    "eval": "window.game.scene.getScene('ShipSelect').highlightIndex",
+    "expect": {
+     "equals": 1
+    }
+   },
+   {
+    "eval": "window.game.scene.getScene('ShipSelect').isLocked()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "press": "Space"
+   },
+   {
+    "wait": 200
+   },
+   {
+    "expectScene": "ShipSelect"
+   },
+   {
+    "eval": "window.game.scene.getScene('ShipSelect').lockedFlash.visible",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "eval": "window.game.scene.getScene('ShipSelect').lockedFlash.text",
+    "expect": {
+     "contains": "LOCKED"
+    }
+   },
+   {
+    "shot": "shots/e2e-shipselect-locked.png"
+   },
+   {
+    "press": "Escape"
+   },
+   {
+    "waitForScene": "Title",
+    "timeout": 3000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
+    "expectScene": "Title"
+   }
+  ]
+ },
+ {
+  "name": "ships: ?ship=wasp boots Game with wasp stats (fast, 2 lives, tiny hitbox body)",
+  "viewport": "small",
+  "query": "scene=Game&ship=wasp&god=1&tutorial=0",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "expectScene": "Game"
+   },
+   {
+    "eval": "[window.game.scene.getScene('Game').shipId, window.game.scene.getScene('Game').player.speed, window.game.scene.getScene('Game').player.fireDelayMs, window.game.scene.getScene('Game').lives.lives]",
+    "expect": {
+     "equals": [
+      "wasp",
+      350,
+      160,
+      2
+     ]
+    }
+   },
+   {
+    "eval": "[window.game.scene.getScene('Game').player.hitboxScale, window.game.scene.getScene('Game').player.sprite.body.width, window.game.scene.getScene('Game').player.sprite.texture.key]",
+    "expect": {
+     "equals": [
+      0.6,
+      16,
+      "ship_wasp"
+     ]
+    }
+   },
+   {
+    "shot": "shots/e2e-ship-wasp.png"
+   }
+  ]
+ },
+ {
+  "name": "ships: ?ship=bulwark starts with an Aegis charge (ring visible, one hit blocked)",
+  "viewport": "small",
+  "query": "scene=Game&ship=bulwark&god=1&tutorial=0",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "expectScene": "Game"
+   },
+   {
+    "eval": "[window.game.scene.getScene('Game').shipId, window.game.scene.getScene('Game').lives.lives, window.game.scene.getScene('Game').aegisCharges]",
+    "expect": {
+     "equals": [
+      "bulwark",
+      4,
+      1
+     ]
+    }
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').aegisRing.visible",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "shot": "shots/e2e-ship-bulwark.png"
+   },
+   {
+    "eval": "[window.game.scene.getScene('Game').consumeAegis(), window.game.scene.getScene('Game').aegisCharges, window.game.scene.getScene('Game').aegisRing.visible]",
+    "expect": {
+     "equals": [
+      true,
+      0,
+      false
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "ships: ?ship=prism bullets alternate magenta/cyan regardless of the player's hue flips",
+  "viewport": "small",
+  "query": "scene=Game&ship=prism&seed=1&god=1&tutorial=0",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "expectScene": "Game"
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').altHueTag !== null",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').waveCardStart === null",
+    "timeout": 10000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); g.bullets.group.getChildren().forEach((b) => b.destroy()); return true; })()"
+   },
+   {
+    "press": "Space"
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); window.__h1 = g.bullets.group.getChildren()[0].hue; return window.__h1; })()",
+    "expect": {
+     "equals": 16722902
+    }
+   },
+   {
+    "press": "X"
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').player.hue",
+    "expect": {
+     "equals": 2287359
+    }
+   },
+   {
+    "wait": 250
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); g.bullets.group.getChildren().forEach((b) => b.destroy()); return true; })()"
+   },
+   {
+    "press": "Space"
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); window.__h2 = g.bullets.group.getChildren()[0].hue; return window.__h2; })()",
+    "expect": {
+     "notEquals": 16722902
+    }
+   },
+   {
+    "wait": 250
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); g.bullets.group.getChildren().forEach((b) => b.destroy()); return true; })()"
+   },
+   {
+    "press": "Space"
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.bullets.group.getChildren()[0].hue, window.__h1, g.player.hue]; })()",
+    "expect": {
+     "equals": [
+      16722902,
+      16722902,
+      2287359
+     ]
+    }
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); g.bullets.group.getChildren().forEach((b) => b.destroy()); return true; })()"
+   },
+   {
+    "keyDown": "Space"
+   },
+   {
+    "wait": 450
+   },
+   {
+    "eval": "(() => { const hues = [...new Set(window.game.scene.getScene('Game').bullets.group.getChildren().filter((b) => b.active).map((b) => b.hue))]; window.__distinct = hues.length; return hues.length; })()",
+    "expect": {
+     "equals": 2
+    }
+   },
+   {
+    "keyUp": "Space"
+   },
+   {
+    "shot": "shots/e2e-ship-prism-bullets.png"
+   }
+  ]
+ },
+ {
+  "name": "ships: a fresh unlock persists as the equipped ship and the run flies it",
+  "viewport": "small",
+  "storage": {
+   "huebreaker.save.v2": "{\"version\":2,\"shards\":0,\"highScore\":0,\"equippedShip\":\"whisper\",\"unlockedShips\":[\"whisper\",\"wasp\"],\"perm\":{\"hull\":0,\"precision\":0,\"magnetism\":0,\"scavenger\":0},\"ownedCosmetics\":[\"color.neon\",\"trail.dot\",\"boom.burst\"],\"equippedCosmetics\":{\"color\":\"color.neon\",\"trail\":\"trail.dot\",\"boom\":\"boom.burst\"},\"settings\":{\"volume\":0.8,\"screenShake\":true}}"
   },
-  {
-    "name": "ships: locked ship cannot start — Space flashes LOCKED and stays on ShipSelect; Esc goes back",
-    "viewport": "small",
-    "steps": [
-      {"wait": 800},
-      {"press": "Space"},
-      {"waitForScene": "ShipSelect", "timeout": 3000},
-      {"press": "ArrowRight"},
-      {"eval": "window.game.scene.getScene('ShipSelect').highlightIndex", "expect": {"equals": 1}},
-      {"eval": "window.game.scene.getScene('ShipSelect').isLocked()", "expect": {"equals": true}},
-      {"press": "Space"},
-      {"wait": 200},
-      {"expectScene": "ShipSelect"},
-      {"eval": "window.game.scene.getScene('ShipSelect').lockedFlash.visible", "expect": {"equals": true}},
-      {"eval": "window.game.scene.getScene('ShipSelect').lockedFlash.text", "expect": {"contains": "LOCKED"}},
-      {"shot": "shots/e2e-shipselect-locked.png"},
-      {"press": "Escape"},
-      {"waitForScene": "Title", "timeout": 3000},
-      {"expectScene": "Title"}
-    ]
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "press": "Space"
+   },
+   {
+    "waitForScene": "ShipSelect",
+    "timeout": 3000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
+    "eval": "window.game.scene.getScene('ShipSelect').highlightIndex",
+    "expect": {
+     "equals": 0
+    }
+   },
+   {
+    "press": "ArrowRight"
+   },
+   {
+    "eval": "window.game.scene.getScene('ShipSelect').isLocked()",
+    "expect": {
+     "equals": false
+    }
+   },
+   {
+    "press": "Space"
+   },
+   {
+    "waitForScene": "Game",
+    "timeout": 3000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').shipId",
+    "expect": {
+     "equals": "wasp"
+    }
+   },
+   {
+    "expectStorage": {
+     "key": "huebreaker.save.v2",
+     "contains": "\"equippedShip\":\"wasp\""
+    }
+   }
+  ]
+ },
+ {
+  "name": "ships: retry from GameOver goes straight to Game with the same ship (no ShipSelect)",
+  "viewport": "small",
+  "query": "scene=GameOver",
+  "storage": {
+   "huebreaker.save.v2": "{\"version\":2,\"shards\":0,\"highScore\":0,\"equippedShip\":\"whisper\",\"unlockedShips\":[\"whisper\",\"wasp\"],\"perm\":{\"hull\":0,\"precision\":0,\"magnetism\":0,\"scavenger\":0},\"ownedCosmetics\":[\"color.neon\",\"trail.dot\",\"boom.burst\"],\"equippedCosmetics\":{\"color\":\"color.neon\",\"trail\":\"trail.dot\",\"boom\":\"boom.burst\"},\"settings\":{\"volume\":0.8,\"screenShake\":true}}"
   },
-  {
-    "name": "ships: ?ship=wasp boots Game with wasp stats (fast, 2 lives, tiny hitbox body)",
-    "viewport": "small",
-    "query": "scene=Game&ship=wasp&god=1&tutorial=0",
-    "steps": [
-      {"wait": 800},
-      {"expectScene": "Game"},
-      {"eval": "[window.game.scene.getScene('Game').shipId, window.game.scene.getScene('Game').player.speed, window.game.scene.getScene('Game').player.fireDelayMs, window.game.scene.getScene('Game').lives.lives]", "expect": {"equals": ["wasp", 350, 160, 2]}},
-      {"eval": "[window.game.scene.getScene('Game').player.hitboxScale, window.game.scene.getScene('Game').player.sprite.body.width, window.game.scene.getScene('Game').player.sprite.texture.key]", "expect": {"equals": [0.6, 16, "ship_wasp"]}},
-      {"shot": "shots/e2e-ship-wasp.png"}
-    ]
+  "steps": [
+   {
+    "wait": 600
+   },
+   {
+    "eval": "window.game.scene.getScene('GameOver').saveData.equippedShip",
+    "expect": {
+     "equals": "whisper"
+    }
+   },
+   {
+    "press": "Space"
+   },
+   {
+    "waitForScene": "Game",
+    "timeout": 3000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
+    "expectScene": "Game"
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').shipId",
+    "expect": {
+     "equals": "whisper"
+    }
+   }
+  ]
+ },
+ {
+  "name": "ships (touch): tap \u2039 \u203a, tap a ship card, tap START; locked ship flashes instead of starting",
+  "viewport": "phone",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "expectScene": "Title"
+   },
+   {
+    "tap": {
+     "gx": 270,
+     "gy": 300
+    }
+   },
+   {
+    "waitForScene": "ShipSelect",
+    "timeout": 3000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
+    "expectScene": "ShipSelect"
+   },
+   {
+    "eval": "window.game.scene.getScene('ShipSelect').highlightIndex",
+    "expect": {
+     "equals": 0
+    }
+   },
+   {
+    "tapObject": "window.game.scene.getScene('ShipSelect').nextButton"
+   },
+   {
+    "eval": "window.game.scene.getScene('ShipSelect').highlightIndex",
+    "expect": {
+     "equals": 1
+    }
+   },
+   {
+    "tapObject": "window.game.scene.getScene('ShipSelect').prevButton"
+   },
+   {
+    "eval": "window.game.scene.getScene('ShipSelect').highlightIndex",
+    "expect": {
+     "equals": 0
+    }
+   },
+   {
+    "tapObject": "window.game.scene.getScene('ShipSelect').cards[2].sprite"
+   },
+   {
+    "eval": "window.game.scene.getScene('ShipSelect').highlightIndex",
+    "expect": {
+     "equals": 2
+    }
+   },
+   {
+    "shot": "shots/e2e-shipselect-touch.png"
+   },
+   {
+    "tapObject": "window.game.scene.getScene('ShipSelect').startHit"
+   },
+   {
+    "wait": 200
+   },
+   {
+    "expectScene": "ShipSelect"
+   },
+   {
+    "eval": "window.game.scene.getScene('ShipSelect').lockedFlash.visible",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "tapObject": "window.game.scene.getScene('ShipSelect').cards[0].sprite"
+   },
+   {
+    "eval": "window.game.scene.getScene('ShipSelect').highlightIndex",
+    "expect": {
+     "equals": 0
+    }
+   },
+   {
+    "tapObject": "window.game.scene.getScene('ShipSelect').startHit"
+   },
+   {
+    "waitForScene": "Game",
+    "timeout": 3000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').shipId",
+    "expect": {
+     "equals": "whisper"
+    }
+   }
+  ]
+ },
+ {
+  "name": "ships (v4-M5): ability line (name \u2014 CD <s>) and one-liner show for every ship; switching ships repeatedly is leak-free; START still works",
+  "viewport": "small",
+  "query": "scene=ShipSelect",
+  "storage": {
+   "huebreaker.save.v2": "{\"version\":2,\"shards\":0,\"highScore\":0,\"equippedShip\":\"whisper\",\"unlockedShips\":[\"whisper\",\"wasp\",\"bulwark\",\"prism\"],\"perm\":{\"hull\":0,\"precision\":0,\"magnetism\":0,\"scavenger\":0},\"ownedCosmetics\":[\"color.neon\"],\"equippedCosmetics\":{\"color\":\"color.neon\",\"trail\":\"trail.dot\",\"boom\":\"boom.burst\"},\"settings\":{\"volume\":0.8,\"screenShake\":true}}"
   },
-  {
-    "name": "ships: ?ship=bulwark starts with an Aegis charge (ring visible, one hit blocked)",
-    "viewport": "small",
-    "query": "scene=Game&ship=bulwark&god=1&tutorial=0",
-    "steps": [
-      {"wait": 800},
-      {"expectScene": "Game"},
-      {"eval": "[window.game.scene.getScene('Game').shipId, window.game.scene.getScene('Game').lives.lives, window.game.scene.getScene('Game').aegisCharges]", "expect": {"equals": ["bulwark", 4, 1]}},
-      {"eval": "window.game.scene.getScene('Game').aegisRing.visible", "expect": {"equals": true}},
-      {"shot": "shots/e2e-ship-bulwark.png"},
-      {"eval": "[window.game.scene.getScene('Game').consumeAegis(), window.game.scene.getScene('Game').aegisCharges, window.game.scene.getScene('Game').aegisRing.visible]", "expect": {"equals": [true, 0, false]}}
-    ]
-  },
-  {
-    "name": "ships: ?ship=prism bullets alternate magenta/cyan regardless of the player's hue flips",
-    "viewport": "small",
-    "query": "scene=Game&ship=prism&seed=1&god=1&tutorial=0",
-    "steps": [
-      {"wait": 800},
-      {"expectScene": "Game"},
-      {"eval": "window.game.scene.getScene('Game').altHueTag !== null", "expect": {"equals": true}},
-      {"waitFor": "window.game.scene.getScene('Game').waveCardStart === null", "timeout": 10000},
-      {"eval": "(() => { const g = window.game.scene.getScene('Game'); g.bullets.group.getChildren().forEach((b) => b.destroy()); return true; })()"},
-      {"press": "Space"},
-      {"eval": "(() => { const g = window.game.scene.getScene('Game'); window.__h1 = g.bullets.group.getChildren()[0].hue; return window.__h1; })()", "expect": {"equals": 16722902}},
-      {"press": "X"},
-      {"eval": "window.game.scene.getScene('Game').player.hue", "expect": {"equals": 2287359}},
-      {"wait": 250},
-      {"eval": "(() => { const g = window.game.scene.getScene('Game'); g.bullets.group.getChildren().forEach((b) => b.destroy()); return true; })()"},
-      {"press": "Space"},
-      {"eval": "(() => { const g = window.game.scene.getScene('Game'); window.__h2 = g.bullets.group.getChildren()[0].hue; return window.__h2; })()", "expect": {"notEquals": 16722902}},
-      {"wait": 250},
-      {"eval": "(() => { const g = window.game.scene.getScene('Game'); g.bullets.group.getChildren().forEach((b) => b.destroy()); return true; })()"},
-      {"press": "Space"},
-      {"eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.bullets.group.getChildren()[0].hue, window.__h1, g.player.hue]; })()", "expect": {"equals": [16722902, 16722902, 2287359]}},
-      {"eval": "(() => { const g = window.game.scene.getScene('Game'); g.bullets.group.getChildren().forEach((b) => b.destroy()); return true; })()"},
-      {"keyDown": "Space"},
-      {"wait": 450},
-      {"eval": "(() => { const hues = [...new Set(window.game.scene.getScene('Game').bullets.group.getChildren().filter((b) => b.active).map((b) => b.hue))]; window.__distinct = hues.length; return hues.length; })()", "expect": {"equals": 2}},
-      {"keyUp": "Space"},
-      {"shot": "shots/e2e-ship-prism-bullets.png"}
-    ]
-  },
-  {
-    "name": "ships: a fresh unlock persists as the equipped ship and the run flies it",
-    "viewport": "small",
-    "storage": {
-      "huebreaker.save.v2": "{\"version\":2,\"shards\":0,\"highScore\":0,\"equippedShip\":\"whisper\",\"unlockedShips\":[\"whisper\",\"wasp\"],\"perm\":{\"hull\":0,\"precision\":0,\"magnetism\":0,\"scavenger\":0},\"ownedCosmetics\":[\"color.neon\",\"trail.dot\",\"boom.burst\"],\"equippedCosmetics\":{\"color\":\"color.neon\",\"trail\":\"trail.dot\",\"boom\":\"boom.burst\"},\"settings\":{\"volume\":0.8,\"screenShake\":true}}"
-    },
-    "steps": [
-      {"wait": 800},
-      {"press": "Space"},
-      {"waitForScene": "ShipSelect", "timeout": 3000},
-      {"eval": "window.game.scene.getScene('ShipSelect').highlightIndex", "expect": {"equals": 0}},
-      {"press": "ArrowRight"},
-      {"eval": "window.game.scene.getScene('ShipSelect').isLocked()", "expect": {"equals": false}},
-      {"press": "Space"},
-      {"waitForScene": "Game", "timeout": 3000},
-      {"eval": "window.game.scene.getScene('Game').shipId", "expect": {"equals": "wasp"}},
-      {"expectStorage": {"key": "huebreaker.save.v2", "contains": "\"equippedShip\":\"wasp\""}}
-    ]
-  },
-  {
-    "name": "ships: retry from GameOver goes straight to Game with the same ship (no ShipSelect)",
-    "viewport": "small",
-    "query": "scene=GameOver",
-    "storage": {
-      "huebreaker.save.v2": "{\"version\":2,\"shards\":0,\"highScore\":0,\"equippedShip\":\"whisper\",\"unlockedShips\":[\"whisper\",\"wasp\"],\"perm\":{\"hull\":0,\"precision\":0,\"magnetism\":0,\"scavenger\":0},\"ownedCosmetics\":[\"color.neon\",\"trail.dot\",\"boom.burst\"],\"equippedCosmetics\":{\"color\":\"color.neon\",\"trail\":\"trail.dot\",\"boom\":\"boom.burst\"},\"settings\":{\"volume\":0.8,\"screenShake\":true}}"
-    },
-    "steps": [
-      {"wait": 600},
-      {"eval": "window.game.scene.getScene('GameOver').saveData.equippedShip", "expect": {"equals": "whisper"}},
-      {"press": "Space"},
-      {"waitForScene": "Game", "timeout": 3000},
-      {"expectScene": "Game"},
-      {"eval": "window.game.scene.getScene('Game').shipId", "expect": {"equals": "whisper"}}
-    ]
-  },
-  {
-    "name": "ships (touch): tap ‹ ›, tap a ship card, tap START; locked ship flashes instead of starting",
-    "viewport": "phone",
-    "steps": [
-      {"wait": 800},
-      {"expectScene": "Title"},
-      {"tap": {"gx": 270, "gy": 300}},
-      {"waitForScene": "ShipSelect", "timeout": 3000},
-      {"expectScene": "ShipSelect"},
-      {"eval": "window.game.scene.getScene('ShipSelect').highlightIndex", "expect": {"equals": 0}},
-      {"tapObject": "window.game.scene.getScene('ShipSelect').nextButton"},
-      {"eval": "window.game.scene.getScene('ShipSelect').highlightIndex", "expect": {"equals": 1}},
-      {"tapObject": "window.game.scene.getScene('ShipSelect').prevButton"},
-      {"eval": "window.game.scene.getScene('ShipSelect').highlightIndex", "expect": {"equals": 0}},
-      {"tapObject": "window.game.scene.getScene('ShipSelect').cards[2].sprite"},
-      {"eval": "window.game.scene.getScene('ShipSelect').highlightIndex", "expect": {"equals": 2}},
-      {"shot": "shots/e2e-shipselect-touch.png"},
-      {"tapObject": "window.game.scene.getScene('ShipSelect').startHit"},
-      {"wait": 200},
-      {"expectScene": "ShipSelect"},
-      {"eval": "window.game.scene.getScene('ShipSelect').lockedFlash.visible", "expect": {"equals": true}},
-      {"tapObject": "window.game.scene.getScene('ShipSelect').cards[0].sprite"},
-      {"eval": "window.game.scene.getScene('ShipSelect').highlightIndex", "expect": {"equals": 0}},
-      {"tapObject": "window.game.scene.getScene('ShipSelect').startHit"},
-      {"waitForScene": "Game", "timeout": 3000},
-      {"eval": "window.game.scene.getScene('Game').shipId", "expect": {"equals": "whisper"}}
-    ]
-  },
-  {
-    "name": "ships (v4-M5): ability line (name — CD <s>) and one-liner show for every ship; switching ships repeatedly is leak-free; START still works",
-    "viewport": "small",
-    "query": "scene=ShipSelect",
-    "storage": {
-      "huebreaker.save.v2": "{\"version\":2,\"shards\":0,\"highScore\":0,\"equippedShip\":\"whisper\",\"unlockedShips\":[\"whisper\",\"wasp\",\"bulwark\",\"prism\"],\"perm\":{\"hull\":0,\"precision\":0,\"magnetism\":0,\"scavenger\":0},\"ownedCosmetics\":[\"color.neon\"],\"equippedCosmetics\":{\"color\":\"color.neon\",\"trail\":\"trail.dot\",\"boom\":\"boom.burst\"},\"settings\":{\"volume\":0.8,\"screenShake\":true}}"
-    },
-    "steps": [
-      {"wait": 800},
-      {"expectScene": "ShipSelect"},
-      {"eval": "window.game.scene.getScene('ShipSelect').highlightIndex", "expect": {"equals": 0}},
-      {"eval": "window.game.scene.getScene('ShipSelect').abilityText.text", "expect": {"equals": "DASH — CD 8s"}},
-      {"eval": "window.game.scene.getScene('ShipSelect').abilityDescText.text", "expect": {"equals": "A QUICK DODGE WITH BRIEF INVULNERABILITY"}},
-      {"press": "D"},
-      {"eval": "window.game.scene.getScene('ShipSelect').abilityText.text", "expect": {"equals": "HUE BURST — CD 10s"}},
-      {"eval": "window.game.scene.getScene('ShipSelect').abilityDescText.text", "expect": {"equals": "A 12-SHOT FAN OF ALTERNATING HUES"}},
-      {"press": "D"},
-      {"eval": "window.game.scene.getScene('ShipSelect').abilityText.text", "expect": {"equals": "AEGIS WALL — CD 12s"}},
-      {"eval": "window.game.scene.getScene('ShipSelect').abilityDescText.text", "expect": {"equals": "4 SECONDS OF INVULNERABILITY"}},
-      {"press": "D"},
-      {"eval": "window.game.scene.getScene('ShipSelect').highlightIndex", "expect": {"equals": 3}},
-      {"eval": "window.game.scene.getScene('ShipSelect').abilityText.text", "expect": {"equals": "HUE PULSE — CD 9s"}},
-      {"eval": "window.game.scene.getScene('ShipSelect').abilityDescText.text", "expect": {"equals": "DAMAGES EVERY ENEMY OF YOUR HUE"}},
-      {"press": "A"},
-      {"press": "A"},
-      {"press": "A"},
-      {"eval": "[window.game.scene.getScene('ShipSelect').highlightIndex, window.game.scene.getScene('ShipSelect').abilityText.text]", "expect": {"equals": [0, "DASH — CD 8s"]}},
-      {"press": "D"},
-      {"wait": 2600},
-      {"press": "A"},
-      {"press": "D"},
-      {"eval": "window.game.scene.getScene('ShipSelect').abilityText.text", "expect": {"equals": "HUE BURST — CD 10s"}},
-      {"shot": "shots/e2e-shipselect-ability.png"},
-      {"press": "Space"},
-      {"waitForScene": "Game", "timeout": 3000},
-      {"eval": "window.game.scene.getScene('Game').shipId", "expect": {"equals": "wasp"}}
-    ]
-  }
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "expectScene": "ShipSelect"
+   },
+   {
+    "eval": "window.game.scene.getScene('ShipSelect').highlightIndex",
+    "expect": {
+     "equals": 0
+    }
+   },
+   {
+    "eval": "window.game.scene.getScene('ShipSelect').abilityText.text",
+    "expect": {
+     "equals": "DASH \u2014 CD 8s"
+    }
+   },
+   {
+    "eval": "window.game.scene.getScene('ShipSelect').abilityDescText.text",
+    "expect": {
+     "equals": "A QUICK DODGE WITH BRIEF INVULNERABILITY"
+    }
+   },
+   {
+    "press": "D"
+   },
+   {
+    "eval": "window.game.scene.getScene('ShipSelect').abilityText.text",
+    "expect": {
+     "equals": "HUE BURST \u2014 CD 10s"
+    }
+   },
+   {
+    "eval": "window.game.scene.getScene('ShipSelect').abilityDescText.text",
+    "expect": {
+     "equals": "A 12-SHOT FAN OF ALTERNATING HUES"
+    }
+   },
+   {
+    "press": "D"
+   },
+   {
+    "eval": "window.game.scene.getScene('ShipSelect').abilityText.text",
+    "expect": {
+     "equals": "AEGIS WALL \u2014 CD 12s"
+    }
+   },
+   {
+    "eval": "window.game.scene.getScene('ShipSelect').abilityDescText.text",
+    "expect": {
+     "equals": "4 SECONDS OF INVULNERABILITY"
+    }
+   },
+   {
+    "press": "D"
+   },
+   {
+    "eval": "window.game.scene.getScene('ShipSelect').highlightIndex",
+    "expect": {
+     "equals": 3
+    }
+   },
+   {
+    "eval": "window.game.scene.getScene('ShipSelect').abilityText.text",
+    "expect": {
+     "equals": "HUE PULSE \u2014 CD 9s"
+    }
+   },
+   {
+    "eval": "window.game.scene.getScene('ShipSelect').abilityDescText.text",
+    "expect": {
+     "equals": "DAMAGES EVERY ENEMY OF YOUR HUE"
+    }
+   },
+   {
+    "press": "A"
+   },
+   {
+    "press": "A"
+   },
+   {
+    "press": "A"
+   },
+   {
+    "eval": "[window.game.scene.getScene('ShipSelect').highlightIndex, window.game.scene.getScene('ShipSelect').abilityText.text]",
+    "expect": {
+     "equals": [
+      0,
+      "DASH \u2014 CD 8s"
+     ]
+    }
+   },
+   {
+    "press": "D"
+   },
+   {
+    "wait": 2600
+   },
+   {
+    "press": "A"
+   },
+   {
+    "press": "D"
+   },
+   {
+    "eval": "window.game.scene.getScene('ShipSelect').abilityText.text",
+    "expect": {
+     "equals": "HUE BURST \u2014 CD 10s"
+    }
+   },
+   {
+    "shot": "shots/e2e-shipselect-ability.png"
+   },
+   {
+    "press": "Space"
+   },
+   {
+    "waitForScene": "Game",
+    "timeout": 3000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').shipId",
+    "expect": {
+     "equals": "wasp"
+    }
+   }
+  ]
+ }
 ]

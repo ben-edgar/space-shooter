@@ -22,6 +22,9 @@ export function freshRunStats() {
     bossesClean: 0,
     bossesKilled: {},
     killsByType: {},
+    /** v5-M14: kills that carried the elite flag (folded into the save's
+     *  lifetime codex kills['elite'] at every run end). */
+    eliteKills: 0,
     /** v5-M13: kills tallied by the enemy's hue at the kill (the recap's
      * "kills by hue" line — hues flip mid-fight, so this is a kill-time read). */
     killsByHue: { magenta: 0, cyan: 0 },
@@ -79,6 +82,8 @@ export function runStatsSnapshot(scene) {
     bossesClean: rs.bossesClean ?? 0,
     bossesKilled: rs.bossesKilled ?? {},
     killsByType: rs.killsByType ?? {},
+    // v5-M14: the elite kill counter rides the same snapshot.
+    eliteKills: rs.eliteKills ?? 0,
     killsByHue: rs.killsByHue ?? { magenta: 0, cyan: 0 },
     livesLost: rs.livesLost ?? 0,
     picks: rs.picks ?? {},

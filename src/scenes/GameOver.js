@@ -24,6 +24,9 @@ import { shareRun, layoutShare, destroyCopyBox } from '../ui/shareFlow.js';
 import { ICON_GLYPHS } from '../ui/upgradeCards.js';
 import { upgradeById } from '../logic/upgrades.js';
 import { buildRecap, recapTextAt, nextUnlockLine } from '../logic/recap.js';
+// v5-M15: guarded transitions + button hover/press feel.
+import { changeScene } from '../ui/sceneFlow.js';
+import { wireButtonFeel } from '../ui/menuButton.js';
 
 // Space-hold arming: a SPACE held during the final explosion must not skip
 // straight past this screen.
@@ -415,13 +418,11 @@ export default class GameOver extends Phaser.Scene {
       }).setOrigin(0.5).setDepth(2).setInteractive({ useHandCursor: true });
     this.hangarHit = this.add.zone(0, 0, 240, 48).setDepth(2)
       .setInteractive({ useHandCursor: true });
-    const openHangar = () => this.scene.start('Hangar', {
-      // v3-M10: hand the run's mission completions to the Hangar so it can
-      // flash the claim on the MISSIONS tab.
-      completedMissions: completedMissions ?? [],
-    });
+    const openHangar = () => this.openHangar();
     this.hangarButton.on('pointerdown', openHangar);
     this.hangarHit.on('pointerdown', openHangar);
+    // v5-M15: hover/press + the soft uiClick on the HANGAR button.
+    wireButtonFeel(this, [this.hangarButton, this.hangarHit]);
 
     // v4-M10 SHARE: the run's one-line brag (src/logic/share.js, pure) —
     // S / the SHARE button copies or posts it. The result carries the ship
@@ -449,6 +450,9 @@ export default class GameOver extends Phaser.Scene {
     const doShare = () => shareRun(this);
     this.shareButton.on('pointerdown', doShare);
     this.shareHit.on('pointerdown', doShare);
+    // v5-M15: hover/press on SHARE (the toast is its feedback; a quiet
+    // click rides under it).
+    wireButtonFeel(this, [this.shareButton, this.shareHit]);
 
     this.layoutViewport();
     onViewportResize(this, () => this.layoutViewport());
@@ -470,8 +474,7 @@ export default class GameOver extends Phaser.Scene {
         if (this.time.now < this.armedAt) return;
         if (this.input.hitTestPointer(pointer).length > 0) return; // a button
         // Daily runs retry as dailies (same fixed ship of the day).
-        this.scene.start('Game', this.isDaily
-          ? { daily: true, dailyKey: dailyBestKey ?? undefined } : {});
+        this.retryRun();
       };
       this.input.on('pointerdown', this.onTapRetry);
       this.events.once('shutdown', () => {
@@ -481,6 +484,26 @@ export default class GameOver extends Phaser.Scene {
     // The manual-copy box (if shown) is a DOM element; the scene switch
     // away from here (retry, Hangar) must not leave it floating.
     this.events.once('shutdown', () => destroyCopyBox(this));
+  }
+
+  /**
+   * v5-M15: open the Hangar with the run's mission completions riding along
+   * (guarded transition; also the H-key path in update()).
+   */
+  openHangar() {
+    changeScene(this, 'Hangar', {
+      // v3-M10: hand the run's mission completions to the Hangar so it can
+      // flash the claim on the MISSIONS tab.
+      completedMissions: this.completedMissions ?? [],
+    });
+  }
+
+  /** v5-M15: retry straight back into a run (guarded transition). */
+  retryRun() {
+    // A daily retries AS a daily (fixed ship of the day again); the flag is
+    // explicit so a previous start payload never lingers otherwise.
+    changeScene(this, 'Game', this.isDaily
+      ? { daily: true, dailyKey: this.runDailyKey ?? undefined } : {});
   }
 
   /**
@@ -568,6 +591,14 @@ export default class GameOver extends Phaser.Scene {
         text.setPosition(base.cx, base.y + 312 + i * 27);
       }
     });
+    // v5-M15 sweep fix: a BARE launch (?scene=GameOver, no run payload)
+    // has no recap rows — but the two shards lines still belong on screen,
+    // and they were riding half off-screen at (0,0). Give them their home
+    // where the recap's first rows would sit.
+    if (!this.recapByKey || !this.recapByKey.wave) {
+      this.shardText.setPosition(base.cx, base.y + 312);
+      this.shardTotalText.setPosition(base.cx, base.y + 340);
+    }
     if (this.unlockText && !this.unlockText.destroyed) {
       this.unlockText.setPosition(base.cx, base.y + 534);
     }
@@ -594,9 +625,7 @@ export default class GameOver extends Phaser.Scene {
       // M8: H routes to the Hangar to spend the run's shards; Space/tap
       // still retries straight into a run. v3-M10: the mission completions
       // ride along for the Hangar's claim flash.
-      this.scene.start('Hangar', {
-        completedMissions: this.completedMissions ?? [],
-      });
+      this.openHangar();
       return;
     }
     if (time >= this.armedAt && Phaser.Input.Keyboard.JustDown(this.shareKey)) {
@@ -610,8 +639,7 @@ export default class GameOver extends Phaser.Scene {
       // is the save's equipped ship, which ShipSelect persisted on start).
       // A daily retries AS a daily (fixed ship of the day again); the flag
       // is explicit so a previous start payload never lingers otherwise.
-      this.scene.start('Game', this.isDaily
-        ? { daily: true, dailyKey: this.runDailyKey ?? undefined } : {});
+      this.retryRun();
     }
   }
 }

@@ -9,6 +9,7 @@ import {
   defaultSave, loadSave, saveGame, recordRunResult, foldRun,
 } from '../src/logic/save.js';
 import { STARTER_SHIP_ID, SHIPS } from '../src/logic/ships.js';
+import { sanitizeKills } from '../src/logic/codex.js';
 import {
   DEFAULT_COSMETICS, COSMETICS, PERM_TRACKS,
 } from '../src/logic/shop.js';
@@ -63,6 +64,8 @@ test('round-trip: saveGame then loadSave returns the same save', () => {
     settings: { volume: 0.35, musicVolume: 0.6, shakeStrength: 40,
       colorblind: true, reducedFlash: false, vibration: true },
     tutorialDone: true,
+    // v5-M14: the codex kills map sanitizes to one entry per known id.
+    kills: sanitizeKills({}),
   };
   save.ownedCosmetics.push('boom.ring'); // owned so the equipped id is valid
   assert.equal(saveGame(storage, save), true);
@@ -393,6 +396,9 @@ test('v3 loads as-is (no migration path)', () => {
     settings: { ...defaultSave().settings, shakeStrength: 30,
       colorblind: true } };
   v3.tutorialDone = true;
+  // v5-M14: sanitize expands the kills map to one clamped entry per known
+  // id — the round-tripped shape, not the raw {} the literal carries.
+  v3.kills = sanitizeKills(v3.kills);
   const save = loadSave(mockStorage({ [SAVE_KEY]: stored(v3) }));
   assert.deepEqual(save, v3);
 });

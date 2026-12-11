@@ -67,15 +67,25 @@ Title ──Space / tap──▶ Ship Select ──START──▶ Game ──run
   ├──H──▶ Hangar ──LAUNCH / Enter──▶ Game                            ▲
   ├──D──▶ Game (today's DAILY run)                                  │
   ├──T──▶ Stats ──H/Esc/BACK──▶ Title                               │
+  ├──C──▶ Codex ──H/Esc/BACK──▶ Title                               │
   ├──S──▶ Settings (BACK returns to the Title)                      │
-  └──?──▶ How to Play (Esc/H returns to the Title)          paused run:
+  └──?──▶ How to Play (Esc/H returns to the Title)                  │
+            └──CODEX──▶ Codex (BACK returns to How to Play)  paused run:
                             Game ──P / ▮▮──▶ Pause menu ──QUIT──▶ Hangar ──H──▶ Title
 ```
 
 - **Title**: `Space`/tap → ship select; `H`/HANGAR → Hangar; `D`/DAILY RUN →
   today's daily run (see below); `T`/STATS → the career stats screen;
+  `C`/CODEX → the codex of everything you've met (see below);
   `S`/SETTINGS → settings; `?`/HOW TO PLAY → the rules screen. The attract-mode
-  game plays behind it all.
+  game plays behind it all — it opens at wave 4 so the demo shows off the v5
+  features fast (the banking ship and hit feedback from frame one, the boss
+  bar on wave 5, M7's enemies from wave 7), and the HUEBREAKER name pulses
+  gently on the menu music's bar grid (steady under Reduced Flashing, and
+  still pulsing with the music muted). Every screen change is a quick fade
+  (under 250 ms, input ignored while it runs), every button lifts on hover
+  and dips on press with a soft UI click (mute + SFX volume apply), and the
+  keyboard cursor's target is ringed (Hangar rows, Ship Select cards).
 - **Ship Select**: `←→`/`AD` or tap picks a ship, `Space`/`Enter`/START
   equips and flies it; `Esc`/`P`/BACK returns to the Title.
 - **Game**: `P` (or the touch ▮▮ button) opens the **pause menu**.
@@ -471,6 +481,8 @@ locally.
 | `S` | Share the run (from Game Over; on the Title `S` is Settings) |
 | `D` | Start today's DAILY run (from the Title) |
 | `T` | Open the STATS screen (from the Title); replay the tutorial on the How-to-play screen |
+| `C` | Open the CODEX screen (from the Title and the How-to-play screen) |
+| `←` `→` / `↑` `↓` | On the CODEX: walk the entries (pages follow) / flip pages; `‹` `›` taps and a drag flick page on touch |
 | `S` | Settings (from the Title) |
 | `?` | How-to-play screen (from the Title) |
 
@@ -513,6 +525,18 @@ career readout (`src/scenes/Stats.js`): runs played, best wave reached,
 bosses beaten (one row per boss of the rotation), favourite ship (most-played
 hull) and best hue chain. `H`/`Esc`/BACK returns to the Title. The numbers
 live in the save's `stats` block and are folded in at every run end.
+
+**Codex screen.** Press **C** (or tap **CODEX**) on the Title — or the
+CODEX button on How to Play — to open the catalog of everything you've met
+(`src/scenes/Codex.js`, rules in `src/logic/codex.js`): every enemy type
+(including the M7 four), the elite, all eight bosses and the four wave
+modifiers, six per page (`←` `→`/`AD` walk, `↑` `↓` page, `‹` `›` taps or a
+drag flick on touch). Entries you haven't met are darkened silhouettes
+named **???**; met ones show their colors, name, the one line on how to beat
+them and your kill count — bosses also show your **best kill time**. Kill
+counts ride the save's `kills` map (folded in at every run end); beaten
+bosses and seen modifiers are recorded the moment they happen
+(`metBosses`/`metModifiers`/`bossBestTimes`). `H`/`Esc`/BACK returns.
 
 ### Upgrade cards
 
@@ -614,7 +638,8 @@ Then open <http://localhost:8080>.
   playing itself on autopilot (used for screenshots). The Title screen runs
   its own attract-mode backdrop internally; it doesn't need this flag.
 - `?scene=<Key>` — start directly in a scene: `Title`, `ShipSelect`, `Hangar`,
-  `Game`, `GameOver`, `Stats`, `Settings` or `HowTo` (case-insensitive). Settings and
+  `Game`, `GameOver`, `Stats`, `Settings`, `HowTo` or `Codex`
+  (case-insensitive). Settings and
   HowTo are overlay scenes normally reached from the Title or the pause menu;
   booted directly, their BACK falls through to the Title.
 - `?pauseat=<ms>` — debug seam: auto-pause the Game once at that scene time.
@@ -711,6 +736,12 @@ progress and the completed list), **`dailyBests`** (up to seven dated
 daily-run records), **`tutorialDone`** (v3-M11) and **settings** — sfx
 volume, music volume, **`shakeStrength`** (0–100, v3-M11), **`colorblind`**
 and **`reducedFlash`** (both default off, v3-M11).
+The v5-M14 codex fields ride the same format with per-field defaults: the
+beaten-boss list (**`metBosses`**, like `metEnemies`), the wave modifiers
+seen (**`metModifiers`**), the lifetime kill counts per enemy id
+(**`kills`**, folded in from every run's kill tallies at each run end) and
+the best boss kill time in seconds per boss id (**`bossBestTimes`**, absent
+= never beaten, recorded the moment a boss fight is won).
 The Hangar's purchases (and ship/cosmetic equips) are saved immediately via
 the pure transitions in `src/logic/hangar.js`.
 The save is stamped with a `version` number; saves from an older version are

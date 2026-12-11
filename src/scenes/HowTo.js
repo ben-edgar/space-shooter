@@ -30,6 +30,9 @@ import {
 import { loadSave, saveGame } from '../logic/save.js';
 import { setTutorialDoneInSave } from '../logic/settings.js';
 import Starfield from '../entities/Starfield.js';
+// v5-M15: guarded transitions/overlay opens + button hover/press feel.
+import { changeScene, openOverlay, closeOverlay } from '../ui/sceneFlow.js';
+import { wireButtonFeel } from '../ui/menuButton.js';
 
 const DEPTH = 40; // overlay scenes paint above every other scene
 
@@ -64,8 +67,11 @@ export default class HowTo extends Phaser.Scene {
     this.starfield = new Starfield(this);
 
     // Interactive dim: whole-canvas + swallows every tap (nothing under the
-    // overlay receives pointers), and a tap on it is also BACK.
-    this.dim = this.add.rectangle(0, 0, 10, 10, 0x05010f, 0.9)
+    // overlay receives pointers), and a tap on it is also BACK. v5-M15:
+    // 0.97 instead of 0.9 — at 0.9 the Title's button labels underneath read
+    // THROUGH the rules text on a phone and the two overlapped (the sweep
+    // found it); Settings' dim is fully opaque for the same reason.
+    this.dim = this.add.rectangle(0, 0, 10, 10, 0x05010f, 1)
       .setOrigin(0).setDepth(DEPTH).setInteractive();
     this.dim.on('pointerdown', () => this.goBack());
 
@@ -117,6 +123,13 @@ export default class HowTo extends Phaser.Scene {
     this.enemiesNextHit = this.add.zone(0, 0, 120, 40)
       .setDepth(DEPTH + 4).setInteractive({ useHandCursor: true });
     this.enemiesNextHit.on('pointerdown', () => this.cycleEnemyPage(1));
+    // v5-M15: hover/press on the pager + tutorial/codex buttons (the pager
+    // and tutorial blips are their click sounds; CODEX opens with a click).
+    wireButtonFeel(this, [this.enemiesPageText, this.enemiesPrevHit,
+      this.enemiesNextHit], { click: false });
+    wireButtonFeel(this, [this.tutorialButton, this.tutorialHit],
+      { click: false });
+    wireButtonFeel(this, [this.codexButton, this.codexHit]);
 
     // v3-M11: replay the first-run tutorial — reset the flag in the save
     // (only that flag) and fly wave 1 with the hints again. The Title (if
@@ -132,6 +145,34 @@ export default class HowTo extends Phaser.Scene {
     this.tutorialButton.on('pointerdown', () => this.replayTutorial());
     this.tutorialHit.on('pointerdown', () => this.replayTutorial());
 
+    // v5-M14: the CODEX button rides beside TUTORIAL — the codex launches
+    // OVER this overlay, so BACK from the codex returns HERE (the overlay
+    // stays active underneath).
+    // The key pressed to CLOSE the codex (H is its documented BACK key)
+    // stays _justDown on this overlay's Key objects until it is READ — the
+    // frame after the codex shuts, consume it (Title's clearTitleKeys
+    // pattern) so the player is not bounced out of the overlay too. It must
+    // NOT be consumed while the codex is OPEN: this scene updates BEFORE
+    // the codex in the list, and eating the key first would keep the codex
+    // from ever seeing its own BACK press.
+    const codexScene = this.scene.get('Codex');
+    if (codexScene) {
+      this.onCodexShutdown = () => { this.consumeKeysOnce = true; };
+      codexScene.events.on('shutdown', this.onCodexShutdown);
+      this.events.once('shutdown', () => {
+        codexScene.events.off('shutdown', this.onCodexShutdown);
+      });
+    }
+    this.consumeKeysOnce = false;
+    this.codexButton = this.add.text(0, 0, 'CODEX', {
+      fontFamily: 'monospace', fontSize: '15px', fontStyle: 'bold',
+      color: '#22e6ff',
+    }).setOrigin(0.5).setDepth(DEPTH + 2).setInteractive({ useHandCursor: true });
+    this.codexHit = this.add.zone(0, 0, 130, 44)
+      .setDepth(DEPTH + 4).setInteractive({ useHandCursor: true });
+    this.codexButton.on('pointerdown', () => this.openCodex());
+    this.codexHit.on('pointerdown', () => this.openCodex());
+
     this.backLabel = this.add.text(0, 0,
       this.touch ? 'TAP ANYWHERE TO GO BACK' : 'PRESS ESC OR H TO GO BACK', {
         fontFamily: 'monospace', fontSize: '13px', color: '#9aa0b4',
@@ -141,7 +182,7 @@ export default class HowTo extends Phaser.Scene {
     this.backHit.on('pointerdown', () => this.goBack());
 
     this.keys = this.input.keyboard.addKeys({
-      esc: 'ESC', h: 'H', t: 'T',
+      esc: 'ESC', h: 'H', t: 'T', c: 'C',
       left: 'LEFT', right: 'RIGHT', comma: 'COMMA', period: 'PERIOD',
     });
 
@@ -181,6 +222,15 @@ export default class HowTo extends Phaser.Scene {
   }
 
   /**
+   * v5-M14: launch the CODEX over this overlay (C key or the button). The
+   * overlay stays active underneath — the codex's BACK returns here.
+   */
+  openCodex() {
+    playSfx('waveStart');
+    openOverlay(this, 'Codex', { from: 'HowTo' });
+  }
+
+  /**
    * v3-M11: reset tutorialDone (and ONLY that flag) and launch wave 1 with
    * the first-run hints. The run's own save data — shards, ships, stats,
    * missions, settings — rides along untouched.
@@ -191,7 +241,7 @@ export default class HowTo extends Phaser.Scene {
     const updated = setTutorialDoneInSave(loadSave(storage), false);
     saveGame(storage, updated);
     if (this.scene.isActive('Title')) this.scene.stop('Title');
-    this.scene.start('Game');
+    changeScene(this, 'Game');
   }
 
   /**
@@ -201,9 +251,10 @@ export default class HowTo extends Phaser.Scene {
   goBack() {
     playSfx('waveStart');
     if (this.scene.isActive('Title')) {
-      this.scene.stop();
+      // v5-M15: a quick dim reveals the Title instead of a hard cut.
+      closeOverlay(this);
     } else {
-      this.scene.start('Title');
+      changeScene(this, 'Title');
     }
   }
 
@@ -257,13 +308,32 @@ export default class HowTo extends Phaser.Scene {
     // because the rules block gained the ability line).
     this.tutorialButton.setPosition(base.cx, base.y + 740);
     this.tutorialHit.setPosition(base.cx, base.y + 740);
+    // v5-M14: the CODEX button flanks the TUTORIAL hit zone (which spans
+    // ±140 px) without overlapping it.
+    this.codexButton.setPosition(base.cx + 200, base.y + 740);
+    this.codexHit.setPosition(base.cx + 200, base.y + 740);
   }
 
   update() {
     this.starfield.update(this.time.now);
+    // v5-M14: the codex owns the screen while it is open (and eats the
+    // leftover BACK press for one frame after it closes — see create).
+    if (this.scene.isActive('Codex')) return;
+    if (this.consumeKeysOnce) {
+      const JD = Phaser.Input.Keyboard.JustDown;
+      const k = this.keys;
+      JD(k.esc); JD(k.h); JD(k.t); JD(k.c);
+      JD(k.left); JD(k.right); JD(k.comma); JD(k.period);
+      this.consumeKeysOnce = false;
+    }
     const k = this.keys;
     if (Phaser.Input.Keyboard.JustDown(k.t)) {
       this.replayTutorial();
+      return;
+    }
+    // v5-M14: C opens the codex over this overlay.
+    if (Phaser.Input.Keyboard.JustDown(k.c)) {
+      this.openCodex();
       return;
     }
     // v5-M2e: the ENEMIES pager — arrows and comma/period flip pages.

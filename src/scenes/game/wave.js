@@ -18,6 +18,7 @@ import { playSfx } from '../../audio/Sfx.js';
 import { playSting } from '../../audio/Music.js';
 import { updateAegisVisual } from './hits.js';
 import { noteFormationSpawned } from './callouts.js';
+import { noteCodexModifier } from './codex.js';
 import { spawnBossWave } from './boss.js';
 
 // Retry delay when a formation spawn is refused because one is still alive
@@ -105,6 +106,12 @@ export function startWave(scene, n, now) {
     : (forcedShape ?? pickFormationShape(n, scene.shapeRng));
   scene.waveModifier = scene.waveIsBoss ? null
     : (requestedModifier() ?? rollModifier(n, scene.modifierRng));
+  // v5-M14 codex: a wave that starts WITH a modifier marks it met in the
+  // save right here (the attract backdrop and ?demo=1 never record).
+  noteCodexModifier(scene);
+  // v5-M14 codex: a fresh wave has no boss-fight clock until the boss
+  // itself spawns (spawnBossWave stamps it).
+  scene.bossFightStartMs = null;
   // Sector palette (v3-M8): background + starfield tint + formation accent.
   applySectorPalette(scene, sectorFor(n));
   // v3-M8 growth: enemy bullet speed follows the wave's growth curve.

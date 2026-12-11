@@ -24,6 +24,11 @@ export const SFX = {
   explosion: { algorithm: 'explosion', vol: 0.3 }, // enemy kill
   playerDeath: { algorithm: 'hitHurt', vol: 0.5 }, // ship lost
   waveStart: { algorithm: 'blipSelect', vol: 0.4 }, // WAVE N card (v5-M6: warm low blip)
+  // v5-M15: the soft UI click every menu button press plays (hover/press
+  // states live in src/ui/menuButton.js). Deliberately QUIET — a tick under
+  // the menu music, never over it — and it rides the same mute flag and the
+  // SFX volume slider as everything else in this table.
+  uiClick: { algorithm: 'blipSelect', vol: 0.14 },
   hueFlip: { algorithm: 'tone', vol: 0.25 }, // short distinct blip
   upgradePick: { algorithm: 'blipSelect', vol: 0.35 }, // upgrade card chosen (v5-M6: warm low blip)
   // M6: shard collected — a bright coin chime, deliberately distinct from
@@ -80,6 +85,11 @@ export const SFX = {
 
 // name -> jsfxr audio object (from sfxr.toWave(...).getAudio()), or null.
 const sounds = new Map();
+// v5-M15 seam: name -> how many times playSfx actually scheduled it (past
+// the mute + first-gesture gates). e2e checks the UI click plays AND respects
+// mute by watching this counter; getPlayCount() is also published on
+// window.__hbSfx for the specs.
+const playCounts = new Map();
 // name -> the jsfxr Params object the bank was generated from (M7 hue
 // chain): the pitch-stepped kill variants are DERIVED from these, so every
 // semitone step of one sound keeps its character.
@@ -90,6 +100,19 @@ let initialized = false; // gesture listeners installed
 let generated = false; // sound bank rendered
 let muted = false;
 let unlocked = false; // a user gesture has happened (see initSfx)
+// v5-M15: the uiClick de-dup window (see playSfx).
+let lastUiClickAt = -1e9;
+
+/** Monotonic-ish clock for the uiClick de-dup (never a crash source). */
+function nowMs() {
+  try {
+    if (typeof performance !== 'undefined'
+      && typeof performance.now === 'function') return performance.now();
+  } catch {
+    // fall through
+  }
+  return Date.now();
+}
 // M10 master volume (0..1, set from the save via setVolume). jsfxr bakes
 // loudness into the generated sample buffer (sound_vol), so a volume change
 // can't ride a playback property — instead it scales the per-spec sound_vol
@@ -260,6 +283,15 @@ function pitchedSound(name, semis) {
  */
 export function playSfx(name, semis = 0) {
   if (muted || !unlocked) return;
+  // v5-M15: the UI click is de-duplicated to ONE per 60 ms — a button is a
+  // label AND a tap zone, so one tap fires pointerdown twice; two stacked
+  // samples would read as one louder click instead of a soft tick.
+  if (name === 'uiClick') {
+    const t = nowMs();
+    if (t - lastUiClickAt < 60) return;
+    lastUiClickAt = t;
+  }
+  playCounts.set(name, (playCounts.get(name) ?? 0) + 1);
   generateSounds();
   let sound = sounds.get(name);
   const step = Number.isFinite(semis)
@@ -337,6 +369,26 @@ export function getVolume() {
 /** @returns {boolean} whether sound effects are muted */
 export function isMuted() {
   return muted;
+}
+
+/**
+ * v5-M15 seam: how many times a named sound was actually scheduled (muted
+ * and pre-gesture calls never count). The specs read it via
+ * window.__hbSfx.getPlayCount('uiClick').
+ * @param {string} name an SFX key
+ * @returns {number} the play count (0 when never played)
+ */
+export function getPlayCount(name) {
+  return playCounts.get(name) ?? 0;
+}
+
+// Publish the seam for the e2e tools (testing convenience, never a crash).
+try {
+  if (typeof window !== 'undefined') {
+    window.__hbSfx = { getPlayCount };
+  }
+} catch {
+  // Headless shims without a window: the export above still works.
 }
 
 /** Set the mute flag explicitly. @param {boolean} value */

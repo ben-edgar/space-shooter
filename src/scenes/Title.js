@@ -14,6 +14,12 @@ import { neonText } from '../ui/neonText.js';
 import { wireFullscreen } from '../ui/fullscreen.js';
 import { isTouchDevice } from '../ui/touch.js';
 import { baseOf, onViewportResize } from '../ui/viewport.js';
+// v5-M15: guarded screen transitions, button hover/press feel and the
+// menu-grid logo pulse.
+import { changeScene, openOverlay } from '../ui/sceneFlow.js';
+import { wireButtonFeels } from '../ui/menuButton.js';
+import { menuPulse, pulseToScale } from '../logic/menuPulse.js';
+import { loadSave } from '../logic/save.js';
 
 // Space-hold arming: a SPACE held into the Title (e.g. right after a retry)
 // must not skip the screen instantly.
@@ -24,6 +30,18 @@ const HINT_STYLE = {
   fontSize: '13px',
   color: '#9aa0b4',
 };
+
+/** window.localStorage when usable, else null (headless, private mode). */
+function browserStorage() {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      return window.localStorage;
+    }
+  } catch {
+    // Touching localStorage can throw in some privacy modes.
+  }
+  return null;
+}
 
 export default class Title extends Phaser.Scene {
   constructor() { super('Title'); }
@@ -36,6 +54,9 @@ export default class Title extends Phaser.Scene {
     // Touch devices get touch hints instead of the keyboard table (M2); the
     // ?touch=1 flag forces this mode anywhere for testing/screenshots.
     this.touch = isTouchDevice();
+    // v5-M15: the logo pulse reads the save's Reduced Flashing flag (an
+    // off-screen save still pulses — the default is gentle).
+    this.save = loadSave(browserStorage());
 
     // Attract-mode backdrop: the actual Game scene machinery (starfield,
     // formation, autopilot ship) running behind this screen.
@@ -103,7 +124,7 @@ export default class Title extends Phaser.Scene {
     }).setOrigin(0.5).setDepth(26).setInteractive({ useHandCursor: true });
     this.hangarHit = this.add.zone(0, 0, 220, 48).setOrigin(0.5).setDepth(27)
       .setInteractive({ useHandCursor: true });
-    const openHangar = () => this.scene.start('Hangar');
+    const openHangar = () => this.openHangar();
     this.hangarButton.on('pointerdown', openHangar);
     this.hangarHit.on('pointerdown', openHangar);
 
@@ -135,7 +156,7 @@ export default class Title extends Phaser.Scene {
     }).setOrigin(0.5).setDepth(26).setInteractive({ useHandCursor: true });
     this.statsHit = this.add.zone(0, 0, 220, 44).setOrigin(0.5).setDepth(27)
       .setInteractive({ useHandCursor: true });
-    const openStats = () => this.scene.start('Stats');
+    const openStats = () => this.openStats();
     this.statsButton.on('pointerdown', openStats);
     this.statsHit.on('pointerdown', openStats);
 
@@ -165,6 +186,19 @@ export default class Title extends Phaser.Scene {
     this.howToButton.on('pointerdown', openHowTo);
     this.howToHit.on('pointerdown', openHowTo);
 
+    // v5-M14: CODEX opens the enemy/boss/modifier catalog (C key or tap).
+    this.codexButton = this.add.text(0, 0, 'CODEX', {
+      fontFamily: 'monospace',
+      fontSize: '17px',
+      fontStyle: 'bold',
+      color: '#ffd23f',
+    }).setOrigin(0.5).setDepth(26).setInteractive({ useHandCursor: true });
+    this.codexHit = this.add.zone(0, 0, 220, 44).setOrigin(0.5).setDepth(27)
+      .setInteractive({ useHandCursor: true });
+    const openCodex = () => this.openCodex();
+    this.codexButton.on('pointerdown', openCodex);
+    this.codexHit.on('pointerdown', openCodex);
+
     // Controls hint: the touch-device hints, or the DESIGN.md controls
     // table (three readable lines) on keyboard devices.
     this.hint1 = this.add.text(0, 0,
@@ -173,6 +207,17 @@ export default class Title extends Phaser.Scene {
     this.hint2 = this.add.text(0, 0,
       this.touch ? 'TAP ◆ TO FLIP HUE      TAP ❚❚ TO PAUSE' : 'X  FLIP HUE      P  PAUSE      M  MUTE      F  FULLSCREEN',
       HINT_STYLE).setOrigin(0.5).setDepth(26);
+
+    // v5-M15: hover + press states (and the soft uiClick) on every Title
+    // button. Each pair moves together: the label and its tap zone.
+    wireButtonFeels(this, [
+      { objs: [this.hangarButton, this.hangarHit] },
+      { objs: [this.dailyButton, this.dailyHit] },
+      { objs: [this.statsButton, this.statsHit] },
+      { objs: [this.settingsButton, this.settingsHit] },
+      { objs: [this.howToButton, this.howToHit] },
+      { objs: [this.codexButton, this.codexHit] },
+    ]);
 
     // F toggles fullscreen here too (the attract backdrop skips its own
     // wiring, so a single press can never toggle twice).
@@ -195,6 +240,8 @@ export default class Title extends Phaser.Scene {
     // both; ShipSelect's D is its own scene's key).
     this.dailyKey = this.input.keyboard.addKey('D');
     this.statsKey = this.input.keyboard.addKey('T');
+    // v5-M14: C opens the codex (unused anywhere else on this screen).
+    this.codexKey = this.input.keyboard.addKey('C');
     // M10: '?' (Shift+/) opens HOW TO PLAY. Phaser's KeyCodes table has no
     // '?' entry, so this listens on the raw keydown for event.key — it
     // collides with nothing (documented in README and src/logic/howto.js).
@@ -215,6 +262,7 @@ export default class Title extends Phaser.Scene {
       this.spaceKey.reset();
       this.dailyKey.reset();
       this.statsKey.reset();
+      this.codexKey.reset();
     };
     const overlayScenes = [this.scene.get('Settings'), this.scene.get('HowTo')];
     for (const overlay of overlayScenes) {
@@ -227,6 +275,11 @@ export default class Title extends Phaser.Scene {
       }
     });
     this.armedAt = this.time.now + ARM_DELAY_MS;
+    // v5-M15: the logo pulse anchors its bar grid here (the same internal
+    // musical clock the Conductor falls back to — see src/logic/menuPulse.js).
+    this.pulseAnchor = this.time.now;
+    /** e2e seam: the current bar-pulse value driving the logo (0..1). */
+    this.logoPulse = 0;
 
     // Touch (M2): tapping anywhere outside the buttons starts the game, the
     // same job SPACE does for keyboard players. The arm delay keeps a stray
@@ -247,7 +300,17 @@ export default class Title extends Phaser.Scene {
 
   /** M7 routing: the Title hands off to ship select, never straight to Game. */
   startRun() {
-    this.scene.start('ShipSelect');
+    changeScene(this, 'ShipSelect');
+  }
+
+  /** v5-M15: HANGAR (H key or the button) — guarded transition. */
+  openHangar() {
+    changeScene(this, 'Hangar');
+  }
+
+  /** v5-M15: STATS (T key or the button) — guarded transition. */
+  openStats() {
+    changeScene(this, 'Stats');
   }
 
   /**
@@ -257,7 +320,7 @@ export default class Title extends Phaser.Scene {
    * ShipSelect entirely — the ship is the day's fixed hull).
    */
   startDaily() {
-    this.scene.start('Game', { daily: true });
+    changeScene(this, 'Game', { daily: true });
   }
 
   /** M10: is an overlay scene (Settings/HowTo) currently on top of us? */
@@ -268,13 +331,18 @@ export default class Title extends Phaser.Scene {
   /** M10: launch the Settings overlay (S key or the SETTINGS button). */
   openSettings() {
     if (this.overlayOpen()) return;
-    this.scene.launch('Settings');
+    openOverlay(this, 'Settings');
   }
 
   /** M10: launch the How-to-play overlay (? key or the button). */
   openHowTo() {
     if (this.overlayOpen()) return;
-    this.scene.launch('HowTo');
+    openOverlay(this, 'HowTo');
+  }
+
+  /** v5-M14: open the CODEX screen (C key or the button). */
+  openCodex() {
+    changeScene(this, 'Codex');
   }
 
   /** Place every element against the base rect / full canvas. */
@@ -295,8 +363,11 @@ export default class Title extends Phaser.Scene {
     this.settingsHit.setPosition(base.cx, base.y + 714);
     this.howToButton.setPosition(base.cx, base.y + 754);
     this.howToHit.setPosition(base.cx, base.y + 754);
-    this.hint1.setPosition(base.cx, base.y + 796);
-    this.hint2.setPosition(base.cx, base.y + 820);
+    // v5-M14: the CODEX button joins the stack (and the hints ride below).
+    this.codexButton.setPosition(base.cx, base.y + 794);
+    this.codexHit.setPosition(base.cx, base.y + 794);
+    this.hint1.setPosition(base.cx, base.y + 836);
+    this.hint2.setPosition(base.cx, base.y + 860);
   }
 
   update(time) {
@@ -312,11 +383,12 @@ export default class Title extends Phaser.Scene {
       if (Phaser.Input.Keyboard.JustDown(this.spaceKey)) return;
       if (Phaser.Input.Keyboard.JustDown(this.dailyKey)) return;
       if (Phaser.Input.Keyboard.JustDown(this.statsKey)) return;
+      if (Phaser.Input.Keyboard.JustDown(this.codexKey)) return;
       return;
     }
     if (time >= this.armedAt && Phaser.Input.Keyboard.JustDown(this.hangarKey)) {
       // M8: H opens the Hangar (shop) instead of a run.
-      this.scene.start('Hangar');
+      this.openHangar();
       return;
     }
     if (time >= this.armedAt && Phaser.Input.Keyboard.JustDown(this.dailyKey)) {
@@ -326,7 +398,12 @@ export default class Title extends Phaser.Scene {
     }
     if (time >= this.armedAt && Phaser.Input.Keyboard.JustDown(this.statsKey)) {
       // v3-M10: T opens the stats screen.
-      this.scene.start('Stats');
+      this.openStats();
+      return;
+    }
+    if (time >= this.armedAt && Phaser.Input.Keyboard.JustDown(this.codexKey)) {
+      // v5-M14: C opens the codex.
+      this.openCodex();
       return;
     }
     if (time >= this.armedAt && Phaser.Input.Keyboard.JustDown(this.settingsKey)) {
@@ -340,5 +417,23 @@ export default class Title extends Phaser.Scene {
       // when the run actually starts.
       this.startRun();
     }
+    // v5-M15: the NAME pulses gently with the menu music's bar grid — the
+    // same one smooth sweep per bar the Conductor's glow runs (never a
+    // strobe). Reduced Flashing holds it steady (the pulse reads 0); the
+    // grid is pure math, so it keeps pulsing with the music MUTED. Seam:
+    // this.logoPulse (the e2e specs watch it move).
+    // v5-M14/M15 review: the flag is re-read from the save twice a second
+    // (Settings can toggle Reduced Flashing while the Title sits underneath
+    // it — a create-time snapshot went stale).
+    if (time - (this.pulseFlagAt ?? -1e9) > 500) {
+      this.pulseFlagAt = time;
+      this.pulseReduced =
+        loadSave(browserStorage()).settings.reducedFlash === true;
+    }
+    const pulse = this.pulseReduced
+      ? 0 : menuPulse(time - this.pulseAnchor);
+    this.logoPulse = pulse;
+    const scale = pulseToScale(pulse);
+    for (const layer of this.logo) layer.setScale(scale);
   }
 }

@@ -24,6 +24,9 @@ export function spawnBossWave(scene, now) {
   const def = bossForWave(scene.waveNumber);
   if (!def) return; // defensive: launchWave only calls this on boss waves
   scene.boss = new Boss(scene, scene.enemyBullets);
+  // v5-M14 codex: the fight clock starts at the spawn — the wave-clear
+  // branch turns (now - this) into the boss's recorded best kill time.
+  scene.bossFightStartMs = now;
   // v5-M3: boss hp scales with BOTH the bosses this run already passed and
   // the rotation loop — bossHpMul(passed, loop) = 1.6 × 1.35^passed ×
   // (1 + 0.6 × (loop − 1)); the scene tracks bossesPassed (initRunState

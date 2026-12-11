@@ -56,6 +56,9 @@ import {
 } from '../logic/settings.js';
 import { shouldShowVibrationRow } from '../logic/haptics.js';
 import Starfield from '../entities/Starfield.js';
+// v5-M15: guarded transitions + button hover/press feel.
+import { changeScene, closeOverlay } from '../ui/sceneFlow.js';
+import { wireButtonFeel } from '../ui/menuButton.js';
 
 const DEPTH = 40; // overlay scenes paint above every other scene
 const TRACK_WIDTH = 320;
@@ -262,6 +265,8 @@ export default class Settings extends Phaser.Scene {
       .setDepth(DEPTH + 4).setInteractive({ useHandCursor: true });
     this.backLabel.on('pointerdown', () => this.goBack());
     this.backHit.on('pointerdown', () => this.goBack());
+    // v5-M15: hover/press on BACK (the handler's waveStart is its click).
+    wireButtonFeel(this, [this.backLabel, this.backHit], { click: false });
 
     this.prompt = this.add.text(0, 0, this.touch
       ? 'TAP A SLIDER  ·  TAP A ROW TO TOGGLE'
@@ -385,9 +390,10 @@ export default class Settings extends Phaser.Scene {
   goBack() {
     playSfx('waveStart');
     if (this.scene.isActive('Title') || this.scene.isActive('Game')) {
-      this.scene.stop();
+      // v5-M15: a quick dim reveals the scene underneath instead of a cut.
+      closeOverlay(this);
     } else {
-      this.scene.start('Title');
+      changeScene(this, 'Title');
     }
   }
 

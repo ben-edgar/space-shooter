@@ -288,6 +288,8 @@ export function damageEnemy(scene, enemy, dmg = 1, crit = false) {
   if (scene.runStats) {
     scene.runStats.killsByType[dropType]
       = (scene.runStats.killsByType[dropType] ?? 0) + 1;
+    // v5-M14: the elite flag is counted separately (the codex's ELITE entry).
+    if (wasElite) scene.runStats.eliteKills = (scene.runStats.eliteKills ?? 0) + 1;
     // v5-M13: the recap's kills-by-hue tally (the hue AT the kill — a
     // bastion's core may die in the other hue than its shell started in).
     const kh = scene.runStats.killsByHue
@@ -371,6 +373,10 @@ function creditDownedPartner(scene, p) {
   if (scene.runStats) {
     scene.runStats.killsByType[p.type]
       = (scene.runStats.killsByType[p.type] ?? 0) + 1;
+    // v5-M14: an elite partner is an elite kill too.
+    if (p.elite === true) {
+      scene.runStats.eliteKills = (scene.runStats.eliteKills ?? 0) + 1;
+    }
     // v5-M13: the partner's kill counts toward the hue tally too (it is a
     // real kill, credited like any other).
     const kh = scene.runStats.killsByHue

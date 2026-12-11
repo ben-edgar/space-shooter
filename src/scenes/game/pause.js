@@ -13,6 +13,9 @@ import { loadSave, saveGame, recordRunResult } from '../../logic/save.js';
 import { runStatsSnapshot } from './runstats.js';
 import { runShardBalance } from './hud.js';
 import { shiftTimestamps, shouldAutoPause } from '../../logic/pause.js';
+// v5-M15: guarded overlay open + screen change (the pause flow itself —
+// freeze, resume, respawn — never goes through here, so it is untouched).
+import { openOverlay, changeScene } from '../../ui/sceneFlow.js';
 import { UPGRADE_POOL } from '../../logic/upgrades.js';
 import { romanNumeral } from '../../logic/cards.js';
 import { browserStorage } from './storage.js';
@@ -273,7 +276,9 @@ export function confirmPauseItem(scene, id) {
  */
 export function openSettingsFromPause(scene) {
   playSfx('waveStart');
-  scene.scene.launch('Settings');
+  // v5-M15: the overlay fades in over the frozen run (a launch, never a
+  // scene stop — the pause flow underneath is untouched).
+  openOverlay(scene, 'Settings');
 }
 
 /**
@@ -287,7 +292,7 @@ export function openSettingsFromPause(scene) {
 export function quitToHangar(scene) {
   if (scene.runBanked) {
     // Guard: never bank twice; just leave.
-    scene.scene.start('Hangar');
+    changeScene(scene, 'Hangar');
     return;
   }
   scene.runBanked = true;
@@ -311,7 +316,7 @@ export function quitToHangar(scene) {
     scene.bankedSave = updated;
   }
   playSfx('purchase');
-  scene.scene.start('Hangar');
+  changeScene(scene, 'Hangar');
 }
 
 /** Position the pause dim (whole canvas) and the menu (base centre). */

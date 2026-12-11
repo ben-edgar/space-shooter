@@ -22,6 +22,10 @@
     "timeout": 3000
    },
    {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
     "expectScene": "ShipSelect"
    },
    {
@@ -66,12 +70,20 @@
     "timeout": 3000
    },
    {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
     "expectScene": "Game"
    },
    {
     "name": "wave 1 formation is up (8 divers)",
     "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 8",
     "timeout": 8000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
    },
    {
     "name": "real keys: arrows steer the ship",
@@ -130,6 +142,10 @@
     "timeout": 10000
    },
    {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
     "name": "HUD counter matches the run counter (2 shards earned)",
     "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.shardsEarned, g.shardText.text]; })()",
     "expect": {
@@ -175,9 +191,17 @@
     "timeout": 25000
    },
    {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
     "name": "nuke wave 2 (mixed types)",
     "waitFor": "(() => { const g = window.game.scene.getScene('Game'); if (!g.upgradeScreen && g.waveCardStart === null) { const ts = [...new Set(g.enemies.group.getChildren().filter((e) => e.active).map((e) => e.type))]; for (const t of ts) g.debugHitType(t, 9); } return !!g.upgradeScreen; })()",
     "timeout": 30000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
    },
    {
     "name": "wave 2 also dropped: the sweep collected them and the HUD tracks the counter",
@@ -217,6 +241,10 @@
     "timeout": 6000
    },
    {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
     "name": "seed a big-haul moment (stands in for a long session): top the real drops up to 250",
     "eval": "(() => { const g = window.game.scene.getScene('Game'); g.shardsEarned += 250 - g.shardsEarned; return g.shardsEarned; })()",
     "expect": {
@@ -233,6 +261,10 @@
    {
     "waitForScene": "GameOver",
     "timeout": 6000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
    },
    {
     "name": "GameOver shows earned + total (fresh save: total equals this run)",
@@ -261,6 +293,10 @@
    {
     "waitForScene": "Hangar",
     "timeout": 3000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
    },
    {
     "eval": "window.game.scene.getScene('Hangar').balanceText.text",
@@ -320,6 +356,10 @@
     "timeout": 3000
    },
    {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
     "press": "2"
    },
    {
@@ -370,6 +410,10 @@
     "timeout": 3000
    },
    {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
     "expectScene": "ShipSelect"
    },
    {
@@ -409,11 +453,19 @@
     "timeout": 3000
    },
    {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
     "expectScene": "Game"
    },
    {
     "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 8",
     "timeout": 8000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
    },
    {
     "name": "drag steers the ship",
@@ -481,8 +533,16 @@
     "timeout": 30000
    },
    {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
     "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.shardPickups.count() === 0 && g.upgradeScreen !== null; })()",
     "timeout": 10000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
    },
    {
     "name": "real drops were collected and the HUD tracks the counter",
@@ -524,13 +584,25 @@
     "timeout": 25000
    },
    {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
     "waitFor": "(() => { const g = window.game.scene.getScene('Game'); if (!g.upgradeScreen && g.waveCardStart === null) { const ts = [...new Set(g.enemies.group.getChildren().filter((e) => e.active).map((e) => e.type))]; for (const t of ts) g.debugHitType(t, 9); } return !!g.upgradeScreen; })()",
     "timeout": 30000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
    },
    {
     "name": "wait for the cards to finish fading in",
     "waitFor": "(() => { const s = window.game.scene.getScene('Game').upgradeScreen; return s !== null && s.hitAreas[1].alpha > 0.9; })()",
     "timeout": 3000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
    },
    {
     "name": "tap-pick card 2 (a different row)",
@@ -562,6 +634,10 @@
     "timeout": 1500
    },
    {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
     "shot": "shots/m11-phone-pause.png"
    },
    {
@@ -571,6 +647,10 @@
    {
     "waitForScene": "Hangar",
     "timeout": 3000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
    },
    {
     "name": "banked: the 500 seeded shards + exactly what the run earned",
@@ -628,6 +708,10 @@
     "timeout": 3000
    },
    {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
     "eval": "[window.game.scene.getScene('Game').shipId, window.game.scene.getScene('Game').lives.lives]",
     "expect": {
      "equals": [
@@ -652,6 +736,10 @@
    {
     "waitForScene": "Hangar",
     "timeout": 3000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
    },
    {
     "tapObject": "window.game.scene.getScene('Hangar').tabHits[1]"

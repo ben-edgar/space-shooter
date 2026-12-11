@@ -37,6 +37,9 @@ import { missionById } from '../logic/missions.js';
 import Starfield from '../entities/Starfield.js';
 import { buildShipTextures, SHIP_DRAW } from '../entities/shipTextures.js';
 import { buildRingTexture } from '../entities/Player.js';
+// v5-M15: guarded transitions + button hover/press feel.
+import { changeScene } from '../ui/sceneFlow.js';
+import { wireButtonFeel } from '../ui/menuButton.js';
 
 const DEPTH = 26;
 const FLASH_MS = 1400;
@@ -190,6 +193,9 @@ export default class Hangar extends Phaser.Scene {
       const hit = this.add.zone(0, 0, 10, 10).setDepth(DEPTH + 1)
         .setInteractive({ useHandCursor: true });
       hit.on('pointerdown', () => this.setTab(i));
+      // v5-M15: the label lifts on hover/press (the tab blip already covers
+      // the click sound — no second uiClick on top).
+      wireButtonFeel(this, [text, hit], { click: false });
       this.tabHits.push(hit);
       return text;
     });
@@ -224,6 +230,10 @@ export default class Hangar extends Phaser.Scene {
     }).setOrigin(0.5).setDepth(DEPTH).setInteractive({ useHandCursor: true });
     this.backHit.on('pointerdown', () => this.goBack());
     this.backLabel.on('pointerdown', () => this.goBack());
+    // v5-M15: hover/press + the soft uiClick on LAUNCH and BACK (LAUNCH's
+    // own upgradePick chime would muddy the click, so it stays silent).
+    wireButtonFeel(this, [this.launchHit], { click: false });
+    wireButtonFeel(this, [this.backLabel, this.backHit]);
 
     // Flash message (denied purchase / already equipped).
     this.flashText = this.add.text(0, 0, '', {
@@ -267,6 +277,10 @@ export default class Hangar extends Phaser.Scene {
       .setInteractive({ useHandCursor: true });
     this.shipPagerPrevHit.on('pointerdown', () => this.moveShipPage(-1));
     this.shipPagerNextHit.on('pointerdown', () => this.moveShipPage(1));
+    wireButtonFeel(this, [this.shipPagerPrev, this.shipPagerPrevHit],
+      { click: false });
+    wireButtonFeel(this, [this.shipPagerNext, this.shipPagerNextHit],
+      { click: false });
     /** Actionable row/cell entries of the current tab. */
     this.rows = [];
     /** Static group labels of the cosmetics tab. */
@@ -308,13 +322,13 @@ export default class Hangar extends Phaser.Scene {
 
   /** Leave to the Title (the hub; GameOver re-folds its run, so never there). */
   goBack() {
-    this.scene.start('Title');
+    changeScene(this, 'Title');
   }
 
   /** Start a run with the equipped ship. */
   launch() {
     playSfx('upgradePick');
-    this.scene.start('Game', { shipId: this.save.equippedShip });
+    changeScene(this, 'Game', { shipId: this.save.equippedShip });
   }
 
   // --- cursor / acting ---------------------------------------------------------
@@ -547,6 +561,8 @@ export default class Hangar extends Phaser.Scene {
     const hit = this.add.zone(0, 0, base.width - 32, 10).setDepth(DEPTH + 1)
       .setInteractive({ useHandCursor: true });
     hit.on('pointerdown', () => this.tapEntry(row));
+    // v5-M15: rows lift on hover/press; the buy/equip chime is the click.
+    wireButtonFeel(this, [hit], { click: false });
     row.hit = hit;
     row.objects.push(hit);
     this.rows.push(row);

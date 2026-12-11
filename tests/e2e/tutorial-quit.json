@@ -1,6 +1,6 @@
 [
  {
-  "name": "v4-M2: quitting mid-tutorial leaves NO tutorial state on the reused Game scene — the Title attract backdrop has dives again and the next run is clean",
+  "name": "v4-M2: quitting mid-tutorial leaves NO tutorial state on the reused Game scene \u2014 the Title attract backdrop has dives again and the next run is clean",
   "viewport": "small",
   "query": "scene=Game&seed=4&god=1",
   "steps": [
@@ -21,7 +21,7 @@
     "timeout": 10000
    },
    {
-    "name": "regression (v4-M3 reviewer): advance PAST the MOVE hint so the bar has painted hint 1 — quit HERE, not on hint 0 (hint 0's paint index is 0, which the old reset loop skipped by falsiness; hint 1+ exposed the shownHint-number crash)",
+    "name": "regression (v4-M3 reviewer): advance PAST the MOVE hint so the bar has painted hint 1 \u2014 quit HERE, not on hint 0 (hint 0's paint index is 0, which the old reset loop skipped by falsiness; hint 1+ exposed the shownHint-number crash)",
     "hold": "ArrowRight",
     "ms": 900
    },
@@ -30,7 +30,7 @@
     "timeout": 6000
    },
    {
-    "name": "pause via the same path the P key takes (any plain key would be the tutorial's SKIP rule — P is the pause key, called directly)",
+    "name": "pause via the same path the P key takes (any plain key would be the tutorial's SKIP rule \u2014 P is the pause key, called directly)",
     "eval": "(() => { const g = window.game.scene.getScene('Game'); g.togglePause(); return [g.gamePaused === true, g.pauseOverlay !== null, g.tutorial.active === true]; })()",
     "expect": {
      "equals": [
@@ -47,6 +47,10 @@
    {
     "waitForScene": "Hangar",
     "timeout": 4000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
    },
    {
     "name": "H/Escape back to the Title",
@@ -92,6 +96,10 @@
    {
     "waitForScene": "ShipSelect",
     "timeout": 4000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
    },
    {
     "press": "Space"

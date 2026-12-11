@@ -19,6 +19,9 @@ import { loadSave } from '../logic/save.js';
 import { SHIPS, shipById } from '../logic/ships.js';
 import { BOSS_ROTATION, BOSS_DEFS } from '../logic/bosses.js';
 import Starfield from '../entities/Starfield.js';
+// v5-M15: guarded transition + button hover/press feel.
+import { changeScene } from '../ui/sceneFlow.js';
+import { wireButtonFeel } from '../ui/menuButton.js';
 
 const DEPTH = 26;
 
@@ -113,6 +116,8 @@ export default class Stats extends Phaser.Scene {
       }).setOrigin(0.5).setDepth(DEPTH).setInteractive({ useHandCursor: true });
     this.backHit.on('pointerdown', () => this.goBack());
     this.backLabel.on('pointerdown', () => this.goBack());
+    // v5-M15: hover/press + the soft uiClick on BACK.
+    wireButtonFeel(this, [this.backLabel, this.backHit]);
 
     wireMuteToggle(this);
     wireFullscreen(this);
@@ -126,7 +131,7 @@ export default class Stats extends Phaser.Scene {
 
   /** Back to the hub. */
   goBack() {
-    this.scene.start('Title');
+    changeScene(this, 'Title');
   }
 
   /** Place everything against the base rect; re-run on every resize. */

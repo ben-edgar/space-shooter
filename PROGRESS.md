@@ -1,7 +1,39 @@
 # PROGRESS
 
-**Where I am (updated after every milestone):** M1–M13 done. Remaining:
-M14 (codex), M15 (menus), Final QA, morning summary + PR.
+**Where I am (updated after every milestone):** M1–M15 done. Remaining:
+FINAL QA only (full suite, loop specs at 3 sizes, save-v5 fixture +
+compat, README pass, morning summary + PR).
+
+## M14 — codex (DONE)
+
+- CODEX scene from Title (C) and How To Play: 26 entries (13 enemies +
+  elite, 8 bosses, 4 modifiers), 6 per page; ??? silhouette until met,
+  then colors + name + one beat-line + kill count; bosses add best kill
+  time. Keyboard + touch at three sizes.
+- Save: metBosses/metModifiers/kills{}/bossBestTimes{} ride the CURRENT
+  format with per-field defaults (no SAVE_KEY/VERSION change); sanitize
+  drops unknowns, clamps, rejects hostile shapes; foldRun folding keeps
+  codex data; attract/demo never records; best time only improves.
+
+## M15 — menus that feel finished (DONE)
+
+- Transitions: 90 ms fade-out + swap + 100 ms fade-in (190 ms < 250) with
+  a time-based input lock (input swallowed during); 12 specs got
+  additive wait bumps for the new lock window (no checks weakened).
+- Buttons: hover/press states on all 8 scenes, soft uiClick (fixed
+  sfxParam, mute/SFX-slider aware, deduped), keyboard focus rings.
+- Title attract starts at wave 4: banking + hit feedback, boss bar at 5,
+  BINARY at 7; the name pulses on the menu bar grid (muted-safe, pinned
+  under Reduced Flashing).
+- Every screen screenshotted at three sizes (39 shots, reviewed); two
+  overflow/bleed bugs fixed.
+- Joint review: saves/codex/menus all pass. Two latent items fixed:
+  sceneFlow releases the input lock on EVERY pre-swap scene (a surviving
+  overlay would have stayed input-dead), and the Title pulse re-reads
+  Reduced Flashing from the save (a Settings toggle went stale).
+- Checks: 807 unit tests; post-fix sweep 29/29; M15 worker ran the full
+  suite twice (300/304, 4 = 1 press-race fixed via waits + 3 load
+  flakes green on retry).
 
 ## M12 — readable in the busiest waves (DONE)
 
