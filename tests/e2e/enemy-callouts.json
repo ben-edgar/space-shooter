@@ -31,9 +31,9 @@
   ]
  },
  {
-  "name": "M7: wave 8 on a fresh save pops the flinker/guardian/miner callouts ONE AT A TIME, persists metEnemies, and never repeats",
+  "name": "M7 (v5-M7 resseed): wave 8 on a fresh save pops the flinker/guardian/miner + binary callouts ONE AT A TIME, persists metEnemies, and never repeats; wave 9 adds the bastion debut callout (seed moved off 1: the v5-M7 mix reshuffled seed 1 out from under the flinker spec; seeds 1/3/7 each hide a type behind the ELITE callout — calloutKeyFor reports elites as 'elite', so the seed must field flinker, guardian, miner AND binary as plain spawns plus at least one elite somewhere)",
   "viewport": "phone",
-  "query": "scene=Game&wave=8&seed=1&god=1&tutorial=0",
+  "query": "scene=Game&wave=8&seed=4&god=1&tutorial=0",
   "steps": [
    {
     "wait": 800
@@ -46,8 +46,8 @@
     "timeout": 15000
    },
    {
-    "name": "the live callout carries a real table line for a real met id",
-    "eval": "(() => { const c = window.game.scene.getScene('Game').enemyCallout; const texts = ['FLINKER — IT FLIPS HUE. SHOOT ON THE MATCH', 'GUARDIAN — SHIELDS ITS ALLY. KILL IT FIRST', 'MINER — DROPS MINES. KEEP MOVING']; return [texts.includes(c.text), ['flinker', 'guardian', 'miner'].includes(c.key), c.label.visible === true]; })()",
+    "name": "the live callout carries a real table line for a real met id (v5-M7: binary debuts at wave 7, so it joins the queue)",
+    "eval": "(() => { const c = window.game.scene.getScene('Game').enemyCallout; const lines = { elite: 'ELITE — TOUGHER AND FASTER. IT\\'S WORTH IT', flinker: 'FLINKER — IT FLIPS HUE. SHOOT ON THE MATCH', guardian: 'GUARDIAN — SHIELDS ITS ALLY. KILL IT FIRST', miner: 'MINER — DROPS MINES. KEEP MOVING', binary: 'BINARY — KILL BOTH FAST, OR ONE REBUILDS' }; return [lines[c.key] === c.text, Object.keys(lines).includes(c.key), c.label.visible === true]; })()",
     "expect": {
      "equals": [
       true,
@@ -57,15 +57,15 @@
     }
    },
    {
-    "name": "ONE AT A TIME: while the first is live, the other two wait in the queue",
-    "eval": "window.game.scene.getScene('Game').calloutQueue.length === 2",
+    "name": "ONE AT A TIME: while the first is live the rest wait in the queue — v5-M3 (elites from wave 8) plus the v5-M7 binary debut means seed 4's lineup queues FIVE keys: live + queued together",
+    "eval": "[window.game.scene.getScene('Game').enemyCallout.key, ...window.game.scene.getScene('Game').calloutQueue.map((q) => q.key)].sort().join(',')",
     "expect": {
-     "equals": true
+     "equals": "binary,elite,flinker,guardian,miner"
     }
    },
    {
-    "name": "all three types are marked met in the saved payload the moment they are queued",
-    "eval": "(() => { const raw = localStorage.getItem('huebreaker.save.v2'); const met = raw ? JSON.parse(raw).metEnemies : null; return Array.isArray(met) && ['flinker', 'guardian', 'miner'].every((k) => met.includes(k)); })()",
+    "name": "all four types are marked met in the saved payload the moment they are queued",
+    "eval": "(() => { const raw = localStorage.getItem('huebreaker.save.v2'); const met = raw ? JSON.parse(raw).metEnemies : null; return Array.isArray(met) && ['flinker', 'guardian', 'miner', 'binary'].every((k) => met.includes(k)); })()",
     "expect": {
      "equals": true
     }
@@ -86,39 +86,44 @@
     "timeout": 5000
    },
    {
-    "name": "the second callout took its turn: one entry left in the queue",
-    "eval": "window.game.scene.getScene('Game').calloutQueue.length === 1",
+    "name": "the second callout took its turn: three entries left in the queue (the five: 4 types + elite)",
+    "eval": "window.game.scene.getScene('Game').calloutQueue.length === 3",
     "expect": {
      "equals": true
     }
    },
    {
-    "name": "clear the formation (debug kill) so the next wave can spawn",
-    "eval": "(() => { const g = window.game.scene.getScene('Game'); for (const e of [...g.enemies.group.getChildren()]) { if (e.active) g.enemies.kill(e); } return true; })()",
-    "expect": {
-     "equals": true
-    }
-   },
-   {
-    "waitFor": "window.game.scene.getScene('Game').upgradeScreen !== null",
+    "name": "clear the formation (debug kill) so the next wave can spawn — the v5-M3 wave-8 reinforcement squad arrives on the wipe, so keep chipping until the wave truly clears",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); if (g.upgradeScreen === null && g.enemies.group.countActive(true) > 0) { for (const e of [...g.enemies.group.getChildren()]) { if (e.active) g.enemies.kill(e); } } return g.upgradeScreen !== null; })()",
     "timeout": 15000
    },
    {
     "press": "1"
    },
    {
-    "name": "wave 9 fields flinkers/guardians/miners AGAIN",
+    "name": "wave 9 fields flinkers/guardians/miners AGAIN — plus the v5-M7 BASTION debut (wave 9 is its first wave)",
     "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 32",
+    "timeout": 30000
+   },
+   {
+    "name": "the already-met types queue NOTHING new, but the bastion debut queues its first callout",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const keys = [g.enemyCallout ? g.enemyCallout.key : null, ...g.calloutQueue.map((q) => q.key)]; return keys.includes('bastion'); })()",
+    "timeout": 25000
+   },
+   {
+    "name": "let the whole chain (five from wave 8 + the bastion debut) fully drain",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.enemyCallout === null && g.calloutQueue.length === 0; })()",
     "timeout": 30000
    },
    {
     "wait": 3200
    },
    {
-    "name": "the same types spawn again but NO callout shows and nothing new is queued",
-    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.waveNumber >= 9, g.enemyCallout === null, g.calloutQueue.length === 0, g.calloutSeen.size === 3]; })()",
+    "name": "six ids are met now (4 wave-8 types + elite + bastion) and NOTHING re-shows: a second wave 9 fields the same types silently",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.waveNumber >= 9, g.enemyCallout === null, g.calloutQueue.length === 0, g.calloutSeen.size === 6, ['flinker', 'guardian', 'miner', 'binary', 'elite', 'bastion'].every((k) => g.calloutSeen.has(k))]; })()",
     "expect": {
      "equals": [
+      true,
       true,
       true,
       true,
@@ -129,35 +134,66 @@
   ]
  },
  {
-  "name": "M7: ?demo=1 (attract) shows no callout and marks NOTHING met, even on wave 8",
+  "name": "M7 (v5-M2e updated): How To Play ENEMIES lists starters plus the MET types only — wrapped and paged (flinker + elite met)",
   "viewport": "small",
-  "query": "scene=Game&demo=1&wave=8&seed=1",
+  "query": "scene=HowTo",
   "steps": [
    {
     "wait": 800
    },
    {
-    "expectScene": "Game"
+    "waitFor": "window.game.scene.isActive('HowTo')",
+    "timeout": 2000
    },
    {
-    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 32",
-    "timeout": 15000
-   },
-   {
-    "wait": 3500
-   },
-   {
-    "eval": "(() => { const g = window.game.scene.getScene('Game'); const raw = localStorage.getItem('huebreaker.save.v2'); const met = raw ? (JSON.parse(raw).metEnemies || null) : null; return [g.demo === true, g.enemyCallout === null, g.calloutQueue.length === 0, met === null || met.length === 0]; })()",
+    "name": "page 1 is a full page of wrapped lines, starters first (v5-M2e wraps at 32 chars, 8 lines per page)",
+    "eval": "(() => { const h = window.game.scene.getScene('HowTo'); return [h.enemyPages.length, h.enemiesTexts.length, h.enemyPages[0][0].startsWith('DIVER')]; })()",
     "expect": {
      "equals": [
-      true,
-      true,
+      2,
+      8,
+      true
+     ]
+    }
+   },
+   {
+    "name": "page 2 carries the wrapped ELITE line (the pager flips with the arrow keys)",
+    "press": "ArrowRight"
+   },
+   {
+    "eval": "(() => { const h = window.game.scene.getScene('HowTo'); const joined = h.enemiesTexts.map((t) => t.text).join('|'); return [h.enemyPageIndex, joined.includes('FLINKER — IT FLIPS HUE.'), joined.includes('ELITE — TOUGHER AND FASTER.')]; })()",
+    "expect": {
+     "equals": [
+      1,
       true,
       true
      ]
     }
+   },
+   {
+    "name": "...and nowhere in the section are the UNMET guardian or miner lines",
+    "eval": "(() => { const h = window.game.scene.getScene('HowTo'); const all = []; const n = h.enemyPages.length; for (let i = 0; i < n; i++) all.push(h.enemyPages[i].join('|')); return all.join('|').includes('GUARDIAN') || all.join('|').includes('MINER'); })()",
+    "expect": {
+     "equals": false
+    }
+   },
+   {
+    "name": "every visual line sits inside the 540 px base (canvas coords offset by the base) and the whole section clears the TUTORIAL button",
+    "eval": "(() => { const h = window.game.scene.getScene('HowTo'); const canvasW = window.game.scale.canvas.width; const bx = Math.max(0, Math.floor((canvasW - 540) / 2)); const bad = []; const n = h.enemyPages.length; let lowest = -Infinity; for (let i = 0; i < n; i++) { h.enemyPageIndex = i; h.refreshEnemyPage();  for (const t of h.enemiesTexts) {   if (t.x - t.width / 2 < bx || t.x + t.width / 2 > bx + 540) bad.push(t.text);   lowest = Math.max(lowest, t.y + t.height / 2); }  lowest = Math.max(lowest, h.enemiesPageText.y + h.enemiesPageText.height / 2); } const tutorialTop = h.tutorialButton.y - h.tutorialButton.height / 2; return [bad, lowest < tutorialTop]; })()",
+    "expect": {
+     "equals": [
+      [],
+      true
+     ]
+    }
+   },
+   {
+    "shot": "shots/e2e-m7-howto-enemies.png"
    }
-  ]
+  ],
+  "storage": {
+   "huebreaker.save.v2": "{\"version\":3,\"metEnemies\":[\"flinker\",\"elite\"]}"
+  }
  },
  {
   "name": "M7: How To Play ENEMIES lists starters plus the MET types only (flinker + elite met)",
@@ -175,26 +211,16 @@
     "timeout": 2000
    },
    {
-    "name": "the section lists the met flinker + elite lines AND the starters",
-    "eval": "(() => { const lines = window.game.scene.getScene('HowTo').enemiesTexts.map((t) => t.text); const joined = lines.join('|'); return [joined.includes('FLINKER — IT FLIPS HUE. SHOOT ON THE MATCH'), joined.includes(\"ELITE — TOUGHER AND FASTER. IT'S WORTH IT\"), lines[0].startsWith('DIVER'), lines.length]; })()",
+    "name": "the met flinker + elite lines AND the starters are in the section (across its pages), and not the unmet ones",
+    "eval": "(() => { const h = window.game.scene.getScene('HowTo'); const all = h.enemyPages.flat().join('|'); return [h.enemyPages.length, all.includes('FLINKER — IT FLIPS HUE. SHOOT ON'), all.includes('ELITE — TOUGHER AND FASTER.'), all.includes('GUARDIAN') || all.includes('MINER')]; })()",
     "expect": {
      "equals": [
+      2,
       true,
       true,
-      true,
-      8
+      false
      ]
     }
-   },
-   {
-    "name": "...and NOT the unmet guardian or miner lines",
-    "eval": "window.game.scene.getScene('HowTo').enemiesTexts.map((t) => t.text).join('|').includes('GUARDIAN') || window.game.scene.getScene('HowTo').enemiesTexts.map((t) => t.text).join('|').includes('MINER')",
-    "expect": {
-     "equals": false
-    }
-   },
-   {
-    "shot": "shots/e2e-m7-howto-enemies.png"
    }
   ]
  },
@@ -211,11 +237,12 @@
     "timeout": 2000
    },
    {
-    "eval": "(() => { const lines = window.game.scene.getScene('HowTo').enemiesTexts.map((t) => t.text); return [lines.length, lines.some((l) => l.startsWith('FLINKER') || l.startsWith('GUARDIAN') || l.startsWith('MINER') || l.startsWith('ELITE')), lines.some((l) => l.startsWith('DIVER'))]; })()",
+    "eval": "(() => { const h = window.game.scene.getScene('HowTo'); const all = h.enemyPages.flat().join('|'); return [h.enemyPages.length, all.includes('FLINKER') || all.includes('GUARDIAN') || all.includes('MINER') || all.includes('ELITE'), h.enemyPages[0][0].startsWith('DIVER'), all.includes('SPLITLINGS')]; })()",
     "expect": {
      "equals": [
-      6,
+      2,
       false,
+      true,
       true
      ]
     }

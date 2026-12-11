@@ -1,7 +1,7 @@
 // v4-M10: the share-text rules (src/logic/share.js).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { shareText, stripQuery } from '../src/logic/share.js';
+import { shareText, stripQuery, pickShareHref } from '../src/logic/share.js';
 import { dailyKey } from '../src/logic/daily.js';
 
 const RESULT = {
@@ -113,4 +113,27 @@ test('stripQuery: pure edge cases', () => {
   assert.equal(stripQuery('?only'), '');
   assert.equal(stripQuery('no marks'), 'no marks');
   assert.equal(stripQuery(null), '');
+});
+// --- v5-M2g: the shared link on the website (framed same-origin parent) ----------
+
+test('pickShareHref: the parent page address wins when there is one', () => {
+  assert.equal(
+    pickShareHref('https://play.example/games/huebreaker/v5/index.html',
+      'https://play.example/games/huebreaker'),
+    'https://play.example/games/huebreaker');
+});
+
+test('pickShareHref: no parent (or hostile/empty parent) keeps the own address', () => {
+  const own = 'https://play.example/games/huebreaker/v5/index.html';
+  assert.equal(pickShareHref(own, null), own);
+  assert.equal(pickShareHref(own, undefined), own);
+  assert.equal(pickShareHref(own, ''), own);
+  assert.equal(pickShareHref(own, '   '), own);
+  assert.equal(pickShareHref(own, 42), own);
+});
+
+test('shareText with the parent href strips its query (no query in the share)', () => {
+  const text = shareText({ score: 100, wave: 3 },
+    'https://play.example/games/huebreaker?utm=x#frag');
+  assert.ok(text.endsWith('https://play.example/games/huebreaker'));
 });

@@ -21,6 +21,15 @@
 //   pattern for the LAST bar of every 8-bar phrase.
 // - timbre: { osc, detune (cents), cutoff (Hz), attack (s), decay (s) }
 //   — the lead voice's synth descriptor.
+//
+// v5-M6 optional fields (the v4 tracks omit them and render unchanged):
+// - chords: { barsPerChord: positive int, prog: [[deg, ...], ...] } — a
+//   chord progression in scale degrees; when present the pad plays the
+//   chord tones and the BASS FOLLOWS the chords (its root, an octave
+//   down), replacing the fixed theme.pad/theme.bass lines.
+//   See src/logic/chords.js (chordForBar and friends).
+// - swing: number in (0.5, 0.67] — the per-track swing ratio the
+//   scheduler applies to odd 16th steps (see swingDelayS).
 
 import { sectorFor, SECTOR_WAVES } from './sectors.js';
 import { BOSS_ROTATION } from './bosses.js';
@@ -174,6 +183,7 @@ const rose = {
   id: 'rose', name: 'Rose Pulse', kind: 'sector',
   bpm: 124, scale: { root: 54, mode: 'dorian' },
   timbre: { osc: 'square', detune: 6, cutoff: 1800, attack: 0.02, decay: 0.4 },
+  swing: 0.58, // v5-M6: the "swung hats" this track was designed with
   bass: bar([...eighths(0).slice(0, -1), [14, 4, 1]]),
   arp: { degrees: [0, 2, 4, 7, 4, 2], step: 1 },
   pad: [{ deg: 0, len: 16 }, { deg: 2, len: 16 }, { deg: 5, len: 16 }],
@@ -334,17 +344,163 @@ const hive = {
   ],
 };
 
+// TWIN UMBRA — 144, F phrygian (ECLIPSE, v5-M8). The two orbs' duel in
+// sound: every phrase CALLS on the root and answers on the phrygian
+// flat-second — the minor second is the tension between the hues. Deep
+// saw lead, wide detune, march-snare verse.
+const eclipse = {
+  id: 'eclipse', name: 'Twin Umbra', kind: 'boss',
+  bpm: 144, scale: { root: 53, mode: 'phrygian' },
+  timbre: { osc: 'sawtooth', detune: 12, cutoff: 2000, attack: 0.01, decay: 0.35 },
+  bass: bar([[0, 0, 3], [4, 0, 1], [8, 1, 3], [12, 0, 1]]),
+  arp: { degrees: [0, 3, 7, 3, 1, 3, 7, 10], step: 2 },
+  pad: [{ deg: 0, len: 16 }, { deg: 3, len: 16 }, { deg: 8, len: 16 }],
+  drums: { kick: [0, 6, 8], snare: [4, 12], hat: [0, 2, 4, 6, 8, 10, 12, 14] },
+  fill: { kick: [0, 4, 8, 12], snare: [10, 12, 13, 14, 15], hat: [] },
+  hook: [
+    ev(0, 0, 2), ev(2, 0, 2), ev(4, 4, 4), ev(8, 1, 2), ev(10, 0, 2), ev(12, 4, 4),
+    ev(16, 0, 2), ev(18, 0, 2), ev(20, 3, 4), ev(24, 1, 2), ev(26, 0, 2), ev(28, 3, 4),
+    ev(32, 4, 2), ev(34, 4, 2), ev(36, 7, 4), ev(40, 4, 2), ev(42, 3, 2), ev(44, 1, 4),
+    ev(48, 0, 4), ev(52, 1, 4), ev(56, 0, 8),
+    ev(64, 7, 2), ev(66, 7, 2), ev(68, 8, 4), ev(72, 7, 2), ev(74, 4, 2), ev(76, 3, 4),
+    ev(80, 7, 2), ev(82, 7, 2), ev(84, 10, 4), ev(88, 8, 2), ev(90, 7, 2), ev(92, 4, 4),
+    ev(96, 3, 2), ev(98, 4, 2), ev(100, 7, 2), ev(102, 8, 2), ev(104, 10, 4), ev(108, 12, 4),
+    ev(112, 10, 2), ev(114, 8, 2), ev(116, 7, 2), ev(118, 4, 2), ev(120, 1, 4), ev(124, 0, 4),
+  ],
+};
+
+// WARP BOUND — 150, G dorian (THE LOOM, v5-M8). A weaving machine: a
+// 16th-note arp that never stops crossing itself over an even 8th drive,
+// square lead, busy hats like a shuttle running its row.
+const loom = {
+  id: 'loom', name: 'Warp Bound', kind: 'boss',
+  bpm: 150, scale: { root: 55, mode: 'dorian' },
+  timbre: { osc: 'square', detune: 8, cutoff: 2600, attack: 0.005, decay: 0.18 },
+  bass: bar([[0, 0, 1], [2, 0, 1], [4, 3, 1], [6, 0, 1],
+    [8, 5, 1], [10, 0, 1], [12, 3, 1], [14, 2, 1]]),
+  arp: { degrees: [0, 2, 4, 7, 9, 7, 4, 2], step: 1 },
+  pad: [{ deg: 0, len: 16 }, { deg: 4, len: 16 }, { deg: 9, len: 16 }],
+  drums: { kick: [0, 4, 8, 10, 12], snare: [4, 12], hat: SIXTEENTHS },
+  fill: { kick: [8, 10, 12, 14], snare: [4, 12], hat: SIXTEENTHS },
+  hook: [
+    ev(0, 0, 1), ev(1, 2, 1), ev(2, 4, 1), ev(3, 2, 1),
+    ev(4, 0, 1), ev(5, 2, 1), ev(6, 4, 1), ev(7, 6, 1),
+    ev(8, 7, 2), ev(10, 6, 2), ev(12, 4, 4),
+    ev(16, 5, 1), ev(17, 4, 1), ev(18, 5, 1), ev(19, 7, 1),
+    ev(20, 9, 2), ev(22, 7, 2), ev(24, 5, 4),
+    ev(32, 0, 1), ev(33, 2, 1), ev(34, 4, 1), ev(35, 5, 1),
+    ev(36, 7, 1), ev(37, 6, 1), ev(38, 7, 1), ev(39, 9, 1),
+    ev(40, 10, 2), ev(42, 9, 2), ev(44, 7, 4),
+    ev(48, 4, 2), ev(50, 5, 2), ev(52, 7, 2), ev(54, 9, 2),
+    ev(56, 11, 4), ev(60, 9, 4),
+    ev(64, 12, 2), ev(66, 11, 2), ev(68, 9, 2), ev(70, 7, 2),
+    ev(72, 5, 4), ev(76, 7, 4),
+    ev(80, 4, 1), ev(81, 5, 1), ev(82, 7, 1), ev(83, 9, 1),
+    ev(84, 10, 2), ev(86, 12, 2), ev(88, 11, 4),
+    ev(96, 9, 1), ev(97, 7, 1), ev(98, 5, 1), ev(99, 4, 1),
+    ev(100, 5, 2), ev(102, 7, 2), ev(104, 9, 4),
+    ev(112, 7, 2), ev(114, 5, 2), ev(116, 4, 2), ev(118, 2, 2),
+    ev(120, 0, 8),
+  ],
+};
+
+// SILVER ANSWER — 128, C# aeolian (MIRROR SENTINEL, v5-M8 task 3). The
+// shield's trick in sound: every phrase CALLS low and ANSWERS itself a
+// third higher — the reflection is the melody. Cool triangle lead, eighth
+// shimmer, a mirrored second half answering the first bar for bar.
+const mirror = {
+  id: 'mirror', name: 'Silver Answer', kind: 'boss',
+  bpm: 128, scale: { root: 49, mode: 'aeolian' },
+  timbre: { osc: 'triangle', detune: 8, cutoff: 2400, attack: 0.012, decay: 0.6 },
+  bass: bar([[0, 0, 5], [8, 4, 3], [12, 2, 3]]),
+  arp: { degrees: [0, 4, 7, 11, 7, 4], step: 2 },
+  pad: [{ deg: 0, len: 16 }, { deg: 4, len: 16 }, { deg: 9, len: 16 }],
+  drums: { kick: [0, 6, 8, 14], snare: [4, 12], hat: [0, 2, 4, 6, 8, 10, 12, 14] },
+  fill: { kick: [0, 4, 8, 12], snare: [10, 12, 13, 14, 15], hat: [] },
+  hook: [
+    ev(0, 0, 4), ev(4, 2, 2), ev(6, 4, 2), ev(8, 7, 4), ev(12, 4, 4),
+    ev(16, 0, 4), ev(20, 2, 2), ev(22, 4, 2), ev(24, 9, 4), ev(28, 7, 4),
+    ev(32, 4, 2), ev(34, 4, 2), ev(36, 7, 4), ev(40, 5, 4), ev(44, 4, 4),
+    ev(48, 2, 4), ev(52, 4, 4), ev(56, 7, 4), ev(60, 9, 4),
+    ev(64, 7, 2), ev(66, 9, 2), ev(68, 11, 4), ev(72, 9, 4), ev(76, 7, 4),
+    ev(80, 5, 4), ev(84, 7, 4), ev(88, 4, 8),
+    ev(96, 0, 2), ev(98, 2, 2), ev(100, 4, 4), ev(104, 2, 4), ev(108, 0, 4),
+    ev(112, 4, 4), ev(116, 2, 4), ev(120, 0, 8),
+  ],
+};
+
+// COPPER COIL — 158, E dorian (COIL SERPENT, v5-M8 task 3). A drive that
+// never lifts: a 16th-note bass gallop under a slithering square lead
+// that climbs and falls like the body winding. The fastest boss tempo —
+// the fight's speed ramp in sound.
+const coil = {
+  id: 'coil', name: 'Copper Coil', kind: 'boss',
+  bpm: 158, scale: { root: 52, mode: 'dorian' },
+  timbre: { osc: 'square', detune: 10, cutoff: 2800, attack: 0.005, decay: 0.16 },
+  bass: bar([[0, 0, 1], [2, 0, 1], [4, 3, 1], [6, 0, 1],
+    [8, 4, 1], [10, 0, 1], [12, 2, 1], [14, 6, 1]]),
+  arp: { degrees: [0, 2, 4, 6, 4, 2], step: 1 },
+  pad: [{ deg: 0, len: 16 }, { deg: 3, len: 16 }, { deg: 6, len: 16 }],
+  drums: { kick: [0, 3, 6, 8, 11, 14], snare: [4, 12], hat: SIXTEENTHS },
+  fill: { kick: [0, 4, 8, 10, 12, 14], snare: [4, 12], hat: SIXTEENTHS },
+  hook: [
+    ev(0, 0, 2), ev(2, 1, 2), ev(4, 2, 2), ev(6, 1, 2),
+    ev(8, 0, 2), ev(10, 2, 2), ev(12, 4, 4),
+    ev(16, 5, 2), ev(18, 4, 2), ev(20, 5, 2), ev(22, 6, 2),
+    ev(24, 7, 4), ev(28, 5, 4),
+    ev(32, 4, 2), ev(34, 5, 2), ev(36, 4, 2), ev(38, 2, 2),
+    ev(40, 0, 2), ev(42, 2, 2), ev(44, 4, 4),
+    ev(48, 6, 2), ev(50, 7, 2), ev(52, 9, 4), ev(56, 7, 4),
+    ev(64, 9, 2), ev(66, 7, 2), ev(68, 6, 4), ev(72, 4, 4), ev(76, 2, 4),
+    ev(80, 0, 2), ev(82, 1, 2), ev(84, 2, 2), ev(86, 4, 2),
+    ev(88, 5, 4), ev(92, 4, 4),
+    ev(96, 2, 2), ev(98, 4, 2), ev(100, 5, 4), ev(104, 4, 4), ev(108, 2, 4),
+    ev(112, 0, 4), ev(116, 2, 4), ev(120, 0, 8),
+  ],
+};
+
+// GRAND FERMATA — 132, D dorian (THE CONDUCTOR, v5-M8 task 4). The theme
+// that COUNTS THE FIGHT: a long root STAB on the downbeat of every hook
+// bar-one under a baton-like 8th arp, a kick that lands on beat 1 and
+// lifts the bar — the strong bar-1 accent every volley rides.
+const conductor = {
+  id: 'conductor', name: 'Grand Fermata', kind: 'boss',
+  bpm: 132, scale: { root: 50, mode: 'dorian' },
+  timbre: { osc: 'square', detune: 6, cutoff: 2400, attack: 0.006, decay: 0.26 },
+  bass: bar([[0, 0, 3], [6, 0, 1], [8, 4, 3], [14, 2, 1]]),
+  arp: { degrees: [0, 4, 7, 4, 2, 4, 7, 9], step: 2 },
+  pad: [{ deg: 0, len: 16 }, { deg: 4, len: 16 }, { deg: 7, len: 16 }],
+  drums: { kick: [0, 6, 8], snare: [4, 12], hat: [0, 2, 4, 6, 8, 10, 12, 14] },
+  fill: { kick: [0, 4, 8, 10, 12, 14], snare: [12, 13, 14, 15], hat: [] },
+  hook: [
+    ev(0, 0, 4), ev(4, 4, 2), ev(6, 7, 2), ev(8, 4, 4), ev(12, 2, 4),
+    ev(16, 0, 4), ev(20, 2, 2), ev(22, 4, 2), ev(24, 7, 4), ev(28, 4, 4),
+    ev(32, 5, 2), ev(34, 4, 2), ev(36, 2, 4), ev(40, 0, 4), ev(44, 2, 4),
+    ev(48, 4, 2), ev(50, 5, 2), ev(52, 7, 4), ev(56, 9, 4), ev(60, 7, 4),
+    ev(64, 0, 4), ev(68, 2, 2), ev(70, 4, 2), ev(72, 5, 4), ev(76, 4, 4),
+    ev(80, 2, 2), ev(82, 4, 2), ev(84, 7, 4), ev(88, 4, 4), ev(92, 2, 4),
+    ev(96, 0, 2), ev(98, 2, 2), ev(100, 4, 4), ev(104, 7, 4), ev(108, 9, 4),
+    ev(112, 7, 2), ev(114, 5, 2), ev(116, 4, 4), ev(120, 2, 4), ev(124, 0, 4),
+  ],
+};
+
 /** The four sector themes, in palette-cycle order (src/logic/sectors.js). */
 export const SECTOR_THEMES = [azure, rose, emerald, amber];
-/** The three boss themes, keyed by boss id (src/logic/bosses.js). */
-export const BOSS_THEMES = { twinGate: gate, warden, hiveQueen: hive };
+/** The boss themes, keyed by boss id (src/logic/bosses.js). */
+export const BOSS_THEMES = {
+  twinGate: gate, warden, hiveQueen: hive, eclipse, loom, mirror, coil,
+  conductor,
+};
 /** Boss id → boss theme id, following the BOSS_ROTATION. */
 export const BOSS_THEME_FOR_BOSS = {
   twinGate: 'gate', warden: 'warden', hiveQueen: 'hive',
+  eclipse: 'eclipse', loom: 'loom', mirror: 'mirror', coil: 'coil',
+  conductor: 'conductor',
 };
 /** Every track by id — the engine's lookup table. */
 export const TRACKS = Object.fromEntries(
-  [...SECTOR_THEMES, gate, warden, hive].map((t) => [t.id, t]));
+  [...SECTOR_THEMES, gate, warden, hive, eclipse, loom, mirror, coil,
+    conductor].map((t) => [t.id, t]));
 
 /**
  * The sector theme id for a sector: the four themes cycle with the
@@ -389,7 +545,7 @@ export function trackForRunWave(wave, isBoss) {
   const boss = !!isBoss;
   const bossRotationId = BOSS_ROTATION[(sector - 1) % BOSS_ROTATION.length];
   const themeId = boss
-    ? BOSS_THEME_FOR_BOSS[bossRotationId]
+    ? (BOSS_THEME_FOR_BOSS[bossRotationId] ?? 'gate')
     : themeForSector(sector);
   const waveInSector = boss ? SECTOR_WAVES : ((w - 1) % SECTOR_WAVES) + 1;
   const twist = boss
@@ -417,11 +573,35 @@ export const STING_IDS = ['warning', 'victory', 'waveClear', 'newBest', 'gameOve
  * a sting plays in the key of whatever is playing — the engine adds the
  * CURRENT root (degreeToMidi-style, or plain offsets over the root) and
  * switches back to the track on the next bar line. Pure data.
+ *
+ * v5-M6: `waveClear` carries a `pad` spec — a two-chord pad swell with a
+ * soft low-passed pluck, replacing the old bright triangle
+ * root-fifth-octave ping (playtest: "a kind of terrible ping noise").
+ * src/audio/Music.js renders `pad` stings through that spec instead of the
+ * generic sequencer: nothing much above ~2.5 kHz (the low-pass sits at
+ * 1.5 kHz), every voice attacks over ≥ 30 ms, and the peaks are well under
+ * an enemy kill (PEAKS.sting's 0.3). The `offsets`/`stepLen` fields stay
+ * (the seam's contract and the tests read them); the pad renderer owns
+ * playback. Pure data — tests/soundtrack.test.js pins the shape.
  */
 export const STINGS = {
   warning: { id: 'warning', durMs: 1200, osc: 'square', stepLen: 3, offsets: [0, 6, 0, 6] },
   victory: { id: 'victory', durMs: 1800, osc: 'square', stepLen: 4, offsets: [0, 4, 7, 12] },
-  waveClear: { id: 'waveClear', durMs: 600, osc: 'triangle', stepLen: 3, offsets: [0, 7, 12] },
+  waveClear: {
+    id: 'waveClear', durMs: 750, osc: 'triangle', stepLen: 3,
+    offsets: [0, 3, 7], // the tonic triad (kept for the seam contract)
+    pad: {
+      osc: 'triangle',
+      cutoffHz: 1500, // low-passed swell: no content worth hearing above it
+      peak: 0.13, // per-chord total — quieter than an enemy kill (0.3)
+      attackS: 0.04, // ≥ 30 ms soft swell, never a percussive ping
+      chords: [
+        { atS: 0, offsets: [-12, -9, -5] }, // i triad an octave down (root, m3, 5)
+        { atS: 0.32, offsets: [-4, 0, 3] }, // VI (relative major) swells over it
+      ],
+      pluck: { atS: 0.32, offset: 12, cutoffHz: 900, peak: 0.11, decayS: 0.16 },
+    },
+  },
   newBest: { id: 'newBest', durMs: 900, osc: 'triangle', stepLen: 2, offsets: [0, 4, 7, 12, 16] },
   gameOver: { id: 'gameOver', durMs: 1500, osc: 'sawtooth', stepLen: 5, offsets: [12, 10, 7, 3, 0] },
 };
@@ -484,6 +664,14 @@ export function allNotesInScale(trackId) {
       && e[0] >= 0 && e[0] < HOOK_STEPS && e[0] + e[2] <= HOOK_STEPS)
     && t.hook.every((e, i) => i === 0
       || (e[0] >= t.hook[i - 1][0] + t.hook[i - 1][2]));
+  // v5-M6 optional fields: chords + swing (absent = the v4 behavior).
+  const chordsOk = t.chords === undefined
+    || (t.chords && posInt(t.chords.barsPerChord)
+      && Array.isArray(t.chords.prog) && t.chords.prog.length > 0
+      && t.chords.prog.every((c) => Array.isArray(c) && c.length > 0
+        && c.every(int)));
+  const swingOk = t.swing === undefined
+    || (Number.isFinite(t.swing) && t.swing > 0.5 && t.swing <= 2 / 3);
   return timbreOk && bassOk && arpOk && padOk && drumOk(t.drums)
-    && drumOk(t.fill) && hookOk;
+    && drumOk(t.fill) && hookOk && chordsOk && swingOk;
 }

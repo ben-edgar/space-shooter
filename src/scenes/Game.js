@@ -9,7 +9,7 @@
 // (dive scheduling), pause.js (the pause menu), input.js (keys/touch) and
 // storage.js (best-effort localStorage).
 import Starfield from '../entities/Starfield.js';
-import { isDemoMode, isDailyMode, requestedWave } from '../urlOptions.js';
+import { isDemoMode, isDailyMode, requestedWave, requestedBossStart } from '../urlOptions.js';
 import { dailyKey } from '../logic/daily.js';
 import { startLives } from '../logic/ships.js';
 import { initSfx } from '../audio/Sfx.js';
@@ -43,21 +43,27 @@ import {
 import { noteBulletMiss } from './game/chain.js';
 import { onBulletHitMine, onMineHitPlayer } from './game/mines.js';
 import {
+  onPlayerFlip, syncMarkPips, spendFlipCharge,
+} from './game/flipRewards.js';
+import { isTouchDevice } from '../ui/touch.js';
+import {
   onEnemyBulletHitPlayer, onDivingEnemyHitPlayer, consumeAegis,
   debugEndRun, respawnPlayer, hitPlayer, updateAegisVisual,
 } from './game/hits.js';
-import { startWave, launchWave } from './game/wave.js';
+import { startWave, launchWave, tickSquads } from './game/wave.js';
 import { noteWaveCleared, runStatsSnapshot } from './game/runstats.js';
+import { noteCodexBossVictory } from './game/codex.js';
 import { bossBlocksWaveClear, onBulletHitBossPart } from './game/boss.js';
 import { showUpgradeScreen, applyForcedStacks } from './game/cards.js';
 import { updateDrone } from './game/drone.js';
 import { tickCallouts } from './game/callouts.js';
 import { maybeStartDive } from './game/dive.js';
+import { updateReadability } from './game/readability.js';
 import { pauseGame, resumeFromPause, layoutPauseOverlay, wireAutoPause } from './game/pause.js';
 import { wireSceneInput } from './game/input.js';
 import {
   updateAbilityHud, maybeAutoUseAbility, debugAbilityRecharge,
-  tryUseAbility,
+  tryUseAbility, recordRewindSample,
 } from './game/ability.js';
 import {
   maybeStartTutorial, tutorialTick, resetTutorial,
@@ -66,9 +72,15 @@ import {
   hitStopGate, noteFrameTime, tickFpsOverlay, buildFpsOverlay,
   layoutFpsOverlay, medianFrameTime, measureFrameTimes, debugLowLife,
 } from './game/feel.js';
+// v5-M15: the guarded scene change (GameOver gets a fade, never a cut).
+import { changeScene } from '../ui/sceneFlow.js';
 
 // Beat between a cleared formation and the next wave's card (ms).
 const PRE_CARD_DELAY_MS = 300;
+// v5-M15: the Title's attract demo opens here (see create()): wave 5 is
+// the first BOSS (bar + warning), wave 7 brings M7's BINARY pair, and the
+// banking ship + hit feedback show from frame one.
+const ATTRACT_START_WAVE = 4;
 // Juice tuning (M5).
 const SHAKE_WAVE_CLEAR_MS = 150; // formation cleared: soft rumble
 const SHAKE_WAVE_CLEAR_INTENSITY = 0.005;
@@ -97,6 +109,14 @@ export default class Game extends Phaser.Scene {
 
     // Every plain state field the run starts with (setup.js initRunState).
     initRunState(this);
+
+    // v5-M4 touch runs: when the run STARTS with touch controls (a touch
+    // device or ?touch=1, never the demo/attract autopilot), every
+    // speedOnly upgrade (Thrust) stays out of every draft and the card
+    // shop for the WHOLE run — draftFilter in src/logic/upgrades.js does
+    // the excluding; this flag is the run's answer to "is this a touch
+    // run?". Keyboard runs keep them.
+    this.touchRun = isTouchDevice() && !this.demo;
 
     // M5 juice: parallax starfield behind everything (depth < 0) and audio
     // setup (gesture-gated; sounds render on the first play after a gesture,
@@ -184,7 +204,16 @@ export default class Game extends Phaser.Scene {
     // ?shards=N debug seam (fx.js scatterDebugShards).
     scatterDebugShards(this, field);
 
-    this.startWave(requestedWave(), this.time.now);
+    // ?boss=<key> (v5-M8) wins over ?wave= when both are present: the run
+    // starts AT the named boss's rotation-slot wave (eclipse → 20).
+    // v5-M15: the Title's attract backdrop opens at wave 4 (unless a wave
+    // was explicitly requested) so the showcase reaches its features fast:
+    // the banking ship + hit feedback run from frame one, the BOSS BAR
+    // lands on wave 5, and M7's enemies (BINARY from wave 7) follow. The
+    // WAVE card is suppressed in attract, so the jump is invisible.
+    const startWaveN = requestedBossStart() ?? requestedWave();
+    this.startWave(this.attract && startWaveN === 1 ? ATTRACT_START_WAVE
+      : startWaveN, this.time.now);
 
     // v3-M11 first-run tutorial: a fresh save (tutorialDone false) runs the
     // three gated hints during wave 1 — the pure state machine and the bar
@@ -347,12 +376,35 @@ export default class Game extends Phaser.Scene {
     tryNovaFlip(this, time);
   }
 
+  /**
+   * v5-M4: the ONE seam every hue flip rides through (the update loop's
+   * hue-delta detection AND the touch flip button): HUD repaint, the
+   * flip-reward bookkeeping (parry timestamp, flipCharge arming) and the
+   * nova (which detonates every mark under Hue Storm).
+   * @param {number} time scene time in ms
+   */
+  noteHueFlip(time) {
+    this.updateHueHud();
+    // v5-M9 HALO: the satellite dots follow the ship's hue like its ring.
+    if (this.satellites) this.satellites.setHue(this.player.hue);
+    onPlayerFlip(this, time);
+    this.tryNovaFlip(time);
+  }
+
+  /**
+   * v5-M4: spend the armed Flip Charge bonus (Bullets.fire calls it once
+   * the armed volley has actually fired — one volley only).
+   */
+  spendFlipCharge() { spendFlipCharge(this); }
+
   update(time, delta) {
     // v3-M12: sample EVERY frame (fixed ring buffer, no allocations) before
     // any early return, and keep the ?fps=1 overlay ticking — even frozen
     // frames are frames for the perf measurement.
     noteFrameTime(this, delta);
     tickFpsOverlay(this, time);
+    // v5-M15: the attract/demo showcase seams (e2e watches these flags).
+    if (this.demo) this.tickDemoFeatures();
 
     // Paused: everything below is frozen. P resumes (keydown event) and M
     // still toggles mute (shared helper listens independently).
@@ -406,7 +458,8 @@ export default class Game extends Phaser.Scene {
           // folds them into the v2 save (recordRunResult shardsEarned).
           // (A quit-to-Hangar run already banked itself and left the scene —
           // see quitToHangar/runBanked — so this path can't double-count.)
-          this.scene.start('GameOver', {
+          // v5-M15: the guarded fade — a death never hard-cuts to GameOver.
+          changeScene(this, 'GameOver', {
             score: this.score,
             shards: this.shardsEarned,
             // v3-M7: the run's best hue chain rides along so GameOver
@@ -466,8 +519,7 @@ export default class Game extends Phaser.Scene {
         this.player.autopilotUpdate(
           time, this.bullets, targets, threats);
         if (this.player.hue !== before) {
-          this.updateHueHud();
-          this.tryNovaFlip(time);
+          this.noteHueFlip(time);
         }
         // v3 M4: the demo uses its ability when a diver closes in (the
         // pure rule lives in src/logic/abilities.js autoUseAbility).
@@ -476,8 +528,7 @@ export default class Game extends Phaser.Scene {
         const before = this.player.hue;
         this.player.update(time, this.bullets);
         if (this.player.hue !== before) {
-          this.updateHueHud();
-          this.tryNovaFlip(time);
+          this.noteHueFlip(time);
         }
       }
     }
@@ -485,6 +536,19 @@ export default class Game extends Phaser.Scene {
     this.bullets.update(time);
     if (this.trailFx) this.trailFx.update(time);
     this.enemyBullets.update();
+    // v5-M12: the proximity dim — particles and the sector motif ease down
+    // while enemy bullets fly near the ship (bullets themselves never dim).
+    updateReadability(this);
+    // v5-M9 HALO: fly the orbiting satellites and run their block pass
+    // (hidden while the ship is wrecked; they pop back on respawn).
+    if (this.satellites) {
+      if (!this.player.dead) {
+        this.satellites.update(time, this.player.sprite.x,
+          this.player.sprite.y, this.enemyBullets);
+      } else {
+        this.satellites.setVisible(false);
+      }
+    }
     // Mines (v3 M5): closed-form drift + off-screen expiry.
     this.mines.update();
     // Executor (v3 M3): the kill-buff window lapses on this clock (its
@@ -500,6 +564,15 @@ export default class Game extends Phaser.Scene {
       this.shieldRegenAt = time + this.runEffects.shieldRegenMs;
     }
     this.enemies.update(time, this.player.dead ? null : this.player.sprite);
+    // v5-M9 Echo: one rewind position sample per live frame (no-op for
+    // every other hull — the ring is empty and the ability never reads it).
+    recordRewindSample(this, time);
+    // v5-M4 Chromatic Mark: the mark pips ride above their enemy every
+    // frame (flipRewards.syncMarkPips — no-op while nothing is marked).
+    syncMarkPips(this);
+    // v5-M3 reinforcement squads: fly the next squad in when the standing
+    // formation drops to its trigger share (src/scenes/game/wave.js).
+    tickSquads(this);
     // The boss (v3-M6): fly-in, sway, telegraphed attacks, health bar.
     if (this.boss) {
       this.boss.update(time, this.player.dead ? null : this.player.sprite);
@@ -540,6 +613,12 @@ export default class Game extends Phaser.Scene {
       // v3-M10: the wave cleared — count it for the missions/stats (clean
       // clears, boss tallies); runs through here exactly once per clear.
       noteWaveCleared(this);
+      // v5-M14 codex: a boss fight just won — mark it met and record the
+      // best kill time in the save immediately (attract/demo never record).
+      if (this.waveIsBoss) noteCodexBossVictory(this);
+      // v5-M3: a boss the run just beat raises the next boss's hp
+      // (bossHpMul ×1.35^bossesPassed). Not persisted — reset per run.
+      if (this.waveIsBoss) this.bossesPassed += 1;
       // v4-M12: the wave-clear sting, in the key of what's playing. Boss
       // waves skip it — their celebration is the victory sting at death.
       // Attract/demo backdrops stay silent.
@@ -597,6 +676,32 @@ export default class Game extends Phaser.Scene {
 
   /** Show the "WAVE N" intro card for wave n (wave.js). */
   startWave(n, now) { startWave(this, n, now); }
+
+  /**
+   * v5-M15: the attract/demo showcase seam. Latches one-way flags for the
+   * v5 features the Title's attract demo shows off — the M11 banking ship,
+   * the M10 hit feedback (any enemy's white flash), and the M8 boss bar —
+   * so the e2e specs can wait for "the demo shows X" without watching
+   * pixels. Cheap: at most a handful of enemies scanned per frame, and the
+   * flags never reset (a demo loop that showed the feature keeps it).
+   */
+  tickDemoFeatures() {
+    const f = this.demoFeatures
+      ?? (this.demoFeatures = { banking: false, hitFeedback: false,
+        bossBar: false });
+    if (!f.banking && this.player && !this.player.dead
+      && Math.abs(this.player.bankDeg) > 2) {
+      f.banking = true;
+    }
+    if (!f.hitFeedback && this.enemies) {
+      for (const enemy of this.enemies.group.getChildren()) {
+        if (enemy.active && enemy.flashTimer) { f.hitFeedback = true; break; }
+      }
+    }
+    if (!f.bossBar && this.boss && !this.boss.cleared) {
+      f.bossBar = true; // the bar draws from the first fight frame on
+    }
+  }
 
   /** Bullet-vs-enemy overlap handler (combat.js). */
   onBulletHitEnemy(bullet, enemy) { onBulletHitEnemy(this, bullet, enemy); }

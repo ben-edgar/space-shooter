@@ -22,6 +22,10 @@
 // - Cursed cards (bloodOath, midasTouch, feverDream) carry `cursed: true`
 //   and a `downside` text.
 
+// v5-M4 (DESIGN.md "v5-M4"): phaseRounds is retired — chromaticMark takes
+// its slot (same rarity) and six flip-reward upgrades are added; `thrust`
+// is speedOnly and draftFilter drops speed-only cards on touch runs.
+
 /** Rarity tiers with the v2 fixed draft weights (wave-0 baseline). */
 export const RARITIES = {
   common: { weight: 60 },
@@ -49,7 +53,12 @@ export function rarityWeightsFor(wave = 0) {
 }
 
 /**
- * The upgrade pool: 33 base upgrades + 4 evolutions (gated, maxLevel 1).
+ * The upgrade pool: 39 base upgrades + 4 evolutions (gated, maxLevel 1).
+ * v5-M4: phaseRounds is REMOVED (wrong-hue shots never damage — the core
+ * rule) and its slot now holds chromaticMark (same rarity); six new
+ * flip-reward upgrades join the pool (rhythm, flipCharge, parry, overflow,
+ * chainArc, secondWind) and `thrust` carries speedOnly: true (draftFilter
+ * drops it on touch runs).
  *
  * Field contract:
  * - `levels`: per-level stat table, length === maxLevel. A number for
@@ -66,7 +75,7 @@ export function rarityWeightsFor(wave = 0) {
  * reshuffle without re-checking those pins.
  */
 export const UPGRADE_POOL = [
-  // Base pool: 33 upgrades. ORDER AND RARITIES PIN the seeded drafts
+  // Base pool: 39 upgrades. ORDER AND RARITIES PIN the seeded drafts
   // (tests/e2e/upgrades.json + tests/runEffects.test.js pin ?seed=1);
   // reshuffle only together with those pins.
 
@@ -196,6 +205,10 @@ export const UPGRADE_POOL = [
     desc: '+12% move speed',
     levelDescs: ['+12% move speed', '+26% move speed', '+40% move speed'],
     levels: [0.12, 0.26, 0.40],
+    // v5-M4: its ONLY effect is move speed — excluded from touch-run drafts
+    // (draftFilter / draftUpgrades({ touch: true })).
+    speedOnly: true,
+    icon: 'speed',
   },
 
   {
@@ -218,7 +231,7 @@ export const UPGRADE_POOL = [
       'Flipping hue emits a shockwave (radius 230)',
     ],
     levels: [140, 180, 230], // px
-    evolvesWith: 'phaseRounds',
+    evolvesWith: 'chromaticMark',
   },
 
   {
@@ -278,16 +291,20 @@ export const UPGRADE_POOL = [
     levels: [0.90, 0.84, 0.78],
   },
 
+  // v5-M4: Phase Rounds is REMOVED (wrong-hue shots never damage again —
+  // the core rule). This slot keeps its position and rarity so the seeded
+  // drafts move as little as possible; Chromatic Mark takes it over.
   {
-    id: 'phaseRounds', name: 'Phase Rounds', rarity: 'rare', maxLevel: 3,
-    desc: 'Wrong-hue shots chip 1 damage',
+    id: 'chromaticMark', name: 'Chromatic Mark', rarity: 'rare', maxLevel: 3,
+    desc: 'Wrong-hue hits mark a foe — your next matching hit hits +1 per mark',
     levelDescs: [
-      'Wrong-hue shots chip 1 damage',
-      'Wrong-hue shots chip 2 damage',
-      'Wrong-hue shots chip 3 damage',
+      'Wrong-hue hits mark a foe (up to 1 mark): next matching hit +1 per mark',
+      'Wrong-hue hits mark a foe (up to 2 marks): next matching hit +1 per mark',
+      'Wrong-hue hits mark a foe (up to 3 marks): next matching hit +1 per mark',
     ],
-    levels: [1, 2, 3],
+    levels: [1, 2, 3], // maxMarks per level
     evolvesWith: 'novaFlip',
+    icon: 'mark',
   },
 
   {
@@ -417,6 +434,81 @@ export const UPGRADE_POOL = [
       'Being hit bursts a shockwave (radius 190)',
     ],
     levels: [110, 150, 190], // px
+    icon: 'thorn',
+  },
+
+  // --- v5-M4: upgrades that reward flipping (DESIGN "v5-M4") ---------------
+
+  {
+    id: 'rhythm', name: 'Rhythm', rarity: 'common', maxLevel: 3,
+    desc: 'Alternating kill hues adds +4% fire rate per alternation',
+    levelDescs: [
+      'Alternating kill hues: +4% fire rate each (cap +12%)',
+      'Alternating kill hues: +4% fire rate each (cap +20%)',
+      'Alternating kill hues: +4% fire rate each (cap +28%)',
+    ],
+    levels: [
+      { step: 0.04, cap: 0.12 },
+      { step: 0.04, cap: 0.20 },
+      { step: 0.04, cap: 0.28 },
+    ],
+    icon: 'rhythm',
+  },
+
+  {
+    id: 'flipCharge', name: 'Flip Charge', rarity: 'rare', maxLevel: 3,
+    desc: 'Flip within 1s of a kill: next volley hits harder',
+    levelDescs: [
+      'Flip within 1s of a kill: next volley +1 damage',
+      'Flip within 1s of a kill: next volley +2 damage',
+      'Flip within 1s of a kill: next volley +3 damage',
+    ],
+    levels: [1, 2, 3], // bonus damage for ONE volley
+    icon: 'charge',
+  },
+
+  {
+    id: 'parry', name: 'Parry', rarity: 'rare', maxLevel: 3,
+    desc: 'Flip right before a bullet hits to absorb it',
+    levelDescs: [
+      'Flip within 120ms before a hit: absorb the bullet',
+      'Flip within 160ms before a hit: absorb the bullet',
+      'Flip within 200ms before a hit: absorb the bullet',
+    ],
+    levels: [120, 160, 200], // ms window before impact
+    icon: 'parry',
+  },
+
+  {
+    id: 'overflow', name: 'Overflow', rarity: 'rare', maxLevel: 3,
+    desc: 'Overkill damage carries to the nearest same-hue enemy',
+    levelDescs: [
+      'Overkill damage carries 25% to the nearest same-hue enemy',
+      'Overkill damage carries 50% to the nearest same-hue enemy',
+      'Overkill damage carries 75% to the nearest same-hue enemy',
+    ],
+    levels: [0.25, 0.50, 0.75], // fraction of the overkill carried
+    icon: 'overflow',
+  },
+
+  {
+    id: 'chainArc', name: 'Chain Arc', rarity: 'epic', maxLevel: 3,
+    desc: 'At chain 10+, kills arc 1 damage to same-hue enemies',
+    levelDescs: [
+      'At chain 10+, kills arc 1 damage to 1 nearest same-hue enemy',
+      'At chain 10+, kills arc 1 damage to 2 nearest same-hue enemies',
+      'At chain 10+, kills arc 1 damage to 3 nearest same-hue enemies',
+    ],
+    levels: [1, 2, 3], // number of arc targets
+    icon: 'arc',
+  },
+
+  {
+    id: 'secondWind', name: 'Second Wind', rarity: 'epic', maxLevel: 1,
+    desc: 'Once per run: a lethal hit clears every bullet, 2s invulnerable',
+    levelDescs: ['Once per run: a lethal hit clears every bullet, 2s invulnerable'],
+    levels: [1],
+    icon: 'wind',
   },
 
   // --- evolutions (gated; maxLevel 1; enter a draft only when their pair
@@ -432,10 +524,10 @@ export const UPGRADE_POOL = [
 
   {
     id: 'hueStorm', name: 'Hue Storm', rarity: 'epic', maxLevel: 1,
-    desc: 'Wrong-hue hits chip 2; nova radius doubled',
-    levelDescs: ['Wrong-hue hits chip 2; nova radius doubled'],
-    levels: [{ wrongHueChip: 2, novaRadiusMul: 2 }],
-    evolvesFrom: ['phaseRounds', 'novaFlip'],
+    desc: 'Flipping detonates every mark (1 dmg each); nova radius doubled',
+    levelDescs: ['Flipping detonates every mark (1 dmg each); nova radius doubled'],
+    levels: [{ markDamage: 1, novaRadiusMul: 2 }],
+    evolvesFrom: ['chromaticMark', 'novaFlip'],
   },
 
   {
@@ -459,7 +551,7 @@ export const UPGRADE_POOL = [
 /** Evolution table: pair -> evolved id (DESIGN v3-M3). */
 export const EVOLUTIONS = [
   { id: 'prismLance', pair: ['spread', 'piercing'] },
-  { id: 'hueStorm', pair: ['phaseRounds', 'novaFlip'] },
+  { id: 'hueStorm', pair: ['chromaticMark', 'novaFlip'] },
   { id: 'swarmCore', pair: ['wingDrone', 'overcharge'] },
   { id: 'singularity', pair: ['magnet', 'scavengerRun'] },
 ];
@@ -535,6 +627,8 @@ export function cardFor(id, stacks = {}) {
     level,
     maxLevel: def.maxLevel,
   };
+  if (def.icon) card.icon = def.icon;
+  if (def.speedOnly) card.speedOnly = true;
   if (def.cursed) {
     card.cursed = true;
     card.downside = def.downside;
@@ -562,9 +656,11 @@ export function cardFor(id, stacks = {}) {
  * @param {Object<string, number>} [opts.stacks] upgrade id -> level this run
  * @param {number} [opts.wave=0] current wave (rarity curve; 0 = v2 weights)
  * @param {() => number} [opts.rng=Math.random] uniform [0,1)
+ * @param {boolean} [opts.touch=false] touch run: speedOnly upgrades are
+ *        excluded from the draft for the whole run (v5-M4 draftFilter)
  * @returns {Array<object>} card objects (cardFor shape)
  */
-export function draftUpgrades({ count = 3, stacks = {}, wave = 0, rng = Math.random } = {}) {
+export function draftUpgrades({ count = 3, stacks = {}, wave = 0, rng = Math.random, touch = false } = {}) {
   const weights = rarityWeightsFor(wave);
   const offer = [];
   // Evolution gate: a qualified evolution takes the first slot (and only
@@ -574,7 +670,7 @@ export function draftUpgrades({ count = 3, stacks = {}, wave = 0, rng = Math.ran
     const card = cardFor(evoId, stacks);
     if (card) offer.push(card);
   }
-  const remaining = UPGRADE_POOL.filter((u) =>
+  const remaining = draftFilter(UPGRADE_POOL, { touch }).filter((u) =>
     !EVOLVED_IDS.has(u.id) && (stacks[u.id] ?? 0) < u.maxLevel);
   for (let i = offer.length; i < count && remaining.length > 0; i++) {
     const totalWeight = remaining.reduce((s, u) => s + weights[u.rarity], 0);
@@ -591,6 +687,20 @@ export function draftUpgrades({ count = 3, stacks = {}, wave = 0, rng = Math.ran
     offer.push(cardFor(pick.id, stacks));
   }
   return offer;
+}
+
+/**
+ * The draft-eligible filter (v5-M4, DESIGN "No speed upgrades on touch
+ * runs"): on a TOUCH run every `speedOnly` upgrade (move-speed-only cards
+ * like Thrust) is dropped from the pool for the whole run; keyboard/demo
+ * runs keep them. Pure — takes any list of pool-shaped defs.
+ * @param {Array<object>} list upgrade defs (or any objects with speedOnly)
+ * @param {{touch?: boolean}} [opts] touch = the run uses touch controls
+ * @returns {Array<object>} a NEW filtered array
+ */
+export function draftFilter(list, opts = {}) {
+  const items = Array.isArray(list) ? list : [];
+  return opts.touch ? items.filter((u) => !u.speedOnly) : items.slice();
 }
 
 /**
@@ -616,6 +726,23 @@ export function takeUpgrade(stacks, id) {
   const next = { ...stacks };
   next[id] = Math.min(def.maxLevel, (stacks[id] ?? 0) + 1);
   return next;
+}
+
+/**
+ * The TOTAL upgrade LEVELS a run holds (v5-M3 build pressure): the sum of
+ * every stack's level in the freshStacks/takeUpgrade state. This counts the
+ * RUN's cards only — permanent save tracks live elsewhere (permStats) and
+ * are deliberately NOT part of "the levels the run holds".
+ * @param {Object<string, number>} [stacks] run levels (freshStacks shape)
+ * @returns {number}
+ */
+export function totalStackLevels(stacks = {}) {
+  let total = 0;
+  for (const id of Object.keys(stacks)) {
+    const l = stacks[id];
+    if (Number.isInteger(l) && l > 0) total += l;
+  }
+  return total;
 }
 
 /**

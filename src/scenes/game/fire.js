@@ -1,11 +1,14 @@
 // Fire-cadence bookkeeping (v3 M3): the player's ACTUAL cooldown is the
 // derived runEffects.fireCooldownMs divided by the live multipliers that
-// are not part of the stacks — Berserk (per life lost) and Executor (kill
-// buff stacks). One function owns the merge; every place that can change
-// lives or stacks calls it (pick, hit, kill, buff expiry).
+// are not part of the stacks — Berserk (per life lost), Executor (kill
+// buff stacks) and v5-M4 Rhythm (kill-hue alternation streak). One
+// function owns the merge; every place that can change lives, stacks or
+// the rhythm streak calls it (pick, hit, kill, buff expiry).
+import { rhythmBonus } from '../../logic/flipUpgrades.js';
+
 /**
  * Recompute scene.player.fireDelayMs from the run effects plus live
- * berserk/executor state. Safe to call any time (cheap).
+ * berserk/executor/rhythm state. Safe to call any time (cheap).
  * @param {import('../Game.js').default} scene
  */
 export function refreshFireRate(scene) {
@@ -15,8 +18,12 @@ export function refreshFireRate(scene) {
   const lost = Math.max(0, startLives - scene.lives.lives);
   const execActive = scene.executorStacks > 0 && scene.time.now < scene.executorUntil;
   const exec = execActive ? eff.executorRate * scene.executorStacks : 0;
+  // v5-M4 Rhythm: alternating kill hues add up to +12/20/28% fire rate
+  // (pure math in src/logic/flipUpgrades.js — 0 when unowned or reset).
+  const rhythm = rhythmBonus(scene.rhythmState,
+    scene.runStacks?.rhythm ?? 0);
   scene.player.fireDelayMs = eff.fireCooldownMs
-    / (1 + eff.berserkRate * lost + exec);
+    / (1 + eff.berserkRate * lost + exec + rhythm);
 }
 
 /**

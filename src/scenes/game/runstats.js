@@ -22,6 +22,20 @@ export function freshRunStats() {
     bossesClean: 0,
     bossesKilled: {},
     killsByType: {},
+    /** v5-M14: kills that carried the elite flag (folded into the save's
+     *  lifetime codex kills['elite'] at every run end). */
+    eliteKills: 0,
+    /** v5-M13: kills tallied by the enemy's hue at the kill (the recap's
+     * "kills by hue" line — hues flip mid-fight, so this is a kill-time read). */
+    killsByHue: { magenta: 0, cyan: 0 },
+    /** v5-M13: lives lost since the run STARTED (the recap's damage line;
+     * livesLostThisWave only covers the current wave). */
+    livesLost: 0,
+    /** v5-M13: card id -> count for the upgrades-taken recap icons. */
+    picks: {},
+    /** v5-M13: wall-clock ms the run started (set by setup.js); the
+     * snapshot turns it into runSeconds. 0 = unknown (defensive). */
+    startedAtMs: 0,
     picksByRarity: {},
   };
 }
@@ -68,6 +82,16 @@ export function runStatsSnapshot(scene) {
     bossesClean: rs.bossesClean ?? 0,
     bossesKilled: rs.bossesKilled ?? {},
     killsByType: rs.killsByType ?? {},
+    // v5-M14: the elite kill counter rides the same snapshot.
+    eliteKills: rs.eliteKills ?? 0,
+    killsByHue: rs.killsByHue ?? { magenta: 0, cyan: 0 },
+    livesLost: rs.livesLost ?? 0,
+    picks: rs.picks ?? {},
+    // v5-M13: the run's wall-clock duration. Paused/wave-card time counts
+    // (it is "time played" from the player's seat); the field degrades to 0
+    // when startedAtMs is unknown (an old snapshot shape).
+    runSeconds: rs.startedAtMs > 0
+      ? Math.max(0, Math.round((Date.now() - rs.startedAtMs) / 1000)) : 0,
     picksByRarity: rs.picksByRarity ?? {},
   };
 }

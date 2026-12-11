@@ -9,16 +9,17 @@ import GameOver from './scenes/GameOver.js';
 import Stats from './scenes/Stats.js';
 import Settings from './scenes/Settings.js';
 import HowTo from './scenes/HowTo.js';
+import Codex from './scenes/Codex.js';
 import { isDemoMode, isDailyMode, requestedScene } from './urlOptions.js';
 import { startViewportSizing } from './ui/viewportSizing.js';
 
-// Settings and HowTo are OVERLAY scenes (M10): they launch above whatever
-// opened them (Title, or a paused Game), so they register LAST — the scene
+// Settings, HowTo and the Codex are scenes that launch ABOVE whatever
+// opened them (Title, How To Play), so they register LAST — the scene
 // list order is the paint order.
 const allScenes = [Title, ShipSelect, Hangar, Game, GameOver, Stats,
-  Settings, HowTo];
+  Settings, HowTo, Codex];
 const SCENES_BY_KEY = {
-  Title, ShipSelect, Hangar, Game, GameOver, Stats, Settings, HowTo,
+  Title, ShipSelect, Hangar, Game, GameOver, Stats, Settings, HowTo, Codex,
 };
 
 let sceneList = allScenes;

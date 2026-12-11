@@ -20,11 +20,11 @@
     "timeout": 30000
    },
    {
-    "name": "the world is frozen behind the cards and the draft is seeded (?seed=1 pins it)",
+    "name": "the world is frozen behind the cards and the draft is seeded (?seed=1 pins it; v5-M4 re-pinned: chromaticMark replaced phaseRounds in the pool and 6 flip upgrades joined)",
     "eval": "[window.game.scene.getScene('Game').upgradeScreen.cards.map((c) => c.id).join(','), window.game.scene.getScene('Game').physics.world.isPaused]",
     "expect": {
      "equals": [
-      "phaseRounds,overcharge,midasTouch",
+      "shieldBattery,thrust,rapidFire",
       true
      ]
     }
@@ -54,11 +54,11 @@
     }
    },
    {
-    "name": "key 2 picks the SECOND card (overcharge) and increments its level",
+    "name": "key 2 picks the SECOND card (thrust) and increments its level",
     "press": "2"
    },
    {
-    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.runStacks.overcharge, g.upgradeScreen === null, Object.values(g.runStacks).filter((v) => v > 0).length, g.waveNumber]; })()",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.runStacks.thrust, g.upgradeScreen === null, Object.values(g.runStacks).filter((v) => v > 0).length, g.waveNumber]; })()",
     "expect": {
      "equals": [
       1,
@@ -80,7 +80,7 @@
    {
     "eval": "window.game.scene.getScene('Game').upgradeScreen.cards.map((c) => c.id).join(',')",
     "expect": {
-     "equals": "thrust,homing,spread"
+     "equals": "stormBarrel,warpDrive,magnet"
     }
    },
    {
@@ -122,11 +122,11 @@
     }
    },
    {
-    "name": "Space confirms the highlighted card (spread, index 2)",
+    "name": "Space confirms the highlighted card (magnet, index 2)",
     "press": "Space"
    },
    {
-    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.runStacks.spread, g.runStacks.overcharge, g.upgradeScreen === null, g.waveNumber]; })()",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.runStacks.magnet, g.runStacks.thrust, g.upgradeScreen === null, g.waveNumber]; })()",
     "expect": {
      "equals": [
       1,

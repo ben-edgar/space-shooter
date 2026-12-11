@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
-  HAPTIC_PATTERNS, HAPTIC_EVENTS, patternFor, shouldVibrate,
+  HAPTIC_PATTERNS, HAPTIC_EVENTS, patternFor, shouldVibrate, shouldShowVibrationRow,
 } from '../src/logic/haptics.js';
 import { setVibrationInSave } from '../src/logic/settings.js';
 import {
@@ -128,4 +128,15 @@ test('vibration OFF written by saveGame survives the next load', () => {
   const save = loadSave(store);
   saveGame(store, setVibrationInSave(save, false));
   assert.equal(loadSave(store).settings.vibration, false);
+});
+// --- v5-M2h: the Settings VIBRATION row only on touch devices with the API ----------
+
+test('shouldShowVibrationRow: touch + vibrate → true; anything else false', () => {
+  assert.equal(shouldShowVibrationRow({ vibrate: true, touch: true }), true);
+  assert.equal(shouldShowVibrationRow({ vibrate: true, touch: false }), false);
+  assert.equal(shouldShowVibrationRow({ vibrate: false, touch: true }), false);
+  assert.equal(shouldShowVibrationRow({ vibrate: true }), false);
+  assert.equal(shouldShowVibrationRow({}), false);
+  assert.equal(shouldShowVibrationRow(undefined), false);
+  assert.equal(shouldShowVibrationRow(null), false);
 });

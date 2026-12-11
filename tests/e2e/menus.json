@@ -32,6 +32,10 @@
     "timeout": 3000
    },
    {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
     "eval": "window.game.scene.getScene('Hangar').balanceText.text",
     "expect": {
      "contains": "100"
@@ -43,6 +47,10 @@
    {
     "waitForScene": "Game",
     "timeout": 3000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
    },
    {
     "wait": 900
@@ -59,6 +67,10 @@
    {
     "waitFor": "window.game.scene.getScene('Game').pauseOverlay !== null",
     "timeout": 1500
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
    },
    {
     "eval": "window.game.scene.getScene('Game').pauseOverlay.rows.map((r) => r.item.id)",
@@ -79,6 +91,10 @@
    {
     "waitForScene": "Hangar",
     "timeout": 3000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
    },
    {
     "eval": "(() => { const s = JSON.parse(localStorage.getItem('huebreaker.save.v2')); return [s.shards, s.highScore]; })()",
@@ -103,11 +119,19 @@
     "timeout": 3000
    },
    {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
     "press": "S"
    },
    {
     "waitFor": "window.game.scene.isActive('Settings')",
     "timeout": 2000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
    },
    {
     "eval": "window.game.scene.getScene('Settings').cursor",
@@ -135,13 +159,13 @@
    },
    {
     "press": "ArrowDown",
-    "_comment": "v3-M11: rows are SFX VOLUME, MUSIC VOLUME, SHAKE STRENGTH, COLORBLIND MARKS, REDUCED FLASHING — two downs reach the shake slider row"
+    "_comment": "v3-M11: rows are SFX VOLUME, MUSIC VOLUME, SHAKE STRENGTH, COLORBLIND MARKS, REDUCED FLASHING \u2014 two downs reach the shake slider row"
    },
    {
     "press": "ArrowDown"
    },
    {
-    "name": "v3-M11: SHAKE STRENGTH row — ArrowLeft steps 80 → 70 and persists",
+    "name": "v3-M11: SHAKE STRENGTH row \u2014 ArrowLeft steps 80 \u2192 70 and persists",
     "press": "ArrowLeft"
    },
    {
@@ -187,6 +211,10 @@
    {
     "waitFor": "!window.game.scene.isActive('Settings')",
     "timeout": 2000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
    },
    {
     "eval": "window.game.scene.isActive('Title')",
@@ -238,6 +266,10 @@
     "timeout": 2000
    },
    {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
     "eval": "window.game.scene.getScene('HowTo').controlsTexts.map((t) => t.text).join('|')",
     "expect": {
      "contains": "SPACE"
@@ -258,6 +290,10 @@
    {
     "waitFor": "!window.game.scene.isActive('HowTo')",
     "timeout": 2000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
    },
    {
     "eval": "window.game.scene.isActive('Title')",
@@ -283,6 +319,10 @@
     "timeout": 10000
    },
    {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
     "eval": "(() => { const g = window.game.scene.getScene('Game'); g.score = 210; g.shardsEarned = 6; return true; })()",
     "expect": {
      "equals": true
@@ -294,6 +334,10 @@
    {
     "waitFor": "window.game.scene.getScene('Game').gamePaused === true",
     "timeout": 1500
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
    },
    {
     "eval": "window.game.scene.getScene('Game').pauseOverlay.hint.text",
@@ -310,6 +354,10 @@
    {
     "waitForScene": "Hangar",
     "timeout": 3000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
    },
    {
     "eval": "(() => { const s = JSON.parse(localStorage.getItem('huebreaker.save.v2')); return [s.shards, s.highScore]; })()",
@@ -348,6 +396,10 @@
    {
     "waitFor": "window.game.scene.isActive('Settings')",
     "timeout": 2000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
    },
    {
     "tapObject": "window.game.scene.getScene('Settings').shakeHit"
@@ -401,6 +453,10 @@
     "timeout": 2000
    },
    {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
     "eval": "window.game.scene.isActive('Title')",
     "expect": {
      "equals": true
@@ -425,6 +481,10 @@
    {
     "waitFor": "window.game.scene.isActive('HowTo')",
     "timeout": 2000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
    },
    {
     "eval": "window.game.scene.getScene('HowTo').controlsTexts.map((t) => t.text).join('|')",
@@ -455,6 +515,10 @@
     "timeout": 2000
    },
    {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
     "eval": "window.game.scene.isActive('Title')",
     "expect": {
      "equals": true
@@ -476,6 +540,10 @@
    {
     "waitFor": "window.game.scene.getScene('Game').pauseOverlay !== null",
     "timeout": 1500
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
    },
    {
     "eval": "window.game.scene.getScene('Game').pauseMenuIndex",
@@ -521,6 +589,10 @@
     "timeout": 2000
    },
    {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
     "eval": "window.game.scene.getScene('Game').gamePaused",
     "expect": {
      "equals": true
@@ -544,6 +616,10 @@
    {
     "waitFor": "!window.game.scene.isActive('Settings')",
     "timeout": 2000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
    },
    {
     "eval": "window.game.scene.getScene('Game').gamePaused",
@@ -579,11 +655,19 @@
     "timeout": 2000
    },
    {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
     "press": "H"
    },
    {
     "waitFor": "!window.game.scene.isActive('Settings')",
     "timeout": 2000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
    },
    {
     "wait": 500
@@ -597,11 +681,19 @@
     "timeout": 2000
    },
    {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
     "press": "H"
    },
    {
     "waitFor": "!window.game.scene.isActive('HowTo')",
     "timeout": 2000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
    },
    {
     "wait": 500

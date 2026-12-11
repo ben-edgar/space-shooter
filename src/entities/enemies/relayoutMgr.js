@@ -1,7 +1,10 @@
 // Viewport-resize re-projection for the Enemies manager (extracted from
 // src/entities/Enemies.js unchanged — M2 split).
-import { shapeSlots } from '../../logic/formation.js';
-import { playfieldOf } from '../../ui/viewport.js';
+import { shapeSlots, slotSpanX, NARROW_PILLAR_WIDTH } from '../../logic/formation.js';
+import { playfieldOf, playfieldDisplayWidth } from '../../ui/viewport.js';
+import {
+  reactionGapMinY, reactionGapSlotMaxY,
+} from '../../logic/playfield.js';
 import {
   SNIPER_FIRST_SHOT_MS, MINER_HOVER_RATIO, MINER_FIRST_DROP_MS,
 } from '../../logic/roster.js';
@@ -37,14 +40,49 @@ export function relayoutFormation(mgr, oldField = null, newField = null) {
   const { rows, cols } = mgr.waveCfg;
   const spacingX = mgr.spacingFor(field.width, cols);
   // v3-M8: same shape-aware slot math as spawnFormation, so a resize keeps
-  // wedge/pillar/stagger enemies on their (re-scaled) slots.
-  const slots = shapeSlots(mgr.waveCfg.shape, rows, cols, spacingX, SPACING_Y);
+  // wedge/pillar/stagger enemies on their (re-scaled) slots. v5-M5: same
+  // reaction-gap clamp and portrait-pillar options as spawnFormation.
+  const displayW = playfieldDisplayWidth(mgr.scene);
+  const slots = shapeSlots(mgr.waveCfg.shape, rows, cols, spacingX, SPACING_Y, {
+    narrow: displayW < NARROW_PILLAR_WIDTH,
+    fieldWidth: field.width,
+    maxBandY: reactionGapSlotMaxY(field.height, TOP_Y),
+  });
   const centerX = field.cx;
-  const formW = (cols - 1) * spacingX + ENEMY_W;
+  // v5-M5: sway room from the ACTUAL slot span (edge-hugging pillars).
+  const formW = slotSpanX(slots) + ENEMY_W;
   const swayRoom = Math.max(0, Math.min(
     SWAY_AMPLITUDE, (field.width - 24 - formW) / 2));
   for (const enemy of active) {
     const slot = slots[enemy.slotIndex];
+    if (!slot && enemy.squad) {
+      // v5-M3 squad member: its slot lives in the row BELOW the grid (the
+      // base slots array does not reach it) — re-project the squad row the
+      // same way spawnSquad placed it.
+      const squadSpacing = mgr.spacingFor(field.width, enemy.squadCols);
+      const squadFormW = (enemy.squadCols - 1) * squadSpacing + ENEMY_W;
+      enemy.baseX = centerX + (enemy.slotCol
+        - Math.floor((cols - enemy.squadCols) / 2)
+        - (enemy.squadCols - 1) / 2) * squadSpacing;
+      // v5-M5: the squad row respects the reaction gap, same as spawnSquad.
+      enemy.baseY = field.y + Math.min(
+        TOP_Y + rows * SPACING_Y, reactionGapMinY(field.height));
+      enemy.swayAmplitude = Math.max(0, Math.min(
+        SWAY_AMPLITUDE, (field.width - 24 - squadFormW) / 2));
+      if (enemy.state === 'entering' || enemy.state === 'returning') {
+        // Same snap rule as the grid: the tween targets the OLD slot.
+        mgr.scene.tweens.killTweensOf(enemy);
+        enemy.flyInTween = null;
+        enemy.setPosition(enemy.baseX, enemy.baseY);
+        enemy.state = 'formation';
+        enemy.settleTimeMs = mgr.scene.time.now;
+        enemy.swayT = 0;
+        if (enemy.behavior === 'sniper') {
+          enemy.nextShotAt = enemy.settleTimeMs + SNIPER_FIRST_SHOT_MS;
+        }
+      }
+      continue;
+    }
     if (slot) {
       enemy.baseX = centerX + slot.x;
       enemy.baseY = field.y + TOP_Y + slot.y;

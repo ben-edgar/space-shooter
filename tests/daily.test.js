@@ -69,20 +69,23 @@ test('resolveRunSeed: ?seed wins, daily falls back to the date, plain runs stay 
   assert.equal(resolveRunSeed(undefined, false), null);
 });
 
-test('dailyShipId rotates the four hulls by day of year', () => {
+test('dailyShipId rotates the hulls by day of year', () => {
   const ids = SHIPS.map((s) => s.id);
-  // dayOfYear % 4 indexes the roster exactly (Jan 1 2026 is doy 1 → wasp).
+  // v5-M9: the rotation covers the WHOLE roster (dayOfYear % SHIPS.length).
+  const n = ids.length;
+  // dayOfYear indexes the roster exactly (Jan 1 2026 is doy 1 → ids[1]).
   assert.equal(dailyShipId('2026-01-01'), ids[1]);
   assert.equal(dailyShipId('2026-01-02'), ids[2]);
   assert.equal(dailyShipId('2026-01-03'), ids[3]);
-  assert.equal(dailyShipId('2026-01-04'), ids[0]);
-  assert.equal(dailyShipId('2026-01-05'), ids[1]);
-  // Every hull shows up across a week.
+  assert.equal(dailyShipId('2026-01-04'), ids[4 % n]);
+  assert.equal(dailyShipId('2026-01-05'), ids[5 % n]);
+  // Every hull shows up across a full rotation.
   const week = new Set();
-  for (let d = 1; d <= 7; d++) {
-    week.add(dailyShipId(`2026-01-0${d}`));
+  for (let d = 1; d <= n; d++) {
+    const mm = d <= 9 ? `0${d}` : String(d);
+    week.add(dailyShipId(`2026-01-${mm}`));
   }
-  assert.equal(week.size, 4);
+  assert.equal(week.size, n);
   // Hostile keys fall back to the starter, never crash.
   assert.equal(dailyShipId('junk'), STARTER_SHIP_ID);
 });

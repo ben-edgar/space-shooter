@@ -5,13 +5,23 @@ import { divePath, chooseDiveSide, sweepPath, pincerPath } from '../../logic/div
 import { modifierEffects } from '../../logic/modifiers.js';
 import {
   statsFor, SPLITTER_CHILD, SPLITTER_CHILD_COUNT,
+  scaledHp, buildPressureMul,
 } from '../../logic/enemyTypes.js';
+import {
+  LANCER_CHARGE_SPEED, LANCER_TELEGRAPH_MS, lancerChargeVelocity,
+  WEAVER_BULLET_SPEED, WEAVER_CURTAIN_MS, WEAVER_MIN_GAP_PX,
+  WEAVER_SWAY_AMP, WEAVER_SWAY_PERIOD_MS,
+  weaverBulletCount, weaverGapCenter, weaverCurtainXs, weaverCurtainY,
+} from '../../logic/v5enemies.js';
+import { totalStackLevels } from '../../logic/upgrades.js';
+import { playSfxInScene } from '../../audio/Sfx.js';
 import {
   aimVelocity, kamikazeVelocity, tankDiveDurationMs,
   splitlingDiveParams, SNIPER_COOLDOWN_MS,
   SNIPER_BULLET_SPEED, KAMIKAZE_SPEED,
 } from '../../logic/roster.js';
-import { playfieldOf } from '../../ui/viewport.js';
+import { playfieldOf, playfieldDisplayWidth } from '../../ui/viewport.js';
+import { widthScale } from '../../logic/playfield.js';
 import {
   DIVE_SWING_MIN, DIVE_SWING_JITTER, DIVE_MARGIN,
   RETURN_SPEED, TANK_SWING_FACTOR,
@@ -121,6 +131,88 @@ export function beginKamikazeDive(mgr, enemy, playerX) {
 }
 
 /**
+ * Launch a lancer's telegraphed charge (v5-M7, src/logic/v5enemies.js): the
+ * lancer STOPS in the formation, locks the player's CURRENT position, shows
+ * the 0.5 s LINE telegraph along its charge path (drawn every frame from
+ * updateFormation — a line, never a strobe, so Reduced Flashing keeps it
+ * readable), then charges dead straight along it at LANCER_CHARGE_SPEED.
+ * The clock runs on the clamped, slowed delta like every other enemy timer.
+ * @param {import('../Enemies.js').default} mgr the Enemies manager
+ * @param {object} enemy the settled lancer
+ * @param {{x: number, y: number}} player player position at launch
+ * @returns {boolean} whether the telegraph opened
+ */
+export function beginLancerCharge(mgr, enemy, player) {
+  if (!enemy || !enemy.active || enemy.state !== 'formation') return false;
+  const v = lancerChargeVelocity(enemy.x, enemy.y, player.x, player.y);
+  if (!v) return false;
+  enemy.state = 'telegraph';
+  enemy.lancerT = 0;
+  enemy.lancerDir = v;
+  playSfxInScene(mgr.scene, 'enemyLancer');
+  return true;
+}
+
+/**
+ * Fire one weaver curtain (v5-M7): a row of SLOW bullets across the whole
+ * playfield on a static sine shape (weaverCurtainY — the shape rides in y,
+ * so the horizontal gap is untouched), swaying sideways on ONE shared phase
+ * (weaverSwayX is applied by EnemyBullets as a per-curtain uniform offset).
+ * The gap is >= WEAVER_MIN_GAP_PX at every firing distance (pure guarantee
+ * in src/logic/v5enemies.js, unit-tested against the ship width). The gap
+ * centre is a seeded draw on the enemy channel, so ?seed=N pins it.
+ * @param {import('../Enemies.js').default} mgr the Enemies manager
+ * @param {object} enemy the weaver
+ * @param {number} timeMs scene time (the curtain's t0)
+ * @returns {number} bullets actually fired
+ */
+export function fireWeaverCurtain(mgr, enemy, timeMs) {
+  const field = playfieldOf(mgr.scene);
+  const gapCenter = weaverGapCenter(field.width, mgr.rng, WEAVER_MIN_GAP_PX);
+  const xs = weaverCurtainXs({
+    fieldWidth: field.width,
+    gapCenter,
+    count: weaverBulletCount(field.width, WEAVER_MIN_GAP_PX),
+  });
+  let fired = 0;
+  for (const x of xs) {
+    const bullet = mgr.enemyBullets.fire(
+      field.x + x, weaverCurtainY(x, enemy.y + 12),
+      0, WEAVER_BULLET_SPEED,
+      // sigilHue: v3-M11 colorblind marks (ignored when marks are off).
+      { sigilHue: enemy.hue });
+    if (bullet) {
+      // Uniform sway: every bullet of the curtain shares t0/period/amp, so
+      // EnemyBullets shifts the whole row by the SAME offset — the gap
+      // width is invariant (src/logic/v5enemies.js weaverSwayX).
+      bullet.sine = {
+        baseX: bullet.x, t0: timeMs,
+        periodMs: WEAVER_SWAY_PERIOD_MS, amp: WEAVER_SWAY_AMP,
+      };
+      fired += 1;
+    }
+  }
+  if (fired > 0) playSfxInScene(mgr.scene, 'enemyWeaver');
+  return fired;
+}
+
+/**
+ * The weaver's next-curtain deadline after one fired (v5-M5 width scaling:
+ * a narrow playfield stretches the interval so a phone never faces a
+ * desktop's curtain cadence in a third of the width).
+ * @param {import('../Enemies.js').default} mgr
+ * @param {number} timeMs
+ * @param {number} fireMul Fever Dream-style rate multiplier
+ * @returns {number} the next shot's scene-time deadline
+ */
+export function weaverNextShotAt(mgr, timeMs, fireMul = 1) {
+  const width = playfieldDisplayWidth(mgr.scene);
+  return timeMs + WEAVER_CURTAIN_MS
+    / Math.max(0.1, fireMul)
+    / widthScale(width);
+}
+
+/**
  * A sniper's aimed shot: one bullet straight at the player's CURRENT
  * position (src/logic/roster.js aimVelocity), on the SNIPER_COOLDOWN_MS
  * clock — divided by Fever Dream's fire-rate factor (v3 M3). Only fires
@@ -139,7 +231,11 @@ export function fireSniperShot(mgr, enemy, player, timeMs, fireMul = 1) {
   const bullet = mgr.enemyBullets.fire(
     enemy.x, fromY, v.vx, v.vy, { aimed: true, sigilHue: enemy.hue });
   if (bullet) {
-    enemy.nextShotAt = timeMs + SNIPER_COOLDOWN_MS / Math.max(0.1, fireMul);
+    // v5-M5: the sniper's fire interval stretches on narrow playfields
+    // (x 1/widthScale), like every other enemy fire schedule.
+    enemy.nextShotAt = timeMs + SNIPER_COOLDOWN_MS
+      / Math.max(0.1, fireMul)
+      / widthScale(playfieldDisplayWidth(mgr.scene));
   }
 }
 
@@ -159,7 +255,12 @@ export function spawnSplitlings(mgr, x, y, hue) {
     e.hue = hue;
     e.type = SPLITTER_CHILD;
     e.behavior = statsFor(SPLITTER_CHILD).behavior;
-    e.hp = statsFor(SPLITTER_CHILD).hp;
+    // v5-M3: splitlings ride the SAME hp curve as every other spawn —
+    // wave curve × the run's build pressure, rounded per enemy (never
+    // elite: the roll stays formation/squad-only).
+    const wave = mgr.waveCfg?.wave ?? 1;
+    e.hp = Math.max(1, Math.round(scaledHp(SPLITTER_CHILD, wave)
+      * buildPressureMul(totalStackLevels(mgr.scene.runStacks ?? {}))));
     e.maxHp = e.hp; // v3-M12 damage-number gate reads maxHp
     e.child = true; // no grid slot: leaves the screen after its dive
     e.slotIndex = -1;

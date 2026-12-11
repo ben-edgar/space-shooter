@@ -738,34 +738,376 @@ No new options; existing `?wave`, `?seed`, `?daily`, `?scene`, `?demo`,
 `?god`, `?fps`, `?boss`, `?chain`, `?ship`, `?touch`, `?shards`,
 `?upgrade` all keep working. README keeps the list.
 
-## v4 Soundtrack (what to listen for)
+## Soundtrack (what to listen for) — v5-M6 arrangements
 
-All synthesis is in code (no files, no libraries). Data in `src/logic/soundtrack.js`,
-engine in `src/audio/`. Every track is 3 sections (A 8 bars → B 8 bars → A′ 8 bars,
-A′ raises the hook an octave; B lifts the arp) with drum fills at phrase ends, and
-layers build inside a sector: wave 1 drums+bass → wave 2 +arp → wave 3 +lead hook
-→ wave 4 +pad, plus a shimmer layer from sector 5 on (which also runs +8 BPM).
-Track changes land on a bar line with a 250 ms crossfade; stings ride their own
-bus in the key of whatever is playing.
+All synthesis is in code (no files, no libraries). Voice/timbre data in
+`src/logic/soundtrack.js`, the ARRANGEMENTS in `src/logic/arrangementData.js`
+(model + selectors in `src/logic/arrangements.js`), engine in `src/audio/`.
+
+Every theme (and the menu) is now a 64-BAR ARRANGEMENT: 8 phrases × 8 bars over
+FIVE sections — intro (no hook) → A (the v4 hook, 2 phrases with different
+progressions) → B (hook variant 2, arp an octave up, busier CHORUS kit) →
+bridge (half-time kit, no hook, the COUNTERMELODY carries it) → A′ (the hook
+back an OCTAVE UP over faster chord motion). No two 8-bar phrases in a
+cycle are identical, a chord progression sits under EVERY phrase (the bass
+follows the chords), each theme has 3 hook variants (h1 is the v4 hook you
+know; h2 sequences its opening riff upward, h3 drops every odd bar —
+call-and-response) and 4 drum patterns (verse / chorus / half-time /
+fill; the fill rolls the last bar of every phrase). Layers still build inside
+a sector (wave 1 drums+bass → 2 +arp → 3 +hook → 4 +pad, shimmer +8 BPM from
+sector 5), and the arrangement is SEEDED PER WAVE: which chord rotation and
+which hook variant you hear shifts every wave, so a long run never loops the
+same 8 bars.
+
+WHAT FOLLOWS THE PLAY (pure rule: `musicflow.intensityFor`):
+- several enemies diving at once, or only the last quarter of the formation
+  left → TENSE: the filters open and the hats double;
+- the moment a wave clears → a short BREAKDOWN (kick + hats, the pads carry);
+- the ⚠ WARNING card → a BUILD: the snare fill rolls every bar into the
+  boss theme's bar-line crossfade.
 
 - **AZURE DRIFT — "Azure Drift"** (sector 1, 112 BPM, A aeolian): airy and
-  floaty — half-time kick, wide detuned pads, sparse bell-like hook
-  with long tails. Listen for: the space between the notes.
-- **ROSE NEBULA — "Rose Pulse"** (sector 2, 124 BPM, F# dorian): warm pulse —
-  8th-note bass under a swung-hat 16th arp, soft square lead, a hook that
-  answers itself. Listen for: the swing in the hats.
-- **EMERALD DEPTHS — "Emerald Deep"** (sector 3, 96 BPM, C phrygian): deep and
-  dark — sub bass, off-beat snares, a plucked hook leaning on the minor
-  second, murky low-passed everything. Listen for: the weight.
+  floaty — half-time-feel kick, wide detuned chord pads, the sparse bell-like
+  hook with long tails in the intro-to-A walk, a slow counter line under the
+  bridge. Listen for: the space between the notes, and the A′ lift.
+- **ROSE NEBULA — "Rose Pulse"** (sector 2, 124 BPM, F# dorian, SWUNG):
+  warm pulse — chord-root bass under a swung-hat 16th arp; the chorus kit
+  goes to 16ths, the bridge drops to half-time so the swing disappears with
+  it. Listen for: the swing in the hats, then its absence in the bridge.
+- **EMERALD DEPTHS — "Emerald Deep"** (sector 3, 96 BPM, C phrygian): deep
+  and dark — sub bass following i–iv–VI–v, off-beat snares, the plucked
+  minor-second hook; the half-time bridge is nearly empty (kick, snare on 3,
+  sparse hats). Listen for: the weight, and how quiet the breakdown gets.
+  The grid motif behind it SCROLLS slowly now (moved objects, not a
+  TileSprite — the perf spec still passes).
 - **AMBER WASTES — "Amber Grind"** (sector 4, 138 BPM, D minor): driving and
-  gritty — four-on-floor gallop, square bass, punchy short-decay lead.
-  Listen for: the gallop in the kick.
-- **Bosses**: TWIN GATE — "Gatekeeper" (148, march-like, two alternating-hue
-  motifs answering each other); THE WARDEN — "Iron Choir" (152, chugging
-  minor riff under tolling low hits); HIVE QUEEN — "Queen's Swarm" (156,
-  restless 16th-note swarm arp that keeps rising).
-- **Stings**: warning (with the ⚠ card), victory (boss death, before the
-  sector theme returns), wave clear, new best, game over.
+  gritty — four-on-floor gallop in the verses, the chorus adds an extra kick
+  and 16th hats, the counter line walks down under the bridge. Listen for:
+  the gallop, then the double-time feel of the chorus.
+- **Bosses**: TWIN GATE — "Gatekeeper" (148, march-like; the chorus adds
+  8th hats over the snare march); THE WARDEN — "Iron Choir" (152, chugging
+  riff under tolling low hits; its half-time bridge is just tolls); HIVE
+  QUEEN — "Queen's Swarm" (156, restless swarm arp; the chorus kicks push
+  around the bar). All three get the WARNING build into their first bar.
+- **MENU (Title / Hangar / Settings / Game Over)**: same arrangement care —
+  64 bars, five sections, progressions under every phrase, three bell-hook
+  variants and a counter line — but drumless, ambient by design; the chord
+  pads breathe i–III–VI–v style instead of the old two-tone swell.
+- **Stings**: warning (with the ⚠ card), victory (boss death), wave clear
+  (the warm pad swell), new best, game over — each now DUCKS the music for
+  its length on ramps and brings it back smoothly (v4's duck was a rough
+  step). The wave-clear swell stays dark: low-passed at 1.5 kHz (its
+  spectral centroid measures ~1.2 kHz against ~2–3 kHz for the bright
+  stings — pinned by tests/e2e/m6b-offline.json).
+- **Pause & Settings**: a low-pass muffles the music while paused or in
+  Settings (source-set held: pause AND Settings can overlap), lifted with a
+  ramp on resume.
 - **The place**: each sector adds a quiet code-drawn motif behind the
   starfield — azure wisps, rose petals, emerald grid + bubbles, amber heat
   bands + asteroid silhouettes (≤ 20 objects, Reduced-Flashing safe).
+
+# v5 (overnight run 5)
+
+The balance-and-juice night. The morning playtest called v4 fun but too easy
+(overpowered early, late waves don't push back, phone pillar waves feel
+unfair, the wave-end ping is unpleasant, the music is plain) and asked for
+harder enemies, five more bosses and five more ships. Hue matching stays the
+absolute core rule: v5 REMOVES the one upgrade that let players ignore it.
+Numbers and text below are the contract; data tables live in `src/logic/`
+and are Node-tested.
+
+## v5-M1/M2: review and playtest bugs
+
+Behavior fixes only (details in the commits); the pinned rules:
+
+- **a.** A track request that matches the CURRENT track cancels any pending
+  flip — `menu → azure → menu` inside one bar leaves nothing pending.
+- **b.** A P (or Escape) press that pauses or resumes NEVER counts as a
+  tutorial skip, whatever handler order it goes through.
+- **c.** The CHAIN counter is always shown white at alpha 1 whenever it is
+  shown, even if the chain recrosses the threshold inside the 350 ms break
+  fade.
+- **d.** The ability hint shows its real caption (charging line until the
+  ability is ready) the moment the tutorial moves to it.
+- **e.** How to Play's ENEMIES section wraps/scrolls and never overlaps the
+  TUTORIAL button at any of the three sizes, however many lines it holds.
+- **f.** A cancelled `navigator.share` (AbortError) is a quiet cancel — no
+  clipboard write, no COPIED! toast. Other share failures still fall back.
+- **g.** Shared links: when framed by a same-origin parent, share the PARENT
+  page's address (no query); otherwise the game's own address. Cross-origin
+  parents fall back quietly. `shareText` stays pure; the parent href is
+  resolved by the caller.
+- **h.** VIBRATION applies at once (the run reads the live setting per
+  vibration, not a snapshot), and the Settings row only shows on touch
+  devices that actually have `navigator.vibrate`.
+- **i.** A pinch-zoomed/panned same-origin parent: the shell takes the
+  parent's visible size AND the parent's offsets (hostile values still
+  treated as absent).
+
+## v5-M3: a real difficulty curve
+
+Waves 1–3 stay gentle; the ramp starts at wave 4 and never plateaus.
+Data: `src/logic/waves.js` (counts, dives, fire), `enemyTypes.js` (HP
+curve, elites), `bosses.js` (boss HP). All multipliers are pure functions
+of the wave, pinned by unit tests.
+
+### Formation size (no plateau)
+
+| wave | narrow (< 620 px playfield) | wide (≥ 620 px) |
+|---|---|---|
+| 1 | 2×4 = 8 | 2×4 = 8 |
+| 2 | 3×4 = 12 | 3×4 = 12 |
+| 3 | 3×5 = 15 | 3×5 = 15 |
+| 4 | 3×6 = 18 | 3×6 = 18 |
+| 5 | 4×6 = 24 | 4×6 = 24 |
+| 6 | 4×7 = 28 | 4×7 = 28 |
+| 7–11 | 4×8 = 32 | 4×8 = 32 |
+| 12–15 | 4×8 = 32 | 4×9 = 36 |
+| 16–19 | 4×8 = 32 | 5×9 = 45 |
+| 20+ | 4×8 = 32 | 5×10 = 50 |
+
+Narrow phones get their extra enemies from REINFORCEMENT SQUADS, never a
+wider grid.
+
+### Reinforcement squads
+
+A squad is 4–6 extra enemies that fly in on the existing fly-in paths when
+the standing formation drops to the squad's trigger share of the wave's
+base count. Triggers per squad slot: 40%, 22%, 8% (a squad only flies when
+the one before it has arrived). Squad caps by wave: 1 from wave 6, 2 from
+wave 10, 3 from wave 20, 4 from wave 28. Squad size: 4 (waves 6–11), 5
+(waves 12–27), 6 (wave 28+). Squads count toward the wave's enemy total and
+follow the same HP curve; they never roll as splitters' parents.
+(v5 implementation note: the caps/sizes moved from the first draft — 2 from
+10 not 12, size 5 from 12 not 16 — because those breakpoints land every
+expected total below EXACTLY; the totals are the contract.)
+
+Expected totals (base grid + full squad spend): w5 = 24, w10 = 40,
+w15 = 42, w20 = 47 narrow / 65 wide, w30 = 56 narrow / 74 wide. (The w15
+target was ≈50; narrow screens deliberately land at 42 — the extra push at
+w15 comes from the HP curve and dive pressure instead, and squashing 50
+enemies onto a 390 px phone reads as noise, not difficulty.)
+
+### Tougher enemies
+
+- **HP curve**: from wave 8, every enemy's hp is rounded to the nearest
+  integer of `hp × min(3, 1 + 0.08 × (wave − 7))` (per-enemy product
+  rounding). Checkpoints for a 1 HP diver: 2 HP by wave 14 (1.56 → 2),
+  3 HP by wave 26 (2.52 → 3); the ×3 cap holds from wave 32. (First-draft
+  checkpoints of 15/22 were unreachable under the 0.08/wave step.)
+- **Build pressure**: enemy hp ALSO × `min(1.45, 1 + 0.03 × levelsHeld)`,
+  where `levelsHeld` is the total upgrade LEVELS the run holds at spawn
+  time. Stacking upgrades early raises the pressure that follows you.
+- **Elites**: from wave 8 (was 10); chance lerps 12% → 30% between wave 8
+  and wave 30 (cap 30%).
+
+### Faster, more pressure
+
+- Simultaneous divers: 1 (w < 8) → 2 (w 8) → 3 (w 16) → 4 (w 25).
+- Dive duration floor: 1600 ms at wave 7, lerping to 1100 ms at wave 25
+  (floor holds after).
+- Formation sway: amplitude and frequency +1.5% per wave past 7, capped
+  +45% at wave 30.
+- Enemy bullet speed cap: +40% → **+70%** (step stays +1%/wave).
+- Fire interval floor: 260 → **200 ms** (decay stays ×0.98/wave).
+
+### Bosses get much more HP, every time
+
+`bossHpMul(wave) = 1.6 × 1.35^(bossesPassedThisRun) × (1 + 0.60 × (loop − 1))`
+
+- Base boss HP ×1.6 for every boss.
+- +35% per boss the run has ALREADY passed (the 4th boss of a run is 4×
+  tougher than the first).
+- The loop step (wave 45+, "… II") rises +30% → **+60%** per loop.
+- Targets (typical build): 30–45 s at wave 5, 45–70 s at wave 15, 60–90 s
+  at wave 30+. Measured times are recorded in PROGRESS.md — see there for
+  the method, the variance warning and the open pacing question.
+
+## v5-M4: upgrades that reward flipping
+
+**Phase Rounds is REMOVED** (its slot in `UPGRADE_POOL`, same rarity — the
+seeded drafts move as little as possible). Wrong-hue shots NEVER damage
+again; that is the core rule. Nothing persisted refers to `phaseRounds`
+(checked: no save field, mission or stat names it), so no migration.
+
+### Chromatic Mark (replaces Phase Rounds' slot: rare, maxLevel 3)
+
+A wrong-hue hit leaves a MARK on the enemy (up to `maxMarks` = 1 / 2 / 3,
+shown as small pips in the shot's hue). The next MATCHING hit deals +1
+damage per mark and clears them. Wrong-hue hits still break the chain
+exactly as today. Card text: "Wrong-hue hits mark a foe — your next matching
+hit hits +1 per mark". **Hue Storm** (evolution, pair now
+chromaticMark + novaFlip): flipping detonates EVERY mark on screen for 1
+damage each and the nova radius doubles.
+
+**Homing Rounds stays** — with Phase Rounds gone it only helps you hit
+enemies of your current hue. (M3 measurements decide whether its turn rates
+need a trim.)
+
+### New upgrades (all with icon + phone-width card text)
+
+| id | rarity | max | effect per level |
+|---|---|---|---|
+| flipCharge | rare | 3 | Flipping within 1 s after a kill: next volley deals +1/+2/+3 damage (one volley) |
+| rhythm | common | 3 | Alternating kill hues (M,C,M,C…) adds +4%/fire-rate per alternation, capped +12/+20/+28%; two same-hue kills in a row reset it |
+| afterimage | epic | 3 | Flipping leaves a ghost turret at your old spot firing your old hue for 1.0/1.5/2.0 s (one shot per 250 ms) |
+| parry | rare | 3 | Flipping within 120/160/200 ms before an enemy bullet would hit you absorbs it (chain-safe) |
+| overflow | rare | 3 | Overkill damage from a kill carries 25/50/75% of itself to the nearest same-hue enemy |
+| chainArc | epic | 3 | At chain 10+, kills arc 1 damage to the 1/2/3 nearest same-hue enemies |
+| glassCannon | epic | 1 | +50% damage, but max lives drop to 1 for the rest of the run |
+| secondWind | epic | 1 | Once per run: a lethal hit clears every enemy bullet and leaves you alive with 2 s invulnerability |
+| bounty | common | 3 | Elite kills drop +2/+3/+4 bonus shards and a 5 s buff (+25% fire rate) |
+
+### No speed upgrades on touch runs
+
+`thrust` is flagged `speedOnly: true` (its only effect is move speed). When
+a run starts with TOUCH controls (not demo), every `speedOnly` upgrade is
+excluded from all drafts and the card shop for that whole run; keyboard
+runs keep them. Ship Select hides the SPEED stat bar on touch.
+
+## v5-M5: fair on phones (the pillar fix)
+
+- **Reaction gap, every shape**: the LOWEST formation slot (and every squad
+  slot) sits at least **45% of the playfield height** above the ship's row —
+  `minSlotY = shipY − 0.45 × fieldHeight`. All four shapes clamp to it
+  (pillars compress; grid/wedge/stagger never reach it anyway at their
+  row counts, but the clamp is asserted for all).
+- **Portrait pillars** (playfield < 500 px wide): 2 columns PER SIDE (4
+  total), rows compressed into the band between the top margin and the
+  reaction gap; the pillars sit at the very edges and may start partly
+  above the visible top, sliding into view.
+- **Width-scaled bullet density**: simultaneous shooters and divers scale
+  with playfield width: `widthScale = clamp(width / 540, 0.55, 1)`; enemy
+  fire intervals × `1 / widthScale` and the diver cap × widthScale (min 1)
+  on narrow screens, so a phone doesn't face a desktop's bullet density in
+  a third of the width.
+- **`?shape=<grid|wedge|pillars|stagger>`** forces the formation shape
+  (listed in README).
+
+## v5-M6: sound — fixed SFX, a richer engine, real arrangements
+
+### Task 1: pinned SFX + a warm wave end
+
+Every effect moves from randomized `sfxr.generate()` to FIXED hand-tuned
+jsfxr parameter objects in `src/logic/sfxParams.js`, played with
+`sfxr.toWave(params)` — identical on every load. The wave-clear sting is
+rebuilt as a **two-chord pad swell** (a warm low-passed pluck over it):
+nothing much above 2.5 kHz, attack ≥ 30 ms, quieter than an enemy kill.
+The waveStart/upgradePick blips are re-tuned to sit under it.
+
+### Task 2: the engine
+
+Chord progressions with the bass following the chords; detuned/unison
+voices; filter envelopes; a generated-impulse convolver reverb and a
+tempo-synced delay on send buses; a gentle master compressor; pads ducking
+on the kick; humanized timing/velocity; per-track swing. Voices are reused
+and finished ones disconnected (the perf spec is the guard).
+
+### Task 3: arrangements
+
+Every sector and boss theme gets ≥ 4 distinct sections (intro, A, B,
+breakdown/bridge, A′ with a lift) over ≥ 64 bars before an exact repeat, a
+chord progression under every section, 2–3 hook variants + a countermelody,
+and ≥ 3 drum patterns (verse / chorus / half-time / fills), seeded per wave.
+The music reacts: filter opens + hats double when ≥ 2 enemies dive or ≤ 3
+enemies remain; a short breakdown on wave clear; a build into the boss
+WARNING. Stings duck the music and restore it. Pause/Settings low-pass the
+music. The Emerald grid motif scrolls again, cheaply (perf-spec guarded).
+DESIGN "Soundtrack" is updated track by track.
+
+## v5-M7: harder enemy types
+
+Four new types (data: `enemyTypes.js`; ids added — v4 ids untouched):
+
+| id | look | hp | behavior | first wave |
+|---|---|---|---|---|
+| binary | two linked orbs (M+C) joined by a thin beam | 2 each | Kill both within 1.5 s or the dead one REBUILDS at 1 hp | 7 |
+| bastion | hex shell (one hue) over a core (other hue) | shell 3 + core 3 | Slow, soaks bullets, shields what's behind it; you must flip mid-kill | 9 |
+| lancer | fast thin dart | 1 | Flies to a stop, 0.5 s line telegraph, then charges along it at 3× speed | 12 |
+| weaver | broad slow moth | 2 | Fires slow sine-wave bullet curtains that always leave a gap | 14 |
+
+Weights ramp in like v3-M5's types and cap two waves later; their hp rides
+the M3 curve. All four join `metEnemies` callouts and the M14 codex.
+
+## v5-M8: five new bosses + a progress bar
+
+Rotation (wave = 5k): 5 TWIN GATE, 10 THE WARDEN, 15 HIVE QUEEN, 20
+**ECLIPSE**, 25 **THE LOOM**, 30 **MIRROR SENTINEL**, 35 **COIL SERPENT**,
+40 **THE CONDUCTOR**; the loop starts at 45 with the " II" suffix. Boss hp
+follows v5-M3. Every boss (all eight) gets: a health bar with a pip at each
+phase, the name above it, and a phase-change beat (flash, roar, own-bullet
+clear, next bar section lights up; no bullets during the beat;
+Reduced-Flashing safe). Every attack telegraphs ≥ 400 ms with a reachable
+safe spot at 390×844.
+
+1. **ECLIPSE** — two orbs (M and C) orbit a shared center; only the FRONT
+   orb takes damage; they swap every 4 s (telegraphed). Phases: 1 single-
+   orb duels, 2 faster swaps + radial bursts, 3 merged flickering core
+   (hp = sum), alternating-hue pulses. Parts: orb 14/14 + core 22 (pre-M3
+   base, before the ×1.6).
+2. **THE LOOM** — threads of slow bullets stretch across the field in both
+   hues; a MATCHING shot cuts a thread and opens a gap; the core is exposed
+   while ≥ 3 threads are cut (then they re-grow every 6 s). Parts: loom
+   frame 10 + core 26.
+3. **MIRROR SENTINEL** — a crystal shield reflects WRONG-hue shots back
+   down as slow dodgeable bullets; matching hits crack it (12 hp); the
+   shield's hue changes on a 700 ms telegraph. Core 24 behind the shield.
+4. **COIL SERPENT** — a segmented body (7 segments, alternating hues)
+   winds across the screen; the head is the weak point and only takes
+   damage once the segment behind it is broken; it speeds up as it
+   shortens. Segments 4 hp each, head 16.
+5. **THE CONDUCTOR** — its volleys land on the soundtrack's BAR LINES,
+   shown by a visible metronome glow; its shield changes hue every 2 bars.
+   Fair with music muted: the glow carries the timing. Shield 14 (cycling),
+   core 24.
+
+Payouts scale with the new curve: 45/50/55/60/65 shards, score
+1000/1100/1200/1300/1400.
+
+## v5-M9: five new ships
+
+Data: `ships.js` + `abilities.js`. Old four ids never change. Touch
+steering is direct, so the five differ by more than speed. Prices above
+Prism:
+
+| id | name | price | lives | speed | cooldown | dmg | ability |
+|---|---|---|---|---|---|---|---|
+| lancet | LANCET | 600 | 3 | 200 | 300 | 2 (pierce 1) | OVERCHARGE: 3 s of double damage (18 s CD) |
+| moth | MOTH | 800 | 3 | 280 | 190 | 1 (twin diagonal + weak forward) | FLARE: a decoy pulls the next dives for 3 s (16 s CD) |
+| anvil | ANVIL | 1000 | 4 | 170 | 420 | 2 shells | QUAKE: shockwave knocks the formation up, stuns divers 1.5 s (20 s CD) |
+| echo | ECHO | 1300 | 3 | 260 | 200 | 1 (every 4th volley repeats as a ghost volley 150 ms later) | REWIND: snap back to where you were 2 s ago (14 s CD) |
+| halo | HALO | 1600 | 3 | 250 | 210 | 1 (two orbiting satellites each block one enemy bullet, 6 s recharge) | HUE NOVA: nearby enemy bullets become shards (18 s CD) |
+
+Hangar and Ship Select fit NINE ships at all three sizes (paged rows).
+`stats.ships` counts the new ships; old saves keep theirs.
+
+## v5-M10…M15: polish contracts (short form)
+
+- **M10**: muzzle flash + recoil per volley; enemies flash white 1–2 frames
+  and squash on a matching hit, punchier kill (bigger spark + pitch-up);
+  wrong-hue shots visibly GLANCE off (bounce in the enemy's hue, dull
+  "tink" — feedback only, chain rules unchanged; with Chromatic Mark the
+  mark pip still lands); kill sounds pitch up with the chain (capped). All
+  respect Reduced Flashing, Screen Shake, particle cap, perf spec.
+- **M11**: ship banks toward its move direction and settles; thruster trail
+  in the current hue, stretches with speed; a flip swirls the hull and the
+  trail recolors through it; respawn shimmer instead of plain blink
+  (Reduced-Flashing safe); Ship Select previews use banking + trail.
+- **M12**: enemy bullets get a dark outline/core (contrast e2e at wave 20,
+  phone + desktop); divers give a short pre-dive tell; particles and motifs
+  dim while enemy bullets are near the ship; perf spec still passes.
+- **M13**: Game Over counts up wave reached, kills by hue, best chain,
+  damage taken, upgrade icons, shards earned, time played; a new best gets
+  a sting + gold burst; "N SHARDS TO <next unlock>" toward the Hangar;
+  SHARE/RETRY reachable at every size; ship + wave in the share text (the
+  ship already is; wave already is).
+- **M14**: CODEX screen from Title and How to Play: every enemy (incl.
+  M7's), elite, boss (all eight) and run modifier — "???" silhouette until
+  met (built on `metEnemies` + new `metBosses`/`metModifiers` save fields
+  riding the current format with defaults), then colors, name, one-line
+  counter, kill count; bosses show best kill time. Keyboard + touch, three
+  sizes.
+- **M15**: screen transitions < 250 ms (input ignored during); button hover/
+  press states + soft UI click + obvious keyboard focus; Title attract demo
+  shows v5 features and the name pulses with the menu music; every screen
+  screenshotted at three sizes with overflow fixed.

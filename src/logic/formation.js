@@ -79,8 +79,19 @@ const WEDGE_TAPER = 0.65;
 
 // Pillars: the tallest a single pillar column may grow, in px. The stack is
 // compressed to fit when the raw rows*spacingY would exceed it (a 4x8 wave
-// would otherwise run 690px down the screen).
+// would otherwise run 690px down the screen). v5-M5 further caps the band
+// with the reaction gap (opts.maxBandY), which is tighter on every screen.
 const PILLAR_MAX_BAND = 620;
+
+// v5-M5 portrait pillars: on playfields narrower than this, the two pillar
+// columns split into TWO PER SIDE (4 total) hugging the very field edges,
+// with the rows compressed into the band between the top margin and the
+// reaction gap.
+export const NARROW_PILLAR_WIDTH = 500;
+
+// v5-M5: how far inside the field edge the outermost portrait pillar column
+// sits (center-relative x = ±(fieldWidth / 2 - PILLAR_EDGE_INSET)).
+const PILLAR_EDGE_INSET = 26;
 
 /**
  * Pick this wave's formation shape (v3-M8). Waves before
@@ -100,23 +111,51 @@ export function pickFormationShape(wave, rng = Math.random) {
 }
 
 /**
- * Pillar slots: all `count` enemies stacked into TWO vertical columns at
- * the formation's left and right edges (the grid's outer columns), each
- * pillar compressed to at most PILLAR_MAX_BAND px tall. Slot row/col keep
- * their row-major grid indices so guardian links and relayout still work.
+ * Pillar slots: all `count` enemies stacked into vertical columns at the
+ * formation's edges. WIDE playfields get TWO columns (the grid's outer ones);
+ * v5-M5 narrow playfields (`opts.narrow` + `opts.fieldWidth`) get TWO PER
+ * SIDE (4 total) hugging the very edges instead, so the columns read as edge
+ * pillars on a phone. Each column's rows are compressed to at most
+ * `min(PILLAR_MAX_BAND, opts.maxBandY)` px tall — the reaction-gap ceiling
+ * (v5-M5) keeps the lowest slot above the ship's row. Slot row/col keep
+ * their row-major indices so guardian links and relayout still work.
  * @param {number} count total slots (rows*cols)
- * @param {number} cols the wave's column count (places the two pillars)
+ * @param {number} cols the wave's column count (places the two wide pillars)
  * @param {number} spacingX column spacing (sets how far apart the pillars are)
  * @param {number} spacingY raw vertical spacing (compressed to fit the band)
+ * @param {object} [opts]
+ * @param {boolean} [opts.narrow] portrait playfield: 4 edge columns
+ * @param {number} [opts.fieldWidth] playfield width in px (narrow mode)
+ * @param {number} [opts.maxBandY] reaction-gap band ceiling in slot-relative px
+ * @param {number} [opts.edgeInset] narrow-mode inset from the field edges
  * @returns {Array<{col: number, row: number, x: number, y: number}>}
  */
-function pillarSlots(count, cols, spacingX, spacingY) {
-  const half = (cols - 1) / 2;
-  const nLeft = Math.ceil(count / 2);
+function pillarSlots(count, cols, spacingX, spacingY, opts = {}) {
+  const { narrow = false, fieldWidth = null, maxBandY = Infinity,
+    edgeInset = PILLAR_EDGE_INSET } = opts;
+  const band = Math.min(PILLAR_MAX_BAND, maxBandY);
   const stepsFor = (n) => {
     if (n <= 1) return 0;
-    return Math.min((n - 1) * spacingY, PILLAR_MAX_BAND) / (n - 1);
+    return Math.min((n - 1) * spacingY, band) / (n - 1);
   };
+  if (narrow && fieldWidth !== null) {
+    // v5-M5 portrait: 2 columns per side at the very edges. Column k fills
+    // row-major (i % 4), so the four lengths stay within one of each other.
+    const edgeX = Math.max(1, fieldWidth / 2 - edgeInset);
+    const colXs = [-edgeX, -edgeX + spacingX, edgeX - spacingX, edgeX];
+    const lens = [0, 0, 0, 0];
+    for (let i = 0; i < count; i++) lens[i % 4]++;
+    const steps = lens.map(stepsFor);
+    const slots = [];
+    for (let i = 0; i < count; i++) {
+      const k = i % 4;
+      const j = Math.floor(i / 4);
+      slots.push({ col: k, row: j, x: colXs[k], y: j * steps[k] });
+    }
+    return slots;
+  }
+  const half = (cols - 1) / 2;
+  const nLeft = Math.ceil(count / 2);
   const stepLeft = stepsFor(nLeft);
   const stepRight = stepsFor(count - nLeft);
   const slots = [];
@@ -137,18 +176,28 @@ function pillarSlots(count, cols, spacingX, spacingY) {
  * The slots of a wave's formation SHAPE, centered on x = 0 (the caller adds
  * the playfield center; y stays top-anchored like formationSlots). 'grid'
  * reproduces formationSlots minus the caller-side centering, so waves 1-5
- * land on exactly the pixels they always did. Unknown shapes fall back to
- * 'grid' (defensive; the picker only returns real ids).
+ * land on exactly the pixels they always did (the reaction-gap clamp never
+ * engages at their row counts). Unknown shapes fall back to 'grid'
+ * (defensive; the picker only returns real ids).
  * @param {string} shape a FORMATION_SHAPES id
  * @param {number} rows
  * @param {number} cols
  * @param {number} spacingX
  * @param {number} spacingY
+ * @param {object} [opts] v5-M5 shape options — see pillarSlots for the
+ *        pillar keys, plus `maxBandY`: the reaction-gap ceiling in
+ *        slot-relative px every shape's lowest slot is clamped to
+ *        (Infinity = no clamp; the default keeps the pre-M5 geometry).
  * @returns {Array<{col: number, row: number, x: number, y: number}>}
  */
-export function shapeSlots(shape, rows, cols, spacingX = 64, spacingY = 48) {
+export function shapeSlots(shape, rows, cols,
+  spacingX = 64, spacingY = 48, opts = {}) {
   const s = FORMATION_SHAPES.includes(shape) ? shape : 'grid';
-  if (s === 'pillars') return pillarSlots(rows * cols, cols, spacingX, spacingY);
+  const maxBandY = opts.maxBandY ?? Infinity;
+  if (s === 'pillars') {
+    return pillarSlots(rows * cols, cols, spacingX, spacingY,
+      { ...opts, maxBandY });
+  }
   const slots = [];
   const cx = (cols - 1) / 2;
   // Stagger's bounding box is half a column wider than the grid's, so its
@@ -170,7 +219,34 @@ export function shapeSlots(shape, rows, cols, spacingX = 64, spacingY = 48) {
       slots.push({ col, row, x, y });
     }
   }
+  // v5-M5 reaction-gap backstop: grid/wedge/stagger never reach the ceiling
+  // at their real row counts (the tallest grid row sits far above it), but
+  // ANY future tall layout compresses proportionally instead of pinching.
+  let maxY = 0;
+  for (const slot of slots) if (slot.y > maxY) maxY = slot.y;
+  if (maxY > maxBandY && maxY > 0) {
+    const k = maxBandY / maxY;
+    for (const slot of slots) slot.y *= k;
+  }
   return slots;
+}
+
+/**
+ * The x-span of a set of slots (max x - min x, 0 for a single/empty set).
+ * v5-M5: spawn code and relayout derive the sway room from THIS instead of
+ * the grid's column span, so the edge-hugging portrait pillars (whose span
+ * is not the grid's) still get sway room capped inside the field.
+ * @param {Array<{x: number}>} slots
+ * @returns {number}
+ */
+export function slotSpanX(slots) {
+  let minX = Infinity;
+  let maxX = -Infinity;
+  for (const s of slots) {
+    if (s.x < minX) minX = s.x;
+    if (s.x > maxX) maxX = s.x;
+  }
+  return Number.isFinite(minX) ? maxX - minX : 0;
 }
 
 /**

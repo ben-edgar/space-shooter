@@ -5,6 +5,7 @@
 // bookkeeping; everything visual and menu-related lives here.
 import { PAUSE_ITEMS, cyclePauseIndex, quickPauseAction } from '../../logic/pauseMenu.js';
 import { playSfx } from '../../audio/Sfx.js';
+import { muffleMusic } from '../../audio/Music.js';
 import { isTouchDevice } from '../../ui/touch.js';
 import { baseOf } from '../../ui/viewport.js';
 import { neonText } from '../../ui/neonText.js';
@@ -12,6 +13,9 @@ import { loadSave, saveGame, recordRunResult } from '../../logic/save.js';
 import { runStatsSnapshot } from './runstats.js';
 import { runShardBalance } from './hud.js';
 import { shiftTimestamps, shouldAutoPause } from '../../logic/pause.js';
+// v5-M15: guarded overlay open + screen change (the pause flow itself —
+// freeze, resume, respawn — never goes through here, so it is untouched).
+import { openOverlay, changeScene } from '../../ui/sceneFlow.js';
 import { UPGRADE_POOL } from '../../logic/upgrades.js';
 import { romanNumeral } from '../../logic/cards.js';
 import { browserStorage } from './storage.js';
@@ -24,6 +28,10 @@ export function pauseGame(scene) {
   if (scene.gamePaused) return;
   scene.gamePaused = true;
   scene.pausedAt = scene.time.now;
+  // v5-M6 Task 3: muffle the music while the pause menu is up (the
+  // Settings overlay holds its own muffle underneath — the low-pass only
+  // lifts when the LAST holder releases, see Music.muffleMusic).
+  muffleMusic('pause', true);
   // Phaser's own bookkeeping is frozen (no drift): Clock.paused stops
   // timer events (spawn retry, flash clears) while now keeps tracking the
   // loop clock, pauseAll skips tween steps entirely, and the physics world
@@ -268,7 +276,9 @@ export function confirmPauseItem(scene, id) {
  */
 export function openSettingsFromPause(scene) {
   playSfx('waveStart');
-  scene.scene.launch('Settings');
+  // v5-M15: the overlay fades in over the frozen run (a launch, never a
+  // scene stop — the pause flow underneath is untouched).
+  openOverlay(scene, 'Settings');
 }
 
 /**
@@ -282,7 +292,7 @@ export function openSettingsFromPause(scene) {
 export function quitToHangar(scene) {
   if (scene.runBanked) {
     // Guard: never bank twice; just leave.
-    scene.scene.start('Hangar');
+    changeScene(scene, 'Hangar');
     return;
   }
   scene.runBanked = true;
@@ -306,7 +316,7 @@ export function quitToHangar(scene) {
     scene.bankedSave = updated;
   }
   playSfx('purchase');
-  scene.scene.start('Hangar');
+  changeScene(scene, 'Hangar');
 }
 
 /** Position the pause dim (whole canvas) and the menu (base centre). */
@@ -360,6 +370,9 @@ export function timeBookkeeping(scene) {
       'executorUntil', // Executor buff window (v3 M3)
       'abilityReadyAt', // ship ability cooldown (v3 M4)
       'aegisWallUntil', // Bulwark Aegis Wall invulnerability (v3 M4)
+      'overchargeUntil', // Lancet Overcharge window (v5-M9)
+      'flareUntil', // Moth Flare decoy window (v5-M9)
+      'quakeStartedAt', // Anvil Quake shockwave start (v5-M9)
       'chainFizzleUntil', // hue-chain fizzle cooldown (v3 M7)
       'waveClearUntil', // v3-M12: the upgrade card waits out the slide
     ] },
@@ -375,7 +388,7 @@ export function timeBookkeeping(scene) {
     if (!e.active) continue;
     // frostUntil: the Frost Rounds chill deadline (v3 M3).
     // nextDropAt: the miner's mine-drop clock (v3 M5).
-    targets.push({ obj: e, keys: ['settleTimeMs', 'nextShotAt', 'frostUntil', 'nextDropAt'] });
+    targets.push({ obj: e, keys: ['settleTimeMs', 'nextShotAt', 'frostUntil', 'nextDropAt', 'stunUntil'] });
     if (e.dive) targets.push({ obj: e.dive, keys: ['startedAt'] });
   }
   for (const m of scene.mines.group.getChildren()) {
@@ -383,6 +396,19 @@ export function timeBookkeeping(scene) {
     // bornAt: the mine's drift clock — the closed-form drift reads
     // (now - bornAt), so it must shift over a pause like every deadline.
     targets.push({ obj: m, keys: ['bornAt'] });
+  }
+  // v5-M9 Task B: the Echo's booked ghost volleys (Bullets.tickGhostVolleys
+  // spawns them off `at`), the Echo's rewind position ring ("2 s ago" must
+  // never reach into a paused stretch) and the Halo satellites' individual
+  // recharge stamps all ride the same shift.
+  for (const g of scene.ghostVolleys ?? []) {
+    targets.push({ obj: g, keys: ['at'] });
+  }
+  for (const s of scene.rewindRing ?? []) {
+    targets.push({ obj: s, keys: ['t'] });
+  }
+  for (const sat of scene.satellites?.items ?? []) {
+    targets.push({ obj: sat, keys: ['downUntil'] });
   }
   if (scene.boss) {
     // v3-M6: every boss attack deadline is a raw loop-clock timestamp
@@ -420,6 +446,8 @@ export function resumeFromPause(scene) {
   const delta = scene.time.now - scene.pausedAt;
   scene.gamePaused = false;
   scene.pausedAt = null;
+  // Lift the pause muffle (Settings' own hold, if still up, keeps its own).
+  muffleMusic('pause', false);
   if (scene.onPauseMenuKey && scene.input && scene.input.keyboard) {
     scene.input.keyboard.off('keydown', scene.onPauseMenuKey);
   }

@@ -13,6 +13,12 @@ const SCORE_POPUP_MAX = 12;
 const SCORE_POPUP_MS = 500;
 const SCORE_POPUP_RISE = 34;
 
+// v5-M10 shot feel: muzzle flash + hit squash + kill punch.
+const MUZZLE_FLARE_MS = 90; // one tiny flare per volley, gone in 2 frames+
+const SQUASH_MS = 120; // the hit squash settle
+const SQUASH_FRACTION = 0.16; // wider & shorter by this fraction
+const KILL_FLARE_MS = 130; // the punchier last-hit flare
+
 /**
  * M9 juice: a small floating "+N" at a kill position (white, rises and
  * fades over SCORE_POPUP_MS; tank kills get a slightly bigger font).
@@ -39,6 +45,108 @@ export function spawnScorePopup(scene, x, y, points, type) {
       label.destroy();
     },
   });
+}
+
+/**
+ * v5-M10: the muzzle flash of a player volley — a tiny hue-tinted flare at
+ * the muzzle plus a 3-particle spark puff (capped by the global budget).
+ * Reduced Flashing gates the REPEATING flare image (a volley fires every
+ * ~200 ms); the small spark burst is a particle, not a strobe, and stays.
+ * `scene.muzzleFlares` counts the flares actually drawn (e2e seam).
+ * @param {import('../Game.js').default} scene
+ * @param {number} x muzzle x
+ * @param {number} y muzzle y
+ * @param {number} hue the shot's hue (tints flare + sparks)
+ */
+export function muzzleFlash(scene, x, y, hue) {
+  if (!scene.reducedFlash) {
+    const flare = scene.add.image(x, y, 'spark')
+      .setTint(hue).setDepth(6).setScale(1.1).setAlpha(0.95);
+    scene.tweens.add({
+      targets: flare,
+      scale: 0.15,
+      alpha: 0,
+      duration: MUZZLE_FLARE_MS,
+      ease: 'Quad.easeOut',
+      onComplete: () => flare.destroy(),
+    });
+    scene.muzzleFlares = (scene.muzzleFlares ?? 0) + 1;
+  }
+  const fx = muzzleFx(scene);
+  if (fx) {
+    fx.setParticleTint(hue);
+    explodeCapped(scene, fx, 3, x, y);
+  }
+}
+
+/** Lazy muzzle spark emitter (registered with the particle budget on use;
+ *  the 'spark' texture is built by the Enemies manager before any shot). */
+function muzzleFx(scene) {
+  if (!scene.muzzleFx && scene.textures.exists('spark')) {
+    scene.muzzleFx = scene.add.particles(0, 0, 'spark', {
+      speed: { min: 30, max: 110 },
+      lifespan: 130,
+      scale: { start: 0.9, end: 0 },
+      alpha: { start: 0.9, end: 0 },
+      // A tint OP must exist in the config or setParticleTint has nothing
+      // to write (ops.tint would be null); the shot's hue repaints it.
+      tint: 0xffffff,
+      blendMode: 'ADD',
+      emitting: false,
+    }).setDepth(6);
+    scene.particleEmitters.push(scene.muzzleFx);
+  }
+  return scene.muzzleFx ?? null;
+}
+
+/**
+ * v5-M10: a matching shot landed — the enemy SQUASHES a little (wider &
+ * shorter for SQUASH_MS, then settles). Motion, not a flash, so Reduced
+ * Flashing does not gate it. One squash at a time per enemy; enemies.kill
+ * kills the tween with the sprite.
+ * @param {import('../Game.js').default} scene
+ * @param {object} enemy a living enemy sprite
+ */
+export function squashEnemy(scene, enemy) {
+  if (!enemy || !enemy.active || enemy.hp <= 0) return;
+  if (enemy.squashTween && enemy.squashTween.isPlaying()) return;
+  enemy.setScale(1 + SQUASH_FRACTION, 1 - SQUASH_FRACTION);
+  enemy.squashTween = scene.tweens.add({
+    targets: enemy,
+    scaleX: 1,
+    scaleY: 1,
+    duration: SQUASH_MS,
+    ease: 'Quad.easeOut',
+    onComplete: () => { enemy.squashTween = null; },
+  });
+}
+
+/**
+ * v5-M10: the LAST hit before a kill is punchier — a quick white flare and
+ * a bigger hue-tinted spark burst on top of the stock death explosion.
+ * Reduced Flashing gates the repeating flare image; the capped burst stays.
+ * @param {import('../Game.js').default} scene
+ * @param {number} x kill x
+ * @param {number} y kill y
+ * @param {number} hue the dead enemy's hue
+ */
+export function killPunch(scene, x, y, hue) {
+  if (!scene.reducedFlash) {
+    const flare = scene.add.image(x, y, 'spark')
+      .setTint(0xffffff).setDepth(6).setScale(1.6).setAlpha(0.9);
+    scene.tweens.add({
+      targets: flare,
+      scale: 0.3,
+      alpha: 0,
+      duration: KILL_FLARE_MS,
+      ease: 'Quad.easeOut',
+      onComplete: () => flare.destroy(),
+    });
+  }
+  if (scene.enemies && scene.enemies.fx) {
+    scene.enemies.fx.setParticleTint(hue);
+    explodeCapped(scene, scene.enemies.fx, 8, x, y);
+  }
 }
 
 /**

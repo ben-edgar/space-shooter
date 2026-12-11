@@ -42,6 +42,22 @@ const EVOLVED_HEX = 0xffd23f; // evolved frame: gold
 const LOCKED_COLOR = '#22e6ff'; // lock badge cyan
 const DEPTH = 21; // above the dim (19) and the wave card layer (20)
 
+// v5-M4 card ICONS: a small glyph in front of the card name, keyed by the
+// card's `icon` field (src/logic/upgrades.js). Characters chosen to render
+// in every monospace fallback the phone and headless Chrome share — no
+// image assets, and the name line still fits at 390 px width.
+export const ICON_GLYPHS = {
+  speed: '»', // thrust: velocity chevrons
+  mark: '✕', // chromatic mark: the X struck on a marked foe
+  thorn: '✳', // thorn burst: radiating spikes
+  rhythm: '♪', // rhythm: alternating kill hues
+  charge: 'ϟ', // flip charge: a coiled bolt
+  parry: '⊘', // parry: the bullet turned away
+  overflow: '≫', // overflow: damage spilling over
+  arc: '↯', // chain arc: the arc leaping to the next foe
+  wind: '≋', // second wind: one more gust
+};
+
 // M9 reveal/outro timing (pure constants; cosmetic only — input works from
 // frame one and a pick never waits on these tweens).
 const REVEAL_STAGGER_MS = 80; // gap between card i and card i+1
@@ -115,8 +131,10 @@ export function showUpgradeCards(scene, cards, opts) {
       cursed ? CARD_FILL_CURSED : CARD_FILL, 0.96,
     ).setStrokeStyle(2, colorHex, 0.9).setDepth(DEPTH)
       .setInteractive({ useHandCursor: true }); // full-card tap target
+    const glyph = card.icon && ICON_GLYPHS[card.icon]
+      ? `${ICON_GLYPHS[card.icon]} ` : '';
     const name = scene.add.text(0, 0,
-      `${cursed ? '\u2620 ' : ''}${card.name}`, {
+      `${cursed ? '☠ ' : ''}${glyph}${card.name}`, {
         fontFamily: 'monospace',
         fontSize: '22px',
         fontStyle: 'bold',

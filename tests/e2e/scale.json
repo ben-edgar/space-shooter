@@ -1,353 +1,369 @@
 [
-  {
-    "name": "scale: small viewport \u2014 boot via Space, ship and HUD inside the 540x960 base",
-    "viewport": "small",
-    "steps": [
-      {
-        "wait": 800
-      },
-      {
-        "expectScene": "Title"
-      },
-      {
-        "press": "Space"
-      },
-      {
-        "waitForScene": "ShipSelect",
-        "timeout": 3000
-      },
-      {
-        "press": "Space"
-      },
-      {
-        "waitForScene": "Game",
-        "timeout": 3000
-      },
-      {
-        "expectScene": "Game"
-      },
-      {
-        "eval": "[window.game.scale.width >= 540, window.game.scale.height >= 960]",
-        "expect": {
-          "equals": [
-            true,
-            true
-          ]
-        }
-      },
-      {
-        "eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width, h = window.game.scale.height; const bx = Math.floor(Math.max(0, (w - 540) / 2)), by = Math.floor(Math.max(0, (h - 960) / 2)); const p = s.player.sprite; return [p.x >= bx && p.x <= bx + 540, p.y >= by && p.y <= by + 960]; })()",
-        "expect": {
-          "equals": [
-            true,
-            true
-          ]
-        }
-      },
-      {
-        "eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width, h = window.game.scale.height; const inCanvas = (o) => { const b = o.getBounds(); return b.left >= -1 && b.top >= -1 && b.right <= w + 1 && b.bottom <= h + 1; }; return [inCanvas(s.scoreText), inCanvas(s.livesText), inCanvas(s.waveText), inCanvas(s.hueSwatch)]; })()",
-        "expect": {
-          "equals": [
-            true,
-            true,
-            true,
-            true
-          ]
-        }
-      },
-      {
-        "eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width; return [Math.abs(s.scoreText.x - 16) < 1, Math.abs(s.livesText.x - (w - 16)) < 1]; })()",
-        "expect": {
-          "equals": [
-            true,
-            true
-          ]
-        }
-      },
-      {
-        "eval": "(() => { const s = window.game.scene.getScene('Game'); const btn = s.children.list.find((o) => o.texture && o.texture.key === 'fsIcon'); const b = btn.getBounds(); const lives = s.livesText.getBounds(); return [b.left >= 0 && b.right <= window.game.scale.width, b.bottom <= window.game.scale.height, b.top > lives.bottom]; })()",
-        "expect": {
-          "equals": [
-            true,
-            true,
-            true
-          ]
-        }
-      },
-      {
-        "shot": "shots/e2e-scale-small.png"
-      }
-    ]
-  },
-  {
-    "name": "scale: desktop viewport \u2014 content centred, starfield fills the canvas, resize stays sane",
-    "viewport": "desktop",
-    "steps": [
-      {
-        "wait": 800
-      },
-      {
-        "press": "Space"
-      },
-      {
-        "waitForScene": "ShipSelect",
-        "timeout": 3000
-      },
-      {
-        "press": "Space"
-      },
-      {
-        "waitForScene": "Game",
-        "timeout": 3000
-      },
-      {
-        "expectScene": "Game"
-      },
-      {
-        "eval": "[window.game.scale.width > 540, window.game.scale.height >= 960]",
-        "expect": {
-          "equals": [
-            true,
-            true
-          ]
-        }
-      },
-      {
-        "eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width, h = window.game.scale.height; const bx = Math.floor((w - 540) / 2), by = Math.floor(Math.max(0, (h - 960) / 2)); const p = s.player.sprite; return [p.x >= bx && p.x <= bx + 540, p.y >= by && p.y <= by + 960]; })()",
-        "expect": {
-          "equals": [
-            true,
-            true
-          ]
-        }
-      },
-      {
-        "eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width, h = window.game.scale.height; const inCanvas = (o) => { const b = o.getBounds(); return b.left >= -1 && b.top >= -1 && b.right <= w + 1 && b.bottom <= h + 1; }; return [inCanvas(s.scoreText), inCanvas(s.livesText), inCanvas(s.waveText), inCanvas(s.hueSwatch)]; })()",
-        "expect": {
-          "equals": [
-            true,
-            true,
-            true,
-            true
-          ]
-        }
-      },
-      {
-        "eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width; return [Math.abs(s.scoreText.x - 16) < 1, Math.abs(s.livesText.x - (w - 16)) < 1]; })()",
-        "expect": {
-          "equals": [
-            true,
-            true
-          ]
-        }
-      },
-      {
-        "eval": "(() => { const s = window.game.scene.getScene('Game'); const covered = s.starfield.layers.every(({ ts }) => ts.width === window.game.scale.width && ts.height === window.game.scale.height); return covered; })()",
-        "expect": {
-          "equals": true
-        }
-      },
-      {
-        "shot": "shots/e2e-scale-desktop.png"
-      },
-      {
-        "resize": "phone-landscape"
-      },
-      {
-        "wait": 400
-      },
-      {
-        "eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width, h = window.game.scale.height; const inCanvas = (o) => { const b = o.getBounds(); return b.left >= -1 && b.top >= -1 && b.right <= w + 1 && b.bottom <= h + 1; }; return [inCanvas(s.scoreText), inCanvas(s.livesText), inCanvas(s.waveText), inCanvas(s.hueSwatch)]; })()",
-        "expect": {
-          "equals": [
-            true,
-            true,
-            true,
-            true
-          ]
-        }
-      },
-      {
-        "eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width; return [Math.abs(s.scoreText.x - 16) < 1, Math.abs(s.livesText.x - (w - 16)) < 1]; })()",
-        "expect": {
-          "equals": [
-            true,
-            true
-          ]
-        }
-      },
-      {
-        "shot": "shots/e2e-scale-desktop-resized.png"
-      }
-    ]
-  },
-  {
-    "name": "scale: phone viewport (portrait) \u2014 base fills the width, starfield extends past it",
-    "viewport": "phone",
-    "steps": [
-      {
-        "wait": 800
-      },
-      {
-        "press": "Space"
-      },
-      {
-        "waitForScene": "ShipSelect",
-        "timeout": 3000
-      },
-      {
-        "press": "Space"
-      },
-      {
-        "waitForScene": "Game",
-        "timeout": 3000
-      },
-      {
-        "expectScene": "Game"
-      },
-      {
-        "eval": "[window.game.scale.width >= 540, window.game.scale.height > 960]",
-        "expect": {
-          "equals": [
-            true,
-            true
-          ]
-        }
-      },
-      {
-        "eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width, h = window.game.scale.height; const bx = Math.floor(Math.max(0, (w - 540) / 2)), by = Math.floor((h - 960) / 2); const p = s.player.sprite; return [p.x >= bx && p.x <= bx + 540, p.y >= by && p.y <= by + 960]; })()",
-        "expect": {
-          "equals": [
-            true,
-            true
-          ]
-        }
-      },
-      {
-        "eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width, h = window.game.scale.height; const inCanvas = (o) => { const b = o.getBounds(); return b.left >= -1 && b.top >= -1 && b.right <= w + 1 && b.bottom <= h + 1; }; return [inCanvas(s.scoreText), inCanvas(s.livesText), inCanvas(s.waveText), inCanvas(s.hueSwatch)]; })()",
-        "expect": {
-          "equals": [
-            true,
-            true,
-            true,
-            true
-          ]
-        }
-      },
-      {
-        "eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width; return [Math.abs(s.scoreText.x - 16) < 1, Math.abs(s.livesText.x - (w - 16)) < 1]; })()",
-        "expect": {
-          "equals": [
-            true,
-            true
-          ]
-        }
-      },
-      {
-        "eval": "(() => { const s = window.game.scene.getScene('Game'); return s.starfield.layers.every(({ ts }) => ts.height === window.game.scale.height && ts.height > 960); })()",
-        "expect": {
-          "equals": true
-        }
-      },
-      {
-        "shot": "shots/e2e-scale-phone.png"
-      }
-    ]
-  },
-  {
-    "name": "scale: phone-landscape viewport \u2014 base centred in a very wide canvas",
-    "viewport": "phone-landscape",
-    "steps": [
-      {
-        "wait": 800
-      },
-      {
-        "press": "Space"
-      },
-      {
-        "waitForScene": "ShipSelect",
-        "timeout": 3000
-      },
-      {
-        "press": "Space"
-      },
-      {
-        "waitForScene": "Game",
-        "timeout": 3000
-      },
-      {
-        "expectScene": "Game"
-      },
-      {
-        "eval": "[window.game.scale.width > 540, window.game.scale.height >= 960]",
-        "expect": {
-          "equals": [
-            true,
-            true
-          ]
-        }
-      },
-      {
-        "eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width, h = window.game.scale.height; const bx = Math.floor((w - 540) / 2), by = Math.floor(Math.max(0, (h - 960) / 2)); const p = s.player.sprite; return [p.x >= bx && p.x <= bx + 540, p.y >= by && p.y <= by + 960]; })()",
-        "expect": {
-          "equals": [
-            true,
-            true
-          ]
-        }
-      },
-      {
-        "eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width, h = window.game.scale.height; const inCanvas = (o) => { const b = o.getBounds(); return b.left >= -1 && b.top >= -1 && b.right <= w + 1 && b.bottom <= h + 1; }; return [inCanvas(s.scoreText), inCanvas(s.livesText), inCanvas(s.waveText), inCanvas(s.hueSwatch)]; })()",
-        "expect": {
-          "equals": [
-            true,
-            true,
-            true,
-            true
-          ]
-        }
-      },
-      {
-        "eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width; return [Math.abs(s.scoreText.x - 16) < 1, Math.abs(s.livesText.x - (w - 16)) < 1]; })()",
-        "expect": {
-          "equals": [
-            true,
-            true
-          ]
-        }
-      },
-      {
-        "shot": "shots/e2e-scale-landscape.png"
-      }
-    ]
-  },
-  {
-    "name": "scale: resize mid-wave re-places formation enemies across the full-width playfield",
-    "viewport": "desktop",
-    "query": "scene=Game&wave=1&tutorial=0",
-    "steps": [
-      {
-        "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) > 3",
-        "timeout": 10000
-      },
-      {
-        "resize": "phone-landscape"
-      },
-      {
-        "eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width, h = window.game.scale.height; const by = Math.floor(Math.max(0, (h - 960) / 2)); const list = s.enemies.group.getChildren().filter((e) => e.active); return list.length > 3 && list.every((e) => e.baseX >= 0 && e.baseX <= w && e.baseY >= by && e.baseY <= by + 960) && list.every((e) => e.state !== 'formation' || Math.abs(e.x - e.baseX) <= 40); })()",
-        "expect": {
-          "equals": true
-        }
-      },
-      {
-        "eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width, h = window.game.scale.height; const by = Math.floor(Math.max(0, (h - 960) / 2)); const list = s.enemies.group.getChildren().filter((e) => e.active); return list.length > 3 && list.every((e) => e.x >= 0 && e.x <= w && e.baseY >= by && e.baseY <= by + 960) && list.every((e) => e.state !== 'formation' || Math.abs(e.x - e.baseX) <= 40); })()",
-        "expect": {
-          "equals": true
-        }
-      },
-      {
-        "shot": "shots/e2e-scale-resize-midwave.png"
-      }
-    ]
-  }
+ {
+  "name": "scale: small viewport \u2014 boot via Space, ship and HUD inside the 540x960 base",
+  "viewport": "small",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "expectScene": "Title"
+   },
+   {
+    "press": "Space"
+   },
+   {
+    "waitForScene": "ShipSelect",
+    "timeout": 3000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
+    "press": "Space"
+   },
+   {
+    "waitForScene": "Game",
+    "timeout": 3000
+   },
+   {
+    "expectScene": "Game"
+   },
+   {
+    "eval": "[window.game.scale.width >= 540, window.game.scale.height >= 960]",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width, h = window.game.scale.height; const bx = Math.floor(Math.max(0, (w - 540) / 2)), by = Math.floor(Math.max(0, (h - 960) / 2)); const p = s.player.sprite; return [p.x >= bx && p.x <= bx + 540, p.y >= by && p.y <= by + 960]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width, h = window.game.scale.height; const inCanvas = (o) => { const b = o.getBounds(); return b.left >= -1 && b.top >= -1 && b.right <= w + 1 && b.bottom <= h + 1; }; return [inCanvas(s.scoreText), inCanvas(s.livesText), inCanvas(s.waveText), inCanvas(s.hueSwatch)]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width; return [Math.abs(s.scoreText.x - 16) < 1, Math.abs(s.livesText.x - (w - 16)) < 1]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "eval": "(() => { const s = window.game.scene.getScene('Game'); const btn = s.children.list.find((o) => o.texture && o.texture.key === 'fsIcon'); const b = btn.getBounds(); const lives = s.livesText.getBounds(); return [b.left >= 0 && b.right <= window.game.scale.width, b.bottom <= window.game.scale.height, b.top > lives.bottom]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "shot": "shots/e2e-scale-small.png"
+   }
+  ]
+ },
+ {
+  "name": "scale: desktop viewport \u2014 content centred, starfield fills the canvas, resize stays sane",
+  "viewport": "desktop",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "press": "Space"
+   },
+   {
+    "waitForScene": "ShipSelect",
+    "timeout": 3000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
+    "press": "Space"
+   },
+   {
+    "waitForScene": "Game",
+    "timeout": 3000
+   },
+   {
+    "expectScene": "Game"
+   },
+   {
+    "eval": "[window.game.scale.width > 540, window.game.scale.height >= 960]",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width, h = window.game.scale.height; const bx = Math.floor((w - 540) / 2), by = Math.floor(Math.max(0, (h - 960) / 2)); const p = s.player.sprite; return [p.x >= bx && p.x <= bx + 540, p.y >= by && p.y <= by + 960]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width, h = window.game.scale.height; const inCanvas = (o) => { const b = o.getBounds(); return b.left >= -1 && b.top >= -1 && b.right <= w + 1 && b.bottom <= h + 1; }; return [inCanvas(s.scoreText), inCanvas(s.livesText), inCanvas(s.waveText), inCanvas(s.hueSwatch)]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width; return [Math.abs(s.scoreText.x - 16) < 1, Math.abs(s.livesText.x - (w - 16)) < 1]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "eval": "(() => { const s = window.game.scene.getScene('Game'); const covered = s.starfield.layers.every(({ ts }) => ts.width === window.game.scale.width && ts.height === window.game.scale.height); return covered; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "shot": "shots/e2e-scale-desktop.png"
+   },
+   {
+    "resize": "phone-landscape"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width, h = window.game.scale.height; const inCanvas = (o) => { const b = o.getBounds(); return b.left >= -1 && b.top >= -1 && b.right <= w + 1 && b.bottom <= h + 1; }; return [inCanvas(s.scoreText), inCanvas(s.livesText), inCanvas(s.waveText), inCanvas(s.hueSwatch)]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width; return [Math.abs(s.scoreText.x - 16) < 1, Math.abs(s.livesText.x - (w - 16)) < 1]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "shot": "shots/e2e-scale-desktop-resized.png"
+   }
+  ]
+ },
+ {
+  "name": "scale: phone viewport (portrait) \u2014 base fills the width, starfield extends past it",
+  "viewport": "phone",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "press": "Space"
+   },
+   {
+    "waitForScene": "ShipSelect",
+    "timeout": 3000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
+    "press": "Space"
+   },
+   {
+    "waitForScene": "Game",
+    "timeout": 3000
+   },
+   {
+    "expectScene": "Game"
+   },
+   {
+    "eval": "[window.game.scale.width >= 540, window.game.scale.height > 960]",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width, h = window.game.scale.height; const bx = Math.floor(Math.max(0, (w - 540) / 2)), by = Math.floor((h - 960) / 2); const p = s.player.sprite; return [p.x >= bx && p.x <= bx + 540, p.y >= by && p.y <= by + 960]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width, h = window.game.scale.height; const inCanvas = (o) => { const b = o.getBounds(); return b.left >= -1 && b.top >= -1 && b.right <= w + 1 && b.bottom <= h + 1; }; return [inCanvas(s.scoreText), inCanvas(s.livesText), inCanvas(s.waveText), inCanvas(s.hueSwatch)]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width; return [Math.abs(s.scoreText.x - 16) < 1, Math.abs(s.livesText.x - (w - 16)) < 1]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "eval": "(() => { const s = window.game.scene.getScene('Game'); return s.starfield.layers.every(({ ts }) => ts.height === window.game.scale.height && ts.height > 960); })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "shot": "shots/e2e-scale-phone.png"
+   }
+  ]
+ },
+ {
+  "name": "scale: phone-landscape viewport \u2014 base centred in a very wide canvas",
+  "viewport": "phone-landscape",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "press": "Space"
+   },
+   {
+    "waitForScene": "ShipSelect",
+    "timeout": 3000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
+    "press": "Space"
+   },
+   {
+    "waitForScene": "Game",
+    "timeout": 3000
+   },
+   {
+    "expectScene": "Game"
+   },
+   {
+    "eval": "[window.game.scale.width > 540, window.game.scale.height >= 960]",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width, h = window.game.scale.height; const bx = Math.floor((w - 540) / 2), by = Math.floor(Math.max(0, (h - 960) / 2)); const p = s.player.sprite; return [p.x >= bx && p.x <= bx + 540, p.y >= by && p.y <= by + 960]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width, h = window.game.scale.height; const inCanvas = (o) => { const b = o.getBounds(); return b.left >= -1 && b.top >= -1 && b.right <= w + 1 && b.bottom <= h + 1; }; return [inCanvas(s.scoreText), inCanvas(s.livesText), inCanvas(s.waveText), inCanvas(s.hueSwatch)]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width; return [Math.abs(s.scoreText.x - 16) < 1, Math.abs(s.livesText.x - (w - 16)) < 1]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "shot": "shots/e2e-scale-landscape.png"
+   }
+  ]
+ },
+ {
+  "name": "scale: resize mid-wave re-places formation enemies across the full-width playfield",
+  "viewport": "desktop",
+  "query": "scene=Game&wave=1&tutorial=0",
+  "steps": [
+   {
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) > 3",
+    "timeout": 10000
+   },
+   {
+    "resize": "phone-landscape"
+   },
+   {
+    "eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width, h = window.game.scale.height; const by = Math.floor(Math.max(0, (h - 960) / 2)); const list = s.enemies.group.getChildren().filter((e) => e.active); return list.length > 3 && list.every((e) => e.baseX >= 0 && e.baseX <= w && e.baseY >= by && e.baseY <= by + 960) && list.every((e) => e.state !== 'formation' || Math.abs(e.x - e.baseX) <= 40); })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "eval": "(() => { const s = window.game.scene.getScene('Game'); const w = window.game.scale.width, h = window.game.scale.height; const by = Math.floor(Math.max(0, (h - 960) / 2)); const list = s.enemies.group.getChildren().filter((e) => e.active); return list.length > 3 && list.every((e) => e.x >= 0 && e.x <= w && e.baseY >= by && e.baseY <= by + 960) && list.every((e) => e.state !== 'formation' || Math.abs(e.x - e.baseX) <= 40); })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "shot": "shots/e2e-scale-resize-midwave.png"
+   }
+  ]
+ }
 ]

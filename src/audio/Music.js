@@ -11,9 +11,13 @@
 // exactly at the next bar boundary (pure decision rules in
 // src/logic/musicflow.js) — never stacked, never mid-note.
 //
-// The three files: THIS file (scheduler + public API + state seam),
-// src/audio/musicTracks.js (the step renderers) and
-// src/audio/musicSynth.js (the Web Audio voice builders).
+// The files: THIS file (scheduler + public API + state seam),
+// src/audio/musicTracks.js (the step renderers),
+// src/audio/musicSynth.js (the Web Audio voice builders),
+// src/audio/musicBuses.js (the persistent send/duck bus graph) and
+// src/audio/musicOffline.js (the offline no-clipping test seam); the pure
+// rules live in src/logic/music.js, soundtrack.js, musicflow.js and
+// chords.js.
 //
 // Hard rules (mirroring src/audio/Sfx.js):
 // - the AudioContext is created only AFTER a real user gesture;
@@ -26,12 +30,14 @@
 //   running when we hid.
 
 import {
-  TRACK_TEMPO, STEPS_PER_BAR, stepToTime, noteToFreq,
+  TRACK_TEMPO, STEPS_PER_BAR, stepToTime,
   layersForChain, FIXED_KEY_ROOT,
 } from '../logic/music.js';
 import { TRACKS, transposeSting } from '../logic/soundtrack.js';
-import { sectionAt, requestDecision } from '../logic/musicflow.js';
+import { sectionAt, requestDecision, PLAY_TENSIONS } from '../logic/musicflow.js';
+import { arrangementFor, sectionIdAtBar } from '../logic/arrangements.js';
 import { renderMenuStep, renderThemeStep } from './musicTracks.js';
+import { scheduleStingNotes } from './musicOffline.js';
 import * as synth from './musicSynth.js';
 import { loadSave } from '../logic/save.js';
 import { musicVolumeFor } from '../logic/settings.js';
@@ -63,6 +69,20 @@ let wasRunningWhenHidden = false;
 let track = null; // the intended/current track id ('menu' | theme | null)
 let initialized = false; // gesture + visibility listeners installed
 let unlocked = false; // a user gesture has happened
+// v5-M6 Task 3: the play-following tension (musicflow.intensityFor's
+// level, pushed by src/scenes/game/music.js) and the pause/settings muffle
+// (a small source set — pause AND Settings can each hold it, and it lifts
+// only when the LAST holder releases).
+let playTension = 'normal';
+const muffleSources = new Set();
+// v5-M8 task 4: THE BAR-GRID seam. The ctx time the CURRENT track's step
+// 0 sounded at (and the bpm it was set at) — the scheduler's clock, from
+// which getBarBeat() derives the bar/beat the CONDUCTOR's volleys land
+// on. Set at scheduler start and at every bar-line track flip; null when
+// no scheduler is running (pre-gesture / no audio — the boss then falls
+// back to its own musical clock).
+let gridAnchorS = null;
+let gridAnchorBpm = 0;
 
 
 // --- state seam ---------------------------------------------------------------
@@ -80,6 +100,7 @@ let unlocked = false; // a user gesture has happened
 export function getState() {
   const chainLayers = layersForChain(chain);
   const bar = Math.floor(step / STEPS_PER_BAR);
+  const arr = track ? arrangementFor(track) : null;
   return {
     track,
     pendingTrack: pendingId,
@@ -87,15 +108,20 @@ export function getState() {
     root: track ? currentRoot() : FIXED_KEY_ROOT,
     layers: track && track !== 'menu' ? [...activeThemeLayers()] : [],
     section: track && track !== 'menu'
-      ? sectionAt(bar % 24).id : null,
+      ? (arr ? sectionIdAtBar(arr, bar) : sectionAt(bar % 24).id) : null,
     layerA: chainLayers.layerA,
     layerB: chainLayers.layerB,
     muted,
     musicVolume,
+    playTension,
+    muffled: muffleSources.size > 0,
     // Structurally 0 or 1 (one track, one scheduler). During a crossfade
     // BOTH mix gains are briefly audible by design — fadingTrack names the
     // one ramping out, so the seam never claims more than is true.
     activeTracks: track ? [track] : [],
+    // v5-M8 task 4: the bar-grid seam's position (null when the scheduler
+    // is not running) — the e2e specs read it alongside the volley log.
+    barBeat: getBarBeat(),
     fadingTrack: fadingFrom,
     // Honesty for the e2e seam: whether the scheduler is actually running
     // and how many voices exist right now (bounded: each voice is stopped
@@ -162,8 +188,16 @@ function flipAt(t) {
   pendingId = null;
   pendingSel = null;
   step = 0;
+  // v5-M8 task 4: the new track's step 0 sounds AT t — re-anchor the
+  // bar grid so getBarBeat() counts bars on the new tempo from here.
+  gridAnchorS = t;
+  gridAnchorBpm = currentBpm();
   mixGain = track ? synth.makeMixGain(0) : null;
-  if (mixGain) synth.rampMixGain(mixGain, t, 1, CROSSFADE_S);
+  if (mixGain) {
+    synth.rampMixGain(mixGain, t, 1, CROSSFADE_S);
+    // v5-M6: the pad duck bus follows the NEW track's mix gain.
+    synth.setPadBusDest(mixGain);
+  }
 }
 
 /** Schedule everything inside the lookahead horizon (one tick). */
@@ -178,10 +212,15 @@ function tick() {
         flipAt(nextTime);
         if (!track) break;
       }
-      const view = { trackId: track, sel: runSel, chain, mixGain };
+      const view = { trackId: track, sel: runSel, chain, mixGain,
+        play: playTension };
       if (track === 'menu') renderMenuStep(view, step, nextTime);
       else if (track) renderThemeStep(view, step, nextTime);
-      nextTime += stepToTime(1, currentBpm());
+      const stepDur = stepToTime(1, currentBpm());
+      // v5-M6: the delay bus stays tempo-synced to the playing track
+      // (guarded inside: unchanged tempos touch nothing).
+      synth.syncTempoS(stepDur);
+      nextTime += stepDur;
       step += 1;
     }
   } catch {
@@ -199,7 +238,12 @@ function startScheduler() {
     synth.setBusLevel(muted ? 0 : musicVolume);
     step = 0;
     nextTime = c.currentTime + START_LEAD_S;
+    // v5-M8 task 4: step 0 sounds at nextTime — anchor the bar grid here.
+    gridAnchorS = nextTime;
+    gridAnchorBpm = currentBpm();
     if (track && !mixGain) mixGain = synth.makeMixGain(1);
+    if (mixGain) synth.setPadBusDest(mixGain);
+    synth.syncTempoS(stepToTime(1, currentBpm()));
     timer = setInterval(tick, TICK_MS);
   } catch {
     timer = null;
@@ -248,6 +292,14 @@ export function setRunTrack(sel) {
 function requestTrack(id, sel) {
   const decision = requestDecision(track, id);
   if (decision === 'same') {
+    // v5-M1a (PR #8 review): the LATEST request wins. If this request matches
+    // the CURRENT track, any pending flip is stale and must be cancelled —
+    // otherwise menu → azure → menu inside one bar left azure queued to
+    // start at the bar line and play over the Hangar/Settings forever.
+    if (pendingId !== null) {
+      pendingId = null;
+      pendingSel = null;
+    }
     if (sel) runSel = sel;
     if (id !== null && timer === null && unlocked) startScheduler();
     return;
@@ -303,6 +355,8 @@ export function getTrack() {
  * in the seam's sting log even without audio (the headless checks read the
  * intent); silent — and never creating a context — before the first
  * gesture. Stings ride the sting bus, so a track crossfade can't fade one.
+ * v5-M6: a sting with a `pad` spec (waveClear) renders as the warm
+ * two-chord swell instead of the generic sequenced blips.
  * @param {string} id a STING_IDS entry
  * @returns {boolean} whether the sting was known (and logged)
  */
@@ -316,15 +370,11 @@ export function playSting(id) {
   try {
     const dest = synth.getStingBus();
     if (!dest) return true;
-    const t0 = c.currentTime + 0.02;
-    const interval = st.durMs / st.offsets.length / 1000;
-    st.offsets.forEach((off, i) => {
-      synth.playNote(t0 + i * interval,
-        noteToFreq(st.root + off), interval * 0.9,
-        { osc: st.osc, cutoff: 5200, attack: 0.008, decay: 0.25,
-          peak: synth.PEAKS.sting },
-        dest);
-    });
+    scheduleStingNotes(st, dest, c.currentTime + 0.02);
+    // v5-M6 Task 3: duck the TRACK for the sting's length and ramp back
+    // (stings ride their own bus, so only the music dips — v4's duck was
+    // a rough step; this is ramps from the current value, no clicks).
+    synth.duckMusicFor(st.durMs / 1000 + 0.05);
   } catch {
     // A dropped sting beats a dead game.
   }
@@ -339,6 +389,61 @@ export function playSting(id) {
  */
 export function setChain(n) {
   chain = typeof n === 'number' && Number.isFinite(n) ? n : 0;
+}
+
+/**
+ * v5-M8 Task 4: THE BAR-GRID seam (THE CONDUCTOR reads it): the current
+ * bar and step on the SCHEDULER'S clock — the same clock the notes are
+ * scheduled on, so the grid stays exact with the music MUTED or the
+ * MUSIC slider at 0 (mute only zeroes the bus gain; the scheduler keeps
+ * ticking and ctx time keeps running). Returns null when no scheduler is
+ * running (before the first gesture, no audio, or the menu track) — the
+ * boss then runs its own musical clock instead.
+ * @returns {?{bar: number, stepInBar: number, stepsPerBar: number,
+ *   bpm: number, barMs: number}}
+ */
+export function getBarBeat() {
+  const c = synth.getCtx();
+  if (!c || timer === null || !track || track === 'menu'
+      || gridAnchorS === null) return null;
+  const bpm = gridAnchorBpm;
+  const stepDur = stepToTime(1, bpm);
+  if (!(stepDur > 0)) return null;
+  const posSteps = Math.max(0, (c.currentTime - gridAnchorS) / stepDur);
+  const bar = Math.floor(posSteps / STEPS_PER_BAR);
+  const stepInBar = posSteps - bar * STEPS_PER_BAR;
+  return {
+    bar,
+    stepInBar,
+    stepsPerBar: STEPS_PER_BAR,
+    bpm,
+    barMs: STEPS_PER_BAR * stepDur * 1000,
+  };
+}
+
+/**
+ * v5-M6 Task 3: the play-following tension (musicflow.intensityFor's
+ * level): 'tense' opens the filters and doubles the hats, 'breakdown'
+ * thins the kit on a wave clear, 'build' rolls the fill into the boss
+ * WARNING. Read by the renderers at schedule time. Unknown → 'normal'.
+ * @param {string} level a PLAY_TENSIONS entry
+ */
+export function setPlayTension(level) {
+  playTension = PLAY_TENSIONS.includes(level) ? level : 'normal';
+}
+
+/**
+ * v5-M6 Task 3: hold or release the pause/settings muffle under a named
+ * source (the pause menu and the Settings overlay can overlap — the
+ * low-pass lifts only when the LAST source releases). Idempotent.
+ * @param {string} source 'pause' | 'settings' | any named holder
+ * @param {boolean} on hold the muffle under this source
+ */
+export function muffleMusic(source, on) {
+  const key = String(source);
+  if (on) muffleSources.add(key);
+  else muffleSources.delete(key);
+  synth.setMuffle(muffleSources.size > 0);
 }
 
 /**
@@ -436,4 +541,9 @@ export function resetMusicForTests() {
   unlocked = false;
   wasRunningWhenHidden = false;
   stingLog = [];
+  playTension = 'normal';
+  muffleSources.clear();
+  synth.setMuffle(false);
+  gridAnchorS = null;
+  gridAnchorBpm = 0;
 }

@@ -1,0 +1,945 @@
+[
+ {
+  "name": "m9a lancet: stats (200/300ms/2dmg/3 lives), needle pierces ONE enemy, OVERCHARGE doubles fired damage for 3s on an 18s CD, caption counts down",
+  "viewport": "desktop",
+  "query": "scene=Game&ship=lancet&god=1&tutorial=0&seed=3",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "expectScene": "Game"
+   },
+   {
+    "eval": "[window.game.scene.getScene('Game').shipId, window.game.scene.getScene('Game').player.speed, window.game.scene.getScene('Game').player.fireDelayMs, window.game.scene.getScene('Game').lives.lives]",
+    "expect": {
+     "equals": [
+      "lancet",
+      200,
+      300,
+      3
+     ]
+    }
+   },
+   {
+    "eval": "[window.game.scene.getScene('Game').runEffects.damage, window.game.scene.getScene('Game').runEffects.pierceExtra, window.game.scene.getScene('Game').abilityText.text]",
+    "expect": {
+     "equals": [
+      2,
+      1,
+      "Z OVERCHARGE"
+     ]
+    }
+   },
+   {
+    "shot": "shots/m9a-lancet.png"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').waveCardStart === null",
+    "timeout": 10000
+   },
+   {
+    "name": "wait until at least two enemies have settled into the formation",
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.getChildren().filter((e) => e.active && e.state === 'formation').length >= 2",
+    "timeout": 8000
+   },
+   {
+    "name": "pierce arena: diving disabled, two same-hue enemies stacked in the ship's column, every other enemy moved out of it",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); g.diveNextAt = null; g.bullets.group.getChildren().forEach((b) => b.destroy()); const es = g.enemies.group.getChildren().filter((e) => e.active && e.state === 'formation'); const x = g.player.sprite.x; const picks = es.slice(0, 2); picks.forEach((e, i) => { e.hue = g.player.hue; e.baseX = x; e.swayAmplitude = 0; e.y = 380 + i * 120; e.hp = 5; e.maxHp = 5; }); let k = 0; es.forEach((e) => { if (picks.includes(e)) return; e.baseX = x + (k % 2 ? 180 : -180); e.swayAmplitude = 0; k += 1; }); window.__pe = picks; return picks.length; })()",
+    "expect": {
+     "equals": 2
+    }
+   },
+   {
+    "wait": 400
+   },
+   {
+    "press": "Space"
+   },
+   {
+    "eval": "(() => { const b = window.game.scene.getScene('Game').bullets.group.getChildren().find((x) => x.active); return b ? [b.dmg, b.pierceLeft] : null; })()",
+    "expect": {
+     "equals": [
+      2,
+      1
+     ]
+    }
+   },
+   {
+    "wait": 1400
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return window.__pe.map((e) => e.hp < 5); })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    },
+    "name": "the shot pierced through BOTH stacked enemies (one pierce budget)"
+   },
+   {
+    "name": "OVERCHARGE: Z opens a 3s double-damage window on an 18s cooldown",
+    "press": "Z"
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.overchargeUntil > g.time.now, g.overchargeUntil - g.time.now <= 3000, g.abilityUses === 1, g.abilityReadyAt > 0]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "the caption counts down (one decimal)",
+    "wait": 300
+   },
+   {
+    "eval": "(() => { const t = window.game.scene.getScene('Game').abilitySubText.text; return /^1[0-7]\\.[0-9]s$/.test(t); })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "eval": "(() => { window.game.scene.getScene('Game').bullets.group.getChildren().forEach((b) => b.destroy()); return true; })()"
+   },
+   {
+    "wait": 400
+   },
+   {
+    "press": "Space"
+   },
+   {
+    "eval": "(() => { const b = window.game.scene.getScene('Game').bullets.group.getChildren().find((x) => x.active); return b ? b.dmg : null; })()",
+    "expect": {
+     "equals": 4
+    },
+    "name": "shots fired INSIDE the window deal double damage (2 -> 4)"
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); window.__ocReady = g.abilityReadyAt; return g.tryUseAbility ? true : true; })()"
+   },
+   {
+    "press": "Z"
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.abilityReadyAt === window.__ocReady, g.abilityUses === 1]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    },
+    "name": "a second Z within the 18s cooldown does nothing"
+   },
+   {
+    "eval": "(() => { window.game.scene.getScene('Game').debugAbilityRecharge(); return true; })()"
+   },
+   {
+    "name": "debug recharge flips the caption back to READY",
+    "waitFor": "window.game.scene.getScene('Game').abilitySubText.text === 'READY'",
+    "timeout": 3000
+   },
+   {
+    "shot": "shots/m9a-lancet-overcharge.png"
+   }
+  ]
+ },
+ {
+  "name": "m9a moth: stats (280/190ms/3 lives), twin DIAGONAL side guns every volley + weak forward shot on alternating volleys, FLARE decoy burns and parks on an 16s CD",
+  "viewport": "desktop",
+  "query": "scene=Game&ship=moth&god=1&tutorial=0&seed=5",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "expectScene": "Game"
+   },
+   {
+    "eval": "[window.game.scene.getScene('Game').shipId, window.game.scene.getScene('Game').player.speed, window.game.scene.getScene('Game').player.fireDelayMs, window.game.scene.getScene('Game').lives.lives]",
+    "expect": {
+     "equals": [
+      "moth",
+      280,
+      190,
+      3
+     ]
+    }
+   },
+   {
+    "eval": "window.game.scene.getScene('Game').abilityText.text",
+    "expect": {
+     "equals": "Z FLARE"
+    }
+   },
+   {
+    "shot": "shots/m9a-moth.png"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').waveCardStart === null",
+    "timeout": 10000
+   },
+   {
+    "name": "hook the gun: record every volley's (volleyCount, sorted angles deg) at fire time \u2014 counting live bullets is unreliable because a screenshot step can delay the CDP keyup",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); g.bullets.group.getChildren().forEach((b) => b.destroy()); window.__volleys = []; const orig = g.bullets.fire.bind(g.bullets); g.bullets.fire = (...a) => { const before = new Set(g.bullets.group.getChildren()); const r = orig(...a); const fresh = g.bullets.group.getChildren().filter((b) => b.active && !before.has(b)); window.__volleys.push([g.bullets.volleyCount, fresh.map((b) => Math.round(Math.atan2(b.body.velocity.x, -b.body.velocity.y) * 180 / Math.PI)).sort((x, y) => x - y)]); return r; }; return true; })()"
+   },
+   {
+    "wait": 300
+   },
+   {
+    "name": "hold Space 500ms (> the 190ms cooldown): volleys 1 AND 2 are both on the record",
+    "keyDown": "Space"
+   },
+   {
+    "wait": 500
+   },
+   {
+    "keyUp": "Space"
+   },
+   {
+    "waitFor": "window.__volleys.length >= 2",
+    "timeout": 2500
+   },
+   {
+    "name": "volley 1 = two diagonals (\u00b122\u00b0) + the weak forward shot; volley 2 = the side guns ONLY (forward rides every OTHER volley \u2014 half cadence)",
+    "eval": "[window.__volleys[0], window.__volleys[1]]",
+    "expect": {
+     "equals": [
+      [
+       1,
+       [
+        -22,
+        0,
+        22
+       ]
+      ],
+      [
+       2,
+       [
+        -22,
+        22
+       ]
+      ]
+     ]
+    }
+   },
+   {
+    "name": "the cadence alternates for as many volleys as fired",
+    "eval": "window.__volleys.every(([vc, ang]) => ang.includes(0) === (vc % 2 === 1))",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "shot": "shots/m9a-moth-diagonals.png"
+   },
+   {
+    "name": "FLARE: Z burns a decoy at the ship's position for 3s on a 16s CD",
+    "press": "Z"
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.flareUntil > g.time.now, g.flareUntil - g.time.now <= 3000, Math.abs(g.flareX - g.player.sprite.x) < 2, g.abilityUses === 1, Boolean(g.flareFx && g.flareFx.visible)]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "wait": 300
+   },
+   {
+    "eval": "(() => { const t = window.game.scene.getScene('Game').abilitySubText.text; return /^1[0-5]\\.[0-9]s$/.test(t); })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); window.__flReady = g.abilityReadyAt; return true; })()"
+   },
+   {
+    "press": "Z"
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.abilityReadyAt === window.__flReady, g.abilityUses === 1]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "eval": "(() => { window.game.scene.getScene('Game').debugAbilityRecharge(); return true; })()"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').abilitySubText.text === 'READY'",
+    "timeout": 3000
+   }
+  ]
+ },
+ {
+  "name": "m9a anvil: stats (170/420ms/4 lives), BIGGER SLOWER 2-damage shells keep the hue rule, QUAKE stuns divers 1.5s, lifts the formation up and back on a 20s CD",
+  "viewport": "desktop",
+  "query": "scene=Game&ship=anvil&god=1&tutorial=0&seed=9",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "expectScene": "Game"
+   },
+   {
+    "eval": "[window.game.scene.getScene('Game').shipId, window.game.scene.getScene('Game').player.speed, window.game.scene.getScene('Game').player.fireDelayMs, window.game.scene.getScene('Game').lives.lives]",
+    "expect": {
+     "equals": [
+      "anvil",
+      170,
+      420,
+      4
+     ]
+    }
+   },
+   {
+    "eval": "[window.game.scene.getScene('Game').runEffects.damage, window.game.scene.getScene('Game').abilityText.text]",
+    "expect": {
+     "equals": [
+      2,
+      "Z QUAKE"
+     ]
+    }
+   },
+   {
+    "shot": "shots/m9a-anvil.png"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').waveCardStart === null",
+    "timeout": 10000
+   },
+   {
+    "eval": "(() => { window.game.scene.getScene('Game').bullets.group.getChildren().forEach((b) => b.destroy()); return true; })()"
+   },
+   {
+    "wait": 600
+   },
+   {
+    "press": "Space"
+   },
+   {
+    "name": "the shell: its own bigger texture, SLOWER speed (520*0.7), the run's damage (2)",
+    "eval": "(() => { const b = window.game.scene.getScene('Game').bullets.group.getChildren().find((x) => x.active); return b ? [b.texture.key, b.dmg, Math.round(Math.abs(b.body.velocity.y)), b.hue === window.game.scene.getScene('Game').player.hue, b.scaleX] : null; })()",
+    "expect": {
+     "equals": [
+      "bulletShell",
+      2,
+      364,
+      true,
+      1
+     ]
+    }
+   },
+   {
+    "shot": "shots/m9a-anvil-shell.png"
+   },
+   {
+    "name": "wait until two enemies settle, then force one to dive",
+    "waitFor": "window.game.scene.getScene('Game').enemies.group.getChildren().filter((e) => e.active && e.state === 'formation').length >= 2",
+    "timeout": 8000
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); g.diveNextAt = null; const es = g.enemies.group.getChildren().filter((e) => e.active && e.state === 'formation'); window.__dv = es[0]; window.__lift = es.slice(1); return g.enemies.beginDive(es[0], g.player.sprite.x, { pattern: 'arc' }); })()",
+    "expect": {
+     "equals": true
+    },
+    "name": " (scheduler disarmed \u2014 only THIS diver dives)"
+   },
+   {
+    "name": "QUAKE: Z stuns the diver and stamps the shockwave",
+    "press": "Z"
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.quakeStartedAt > 0, g.quakeStunned >= 1, window.__dv.stunUntil > g.time.now]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); window.__dvx = window.__dv.x; window.__dvy = window.__dv.y; return true; })()"
+   },
+   {
+    "wait": 300
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [Math.abs(window.__dv.x - window.__dvx) < 1, Math.abs(window.__dv.y - window.__dvy) < 1]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    },
+    "name": "the stunned diver is FROZEN mid-dive for the 1.5s window"
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const lift = Math.max(...window.__lift.filter((e) => e.active).map((e) => e.baseY - e.y)); window.__maxLift = lift; return lift > 5; })()",
+    "expect": {
+     "equals": true
+    },
+    "name": "the formation is knocked UP mid-window"
+   },
+   {
+    "shot": "shots/m9a-anvil-quake.png"
+   },
+   {
+    "wait": 700
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return Math.max(...window.__lift.filter((e) => e.active).map((e) => Math.abs(e.baseY - e.y))) < 1; })()",
+    "expect": {
+     "equals": true
+    },
+    "name": "the formation settles back home when the push ends"
+   },
+   {
+    "wait": 300
+   },
+   {
+    "eval": "(() => { const t = window.game.scene.getScene('Game').abilitySubText.text; return /^([0-9]|1[0-9]|20)\\.[0-9]s$/.test(t); })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "eval": "(() => { window.game.scene.getScene('Game').debugAbilityRecharge(); return true; })()"
+   },
+   {
+    "waitFor": "window.game.scene.getScene('Game').abilitySubText.text === 'READY'",
+    "timeout": 3000
+   }
+  ]
+ },
+ {
+  "name": "m9a Ship Select (desktop + landscape): the roster pages four-across, arrows and \u2039 \u203a walk ALL of it, the page indicator follows",
+  "viewport": "desktop",
+  "query": "scene=ShipSelect",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "expectScene": "ShipSelect"
+   },
+   {
+    "eval": "[window.game.scene.getScene('ShipSelect').cards.length, window.game.scene.getScene('ShipSelect').pageText.text, window.game.scene.getScene('ShipSelect').shipPage]",
+    "expect": {
+     "equals": [
+      9,
+      "PAGE 1/3",
+      0
+     ]
+    }
+   },
+   {
+    "press": "D"
+   },
+   {
+    "press": "D"
+   },
+   {
+    "press": "D"
+   },
+   {
+    "eval": "[window.game.scene.getScene('ShipSelect').highlightIndex, window.game.scene.getScene('ShipSelect').pageText.text]",
+    "expect": {
+     "equals": [
+      3,
+      "PAGE 1/3"
+     ]
+    }
+   },
+   {
+    "press": "D"
+   },
+   {
+    "eval": "[window.game.scene.getScene('ShipSelect').highlightIndex, window.game.scene.getScene('ShipSelect').shipPage, window.game.scene.getScene('ShipSelect').pageText.text]",
+    "expect": {
+     "equals": [
+      4,
+      1,
+      "PAGE 2/3"
+     ]
+    }
+   },
+   {
+    "eval": "(() => { const s = window.game.scene.getScene('ShipSelect'); return [s.cards[4].sprite.visible, s.cards[0].sprite.visible, s.cards[4].ship.id]; })()",
+    "expect": {
+     "equals": [
+      true,
+      false,
+      "lancet"
+     ]
+    }
+   },
+   {
+    "shot": "shots/m9a-shipselect-page2.png"
+   },
+   {
+    "tapObject": "window.game.scene.getScene('ShipSelect').nextButton"
+   },
+   {
+    "eval": "window.game.scene.getScene('ShipSelect').highlightIndex",
+    "expect": {
+     "equals": 5
+    }
+   },
+   {
+    "tapObject": "window.game.scene.getScene('ShipSelect').prevButton"
+   },
+   {
+    "eval": "window.game.scene.getScene('ShipSelect').highlightIndex",
+    "expect": {
+     "equals": 4
+    }
+   },
+   {
+    "press": "A"
+   },
+   {
+    "press": "A"
+   },
+   {
+    "press": "A"
+   },
+   {
+    "press": "A"
+   },
+   {
+    "eval": "[window.game.scene.getScene('ShipSelect').highlightIndex, window.game.scene.getScene('ShipSelect').pageText.text]",
+    "expect": {
+     "equals": [
+      0,
+      "PAGE 1/3"
+     ]
+    }
+   },
+   {
+    "name": "the SPEED bar shows on this non-touch screen",
+    "eval": "window.game.scene.getScene('ShipSelect').bars.speed.label.visible",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "resize": "phone-landscape"
+   },
+   {
+    "eval": "[window.game.scene.getScene('ShipSelect').pageText.text, window.game.scene.getScene('ShipSelect').cards.length]",
+    "expect": {
+     "equals": [
+      "PAGE 1/3",
+      9
+     ]
+    }
+   },
+   {
+    "press": "D"
+   },
+   {
+    "press": "D"
+   },
+   {
+    "press": "D"
+   },
+   {
+    "press": "D"
+   },
+   {
+    "press": "D"
+   },
+   {
+    "press": "D"
+   },
+   {
+    "eval": "[window.game.scene.getScene('ShipSelect').highlightIndex, window.game.scene.getScene('ShipSelect').shipPage]",
+    "expect": {
+     "equals": [
+      6,
+      1
+     ]
+    }
+   },
+   {
+    "shot": "shots/m9a-shipselect-landscape.png"
+   }
+  ]
+ },
+ {
+  "name": "m9a Ship Select (phone, touch): \u2039 \u203a tap pages the whole roster; the SPEED bar stays hidden on touch (v5-M4)",
+  "viewport": "phone",
+  "query": "scene=ShipSelect",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "expectScene": "ShipSelect"
+   },
+   {
+    "eval": "window.game.scene.getScene('ShipSelect').bars.speed.label.visible",
+    "expect": {
+     "equals": false
+    }
+   },
+   {
+    "eval": "[window.game.scene.getScene('ShipSelect').cards.length, window.game.scene.getScene('ShipSelect').pageText.text]",
+    "expect": {
+     "equals": [
+      9,
+      "PAGE 1/3"
+     ]
+    }
+   },
+   {
+    "tapObject": "window.game.scene.getScene('ShipSelect').nextButton"
+   },
+   {
+    "tapObject": "window.game.scene.getScene('ShipSelect').nextButton"
+   },
+   {
+    "tapObject": "window.game.scene.getScene('ShipSelect').nextButton"
+   },
+   {
+    "eval": "window.game.scene.getScene('ShipSelect').highlightIndex",
+    "expect": {
+     "equals": 3
+    }
+   },
+   {
+    "tapObject": "window.game.scene.getScene('ShipSelect').nextButton"
+   },
+   {
+    "eval": "[window.game.scene.getScene('ShipSelect').highlightIndex, window.game.scene.getScene('ShipSelect').shipPage]",
+    "expect": {
+     "equals": [
+      4,
+      1
+     ]
+    }
+   },
+   {
+    "tapObject": "window.game.scene.getScene('ShipSelect').cards[5].sprite"
+   },
+   {
+    "eval": "window.game.scene.getScene('ShipSelect').highlightIndex",
+    "expect": {
+     "equals": 5
+    }
+   },
+   {
+    "shot": "shots/m9a-shipselect-phone-page2.png"
+   }
+  ]
+ },
+ {
+  "name": "m9a Hangar: nine-ship SHIPS tab pages four rows at a time (arrows follow the cursor across pages; \u2039 \u203a pager taps work on touch); LANCET buys at 600 and ANVIL at 1000 and equip",
+  "viewport": "desktop",
+  "storage": {
+   "huebreaker.save.v2": "{\"version\":2,\"shards\":2500,\"highScore\":0,\"equippedShip\":\"whisper\",\"unlockedShips\":[\"whisper\"],\"perm\":{\"hull\":0,\"precision\":0,\"magnetism\":0,\"scavenger\":0},\"ownedCosmetics\":[\"color.neon\",\"trail.dot\",\"boom.burst\"],\"equippedCosmetics\":{\"color\":\"color.neon\",\"trail\":\"trail.dot\",\"boom\":\"boom.burst\"},\"settings\":{\"volume\":0.8,\"screenShake\":true}}"
+  },
+  "query": "scene=Hangar",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "expectScene": "Hangar"
+   },
+   {
+    "eval": "[window.game.scene.getScene('Hangar').rows.length, window.game.scene.getScene('Hangar').shipPage, window.game.scene.getScene('Hangar').shipPagerLabel.text]",
+    "expect": {
+     "equals": [
+      9,
+      0,
+      "SHIPS 1/3"
+     ]
+    }
+   },
+   {
+    "shot": "shots/m9a-hangar-page1.png"
+   },
+   {
+    "press": "ArrowDown"
+   },
+   {
+    "press": "ArrowDown"
+   },
+   {
+    "press": "ArrowDown"
+   },
+   {
+    "press": "ArrowDown"
+   },
+   {
+    "eval": "[window.game.scene.getScene('Hangar').cursor[0], window.game.scene.getScene('Hangar').shipPage, window.game.scene.getScene('Hangar').rows[4].ship.id]",
+    "expect": {
+     "equals": [
+      4,
+      1,
+      "lancet"
+     ]
+    }
+   },
+   {
+    "shot": "shots/m9a-hangar-page2.png"
+   },
+   {
+    "name": "buy LANCET at 600 (unlocks AND equips)",
+    "press": "Space"
+   },
+   {
+    "eval": "(() => { const s = window.game.scene.getScene('Hangar').save; return [s.shards, s.unlockedShips.includes('lancet'), s.equippedShip]; })()",
+    "expect": {
+     "equals": [
+      1900,
+      true,
+      "lancet"
+     ]
+    }
+   },
+   {
+    "expectStorage": {
+     "key": "huebreaker.save.v2",
+     "contains": "\"lancet\""
+    }
+   },
+   {
+    "press": "ArrowDown"
+   },
+   {
+    "press": "ArrowDown"
+   },
+   {
+    "eval": "window.game.scene.getScene('Hangar').rows[6].ship.id",
+    "expect": {
+     "equals": "anvil"
+    }
+   },
+   {
+    "name": "buy ANVIL at 1000",
+    "press": "Space"
+   },
+   {
+    "eval": "(() => { const s = window.game.scene.getScene('Hangar').save; return [s.shards, s.unlockedShips.includes('anvil'), s.equippedShip]; })()",
+    "expect": {
+     "equals": [
+      900,
+      true,
+      "anvil"
+     ]
+    }
+   },
+   {
+    "expectStorage": {
+     "key": "huebreaker.save.v2",
+     "contains": "\"anvil\""
+    }
+   },
+   {
+    "name": "arrows walk back to page 1 (cursor + page follow)",
+    "press": "ArrowUp"
+   },
+   {
+    "press": "ArrowUp"
+   },
+   {
+    "press": "ArrowUp"
+   },
+   {
+    "press": "ArrowUp"
+   },
+   {
+    "press": "ArrowUp"
+   },
+   {
+    "press": "ArrowUp"
+   },
+   {
+    "eval": "[window.game.scene.getScene('Hangar').cursor[0], window.game.scene.getScene('Hangar').shipPage]",
+    "expect": {
+     "equals": [
+      0,
+      0
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "m9a Hangar (phone, touch): the \u2039 \u203a pager taps page the SHIPS tab; a too-poor tap on LANCET flashes NEED, nothing is bought",
+  "viewport": "phone",
+  "storage": {
+   "huebreaker.save.v2": "{\"version\":2,\"shards\":100,\"highScore\":0,\"equippedShip\":\"whisper\",\"unlockedShips\":[\"whisper\"],\"perm\":{\"hull\":0,\"precision\":0,\"magnetism\":0,\"scavenger\":0},\"ownedCosmetics\":[\"color.neon\",\"trail.dot\",\"boom.burst\"],\"equippedCosmetics\":{\"color\":\"color.neon\",\"trail\":\"trail.dot\",\"boom\":\"boom.burst\"},\"settings\":{\"volume\":0.8,\"screenShake\":true}}"
+  },
+  "query": "scene=Hangar",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "expectScene": "Hangar"
+   },
+   {
+    "tapObject": "window.game.scene.getScene('Hangar').shipPagerNextHit"
+   },
+   {
+    "eval": "[window.game.scene.getScene('Hangar').shipPage, window.game.scene.getScene('Hangar').shipPagerLabel.text, window.game.scene.getScene('Hangar').cursor[0]]",
+    "expect": {
+     "equals": [
+      1,
+      "SHIPS 2/3",
+      4
+     ]
+    }
+   },
+   {
+    "tapObject": "window.game.scene.getScene('Hangar').rows[4].hit"
+   },
+   {
+    "eval": "(() => { const h = window.game.scene.getScene('Hangar'); return [h.save.shards, h.save.unlockedShips.includes('lancet'), h.flashText.text]; })()",
+    "expect": {
+     "equals": [
+      100,
+      false,
+      "NEED 500 \u25c6 MORE"
+     ]
+    }
+   },
+   {
+    "tapObject": "window.game.scene.getScene('Hangar').shipPagerPrevHit"
+   },
+   {
+    "eval": "window.game.scene.getScene('Hangar').shipPage",
+    "expect": {
+     "equals": 0
+    }
+   },
+   {
+    "shot": "shots/m9a-hangar-phone.png"
+   }
+  ]
+ },
+ {
+  "name": "m9a save-compat: a v4-style save still shows its FOUR ships and keeps every stats.ships count, with the new ids riding at 0",
+  "viewport": "desktop",
+  "storage": {
+   "huebreaker.save.v2": "{\"version\":3,\"shards\":1873,\"unlockedShips\":[\"whisper\",\"wasp\",\"bulwark\",\"prism\"],\"equippedShip\":\"prism\",\"perm\":{\"hull\":2,\"precision\":3,\"magnetism\":2,\"scavenger\":1,\"coolant\":2},\"ownedCosmetics\":[\"color.neon\",\"trail.dot\",\"boom.burst\"],\"equippedCosmetics\":{\"color\":\"color.neon\",\"trail\":\"trail.dot\",\"boom\":\"boom.burst\"},\"settings\":{\"volume\":0.8,\"musicVolume\":0.6,\"shakeStrength\":80,\"colorblind\":false,\"reducedFlash\":false,\"vibration\":true},\"tutorialDone\":true,\"highScore\":48210,\"bestChain\":37,\"metEnemies\":[\"diver\"],\"stats\":{\"runs\":64,\"bestWave\":23,\"bosses\":{},\"ships\":{\"whisper\":20,\"wasp\":11,\"bulwark\":8,\"prism\":25}},\"missions\":{\"active\":[],\"progress\":{},\"completed\":[]},\"dailyBests\":{}}"
+  },
+  "query": "scene=Title",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "expectScene": "Title"
+   },
+   {
+    "press": "H"
+   },
+   {
+    "waitForScene": "Hangar",
+    "timeout": 3000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
+    "eval": "(() => { const s = window.game.scene.getScene('Hangar').save; return [s.unlockedShips.slice().sort().join(','), s.equippedShip, s.shards, s.stats.ships.whisper, s.stats.ships.wasp, s.stats.ships.bulwark, s.stats.ships.prism, s.stats.ships.lancet, s.stats.ships.moth, s.stats.ships.anvil]; })()",
+    "expect": {
+     "equals": [
+      "bulwark,prism,wasp,whisper",
+      "prism",
+      1873,
+      20,
+      11,
+      8,
+      25,
+      0,
+      0,
+      0
+     ]
+    }
+   },
+   {
+    "eval": "(() => { const h = window.game.scene.getScene('Hangar'); const r = h.rows.find((x) => x.ship.id === 'lancet'); return [r.status.text, r.status.text.includes('600')]; })()",
+    "expect": {
+     "equals": [
+      "BUY 600 \u25c6",
+      true
+     ]
+    }
+   },
+   {
+    "shot": "shots/m9a-savecompat-hangar.png"
+   },
+   {
+    "press": "Escape"
+   },
+   {
+    "waitForScene": "Title",
+    "timeout": 3000
+   },
+   {
+    "wait": 700
+   },
+   {
+    "press": "Space"
+   },
+   {
+    "waitForScene": "ShipSelect",
+    "timeout": 3000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
+    "eval": "[window.game.scene.getScene('ShipSelect').save.equippedShip, window.game.scene.getScene('ShipSelect').highlightIndex, window.game.scene.getScene('ShipSelect').isLocked(), window.game.scene.getScene('ShipSelect').pageText.text]",
+    "expect": {
+     "equals": [
+      "prism",
+      3,
+      false,
+      "PAGE 1/3"
+     ]
+    }
+   },
+   {
+    "press": "D"
+   },
+   {
+    "eval": "[window.game.scene.getScene('ShipSelect').highlighted.id, window.game.scene.getScene('ShipSelect').isLocked()]",
+    "expect": {
+     "equals": [
+      "lancet",
+      true
+     ]
+    }
+   },
+   {
+    "shot": "shots/m9a-savecompat-shipselect.png"
+   }
+  ]
+ }
+]

@@ -9,6 +9,14 @@
 //   Bulwark  Aegis Wall 4 s invulnerable                             CD 12 s
 //   Prism    Hue Pulse  nova: 2 dmg to ALL current-hue enemies       CD  9 s
 //
+// v5-M9 adds the five new hulls' abilities:
+//   Lancet   Overcharge 3 s of DOUBLE damage                         CD 18 s
+//   Moth     Flare      decoy pulls the next DIVES for 3 s           CD 16 s
+//   Anvil    Quake      shockwave: formation knocked UP,
+//                       divers stunned 1.5 s                         CD 20 s
+//   Echo     Rewind     snap back to where you were 2 s ago          CD 14 s
+//   Halo     Hue Nova   nearby enemy bullets BECOME SHARDS           CD 18 s
+//
 // The scene keeps ONE timestamp, `abilityReadyAt` (loop-clock ms, pause-
 // shifted like every other deadline — see src/scenes/game/pause.js); every
 // function below takes a `state` bag exposing that field so tests can pass
@@ -20,6 +28,22 @@ import { HUE_MAGENTA } from './hues.js';
 export const COOLANT_REDUCTION_PER_TIER = 0.15;
 /** Coolant max tier — mirrors the track's maxTier in shop.js. */
 export const COOLANT_MAX_TIER = 2;
+
+// v5-M9 Echo REWIND constants (declared above the table: the ability def
+// references them; the pure helpers that use them live below).
+/** How far back REWIND reaches (ms) — DESIGN: "where you were 2 s ago". */
+export const REWIND_WINDOW_MS = 2000;
+/**
+ * How far a recorded sample may sit from the exact 2-s-ago mark and still
+ * count (ms): samples land on frames (~16-33 ms apart), so the lookup takes
+ * the CLOSEST sample; anything past this tolerance means there is no history
+ * that old yet (the run just started) and the snap does not fire.
+ */
+export const REWIND_TOLERANCE_MS = 400;
+/** Cap of the position ring buffer (samples are pushed per frame). */
+export const REWIND_RING_CAP = 240;
+/** HUE NOVA: enemy bullets within this radius of the ship convert (px). */
+export const HUE_NOVA_RADIUS_PX = 150;
 
 /**
  * The ability table, one entry per ship (keyed by ship id). `key` is the
@@ -42,6 +66,27 @@ export const ABILITIES = [
     shipId: 'prism', id: 'huePulse', name: 'HUE PULSE', key: 'Z',
     cdMs: 9000, damage: 2,
   },
+  // v5-M9: the five new ships. The old four entries above never change.
+  {
+    shipId: 'lancet', id: 'overcharge', name: 'OVERCHARGE', key: 'Z',
+    cdMs: 18000, durationMs: 3000,
+  },
+  {
+    shipId: 'moth', id: 'flare', name: 'FLARE', key: 'Z',
+    cdMs: 16000, durationMs: 3000,
+  },
+  {
+    shipId: 'anvil', id: 'quake', name: 'QUAKE', key: 'Z',
+    cdMs: 20000, stunMs: 1500, pushPx: 64, pushMs: 700,
+  },
+  {
+    shipId: 'echo', id: 'rewind', name: 'REWIND', key: 'Z',
+    cdMs: 14000, rewindMs: REWIND_WINDOW_MS, toleranceMs: REWIND_TOLERANCE_MS,
+  },
+  {
+    shipId: 'halo', id: 'hueNova', name: 'HUE NOVA', key: 'Z',
+    cdMs: 18000, radiusPx: HUE_NOVA_RADIUS_PX,
+  },
 ];
 
 /** Hue Burst fan: total spread in degrees, symmetric around straight up. */
@@ -56,7 +101,204 @@ export const ABILITY_ONE_LINERS = {
   hueBurst: 'A 12-SHOT FAN OF ALTERNATING HUES',
   aegisWall: '4 SECONDS OF INVULNERABILITY',
   huePulse: 'DAMAGES EVERY ENEMY OF YOUR HUE',
+  overcharge: 'DOUBLE DAMAGE FOR 3 SECONDS',
+  flare: 'A DECOY THAT PULLS THE NEXT DIVES',
+  quake: 'SHOCKWAVE KNOCKS THE FORMATION BACK',
+  rewind: 'SNAP BACK TO WHERE YOU WERE 2S AGO',
+  hueNova: 'NEARBY ENEMY SHOTS BECOME SHARDS',
 };
+
+// --- v5-M9 Echo REWIND (pure ring-buffer math) ---------------------------------
+
+/**
+ * A fresh, empty rewind ring buffer. Plain array so the scene can shift the
+ * sample timestamps over a pause through the generic timeBookkeeping path
+ * (each sample exposes its `t` as a number).
+ * @returns {Array<{t: number, x: number, y: number}>}
+ */
+export function createRewindRing() {
+  return [];
+}
+
+/**
+ * Record one position sample, dropping the oldest when the ring is full.
+ * Hostile inputs are skipped (never poison the ring). Pure.
+ * @param {Array<{t: number, x: number, y: number}>} ring
+ * @param {number} x ship x at time t
+ * @param {number} y ship y at time t
+ * @param {number} t scene time in ms (pause-shifted like every deadline)
+ * @param {number} [cap=REWIND_RING_CAP] max samples kept
+ */
+export function pushRewindSample(ring, x, y, t, cap = REWIND_RING_CAP)
+{
+  if (!Array.isArray(ring)
+    || !Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(t)) {
+    return;
+  }
+  ring.push({ t, x, y });
+  const max = Number.isFinite(cap) && cap > 0 ? Math.floor(cap)
+    : REWIND_RING_CAP;
+  while (ring.length > max) ring.shift();
+}
+
+/**
+ * The position to REWIND to: the sample closest to `now - windowMs`, but
+ * ONLY when it is within `toleranceMs` of that mark (no history that old
+ * yet -> null, the ship stays put). Pure — the ring is a plain array of
+ * {t, x, y} samples and tests pass their own.
+ * @param {Array<{t: number, x: number, y: number}>} ring
+ * @param {number} now scene time in ms
+ * @param {number} [windowMs=REWIND_WINDOW_MS] how far back to reach
+ * @param {number} [toleranceMs=REWIND_TOLERANCE_MS] max sample drift
+ * @returns {?{t: number, x: number, y: number}}
+ */
+export function rewindTarget(ring, now, windowMs = REWIND_WINDOW_MS,
+  toleranceMs = REWIND_TOLERANCE_MS) {
+  if (!Array.isArray(ring) || ring.length === 0
+    || !Number.isFinite(now)) {
+    return null;
+  }
+  const want = now - (Number.isFinite(windowMs) && windowMs > 0
+    ? windowMs : REWIND_WINDOW_MS);
+  const tol = Number.isFinite(toleranceMs) && toleranceMs > 0
+    ? toleranceMs : REWIND_TOLERANCE_MS;
+  let best = null;
+  let bestD = Infinity;
+  for (const s of ring) {
+    if (!s || !Number.isFinite(s.t)) continue;
+    const d = Math.abs(s.t - want);
+    if (d < bestD) { bestD = d; best = s; }
+  }
+  if (!best || bestD > tol) return null;
+  return best;
+}
+
+// --- v5-M9 Halo HUE NOVA (pure selection) ---------------------------------------
+
+/**
+ * The bullets HUE NOVA converts: every entry of `bullets` within
+ * `radiusPx` of (shipX, shipY), in input order. Pure selection over plain
+ * {x, y} points (the scene maps the answers back to live sprites); entries
+ * with hostile coordinates never convert. Hostile radius degrades to the
+ * contract default.
+ * @param {Array<{x: number, y: number}>} bullets
+ * @param {number} shipX
+ * @param {number} shipY
+ * @param {number} [radiusPx=HUE_NOVA_RADIUS_PX]
+ * @returns {Array<{x: number, y: number}>}
+ */
+export function hueNovaSelect(bullets, shipX, shipY, radiusPx = HUE_NOVA_RADIUS_PX) {
+  if (!Array.isArray(bullets)
+    || !Number.isFinite(shipX) || !Number.isFinite(shipY)) {
+    return [];
+  }
+  const r = Number.isFinite(radiusPx) && radiusPx > 0
+    ? radiusPx : HUE_NOVA_RADIUS_PX;
+  const out = [];
+  for (const b of bullets) {
+    if (!b || !Number.isFinite(b.x) || !Number.isFinite(b.y)) continue;
+    if (Math.hypot(b.x - shipX, b.y - shipY) <= r) out.push(b);
+  }
+  return out;
+}
+
+// --- v5-M9 ability effects (pure) -----------------------------------------
+
+/** Overcharge doubles the shot damage for its window. */
+export const OVERCHARGE_DAMAGE_MUL = 2;
+
+/**
+ * Is the Lancet's Overcharge window still open at `now`? The scene keeps
+ * ONE pause-shifted timestamp (`overchargeUntil`, src/scenes/game/pause.js);
+ * missing/hostile values mean never overcharged.
+ * @param {{overchargeUntil?: number}|null} state the scene (or test bag)
+ * @param {number} now scene time in ms
+ * @returns {boolean}
+ */
+export function overchargeActive(state, now) {
+  return Number.isFinite(state?.overchargeUntil) && now < state.overchargeUntil;
+}
+
+/**
+ * The damage a shot deals with (or without) Overcharge: doubled while the
+ * window is open, untouched otherwise. Pure — the scene multiplies at fire
+ * time so in-flight bullets keep the damage they were fired with.
+ * @param {number} dmg base shot damage
+ * @param {boolean} active overchargeActive()'s answer
+ * @returns {number}
+ */
+export function overchargeDamage(dmg, active) {
+  const d = Number.isFinite(dmg) ? dmg : 0;
+  return active ? d * OVERCHARGE_DAMAGE_MUL : d;
+}
+
+/**
+ * Is the Moth's Flare decoy still up at `now`? Same one-timestamp pattern
+ * (`flareUntil`); divers launched while it is up retarget its position.
+ * @param {{flareUntil?: number}|null} state the scene (or test bag)
+ * @param {number} now scene time in ms
+ * @returns {boolean}
+ */
+export function flareActive(state, now) {
+  return Number.isFinite(state?.flareUntil) && now < state.flareUntil;
+}
+
+/**
+ * The dive-retarget predicate: the x the NEXT dives should converge on.
+ * While the flare is up it is the flare's x; otherwise null (the caller
+ * falls back to the ship's x — the pre-M9 behavior). The flare position is
+ * captured at USE time (`flareX`), so a decoy stays where it was lit even
+ * as the ship moves away.
+ * @param {{flareUntil?: number, flareX?: number}|null} state
+ * @param {number} now scene time in ms
+ * @returns {number|null}
+ */
+export function flareTargetX(state, now) {
+  if (!flareActive(state, now)) return null;
+  return Number.isFinite(state?.flareX) ? state.flareX : null;
+}
+
+/** Anvil quake: divers are stunned this long (ms). */
+export const QUAKE_STUN_MS = 1500;
+/** Anvil quake: the formation is knocked UP this far at the peak (px). */
+export const QUAKE_PUSH_PX = 64;
+/** Anvil quake: the up-and-back push plays over this window (ms). */
+export const QUAKE_PUSH_MS = 700;
+
+/**
+ * The quake's formation-push curve: how far UP (px) the formation sits at
+ * `elapsedMs` after the shockwave — a half sine that starts at 0, peaks at
+ * QUAKE_PUSH_PX halfway through the window and settles back to 0 (the
+ * formation is knocked back up, then drifts home). Negative/hostile
+ * elapsed degrades to 0 (the push hasn't started / can't run backwards).
+ * @param {number} elapsedMs ms since the quake fired
+ * @param {number} [pushMs=QUAKE_PUSH_MS] window length in ms
+ * @param {number} [pushPx=QUAKE_PUSH_PX] peak lift in px
+ * @returns {number} upward px, 0..pushPx
+ */
+export function quakePushOffsetPx(elapsedMs, pushMs = QUAKE_PUSH_MS,
+  pushPx = QUAKE_PUSH_PX) {
+  if (!Number.isFinite(elapsedMs) || elapsedMs <= 0) return 0;
+  const span = Number.isFinite(pushMs) && pushMs > 0 ? pushMs : QUAKE_PUSH_MS;
+  const peak = Number.isFinite(pushPx) ? pushPx : QUAKE_PUSH_PX;
+  const t = Math.min(1, elapsedMs / span);
+  // Past the window the push is OVER: exactly 0 (not a float dust of
+  // sin(pi)), so the formation's y settles back on baseY cleanly.
+  if (t >= 1) return 0;
+  return peak * Math.sin(Math.PI * t);
+}
+
+/**
+ * Is a diver stunned by a quake right now? The scene stamps `stunUntil`
+ * (pause-shifted) on every diver at quake time; a stunned diver's dive
+ * clock stops (src/entities/enemies/behavior.js) so it hangs in place.
+ * @param {{stunUntil?: number}|null} enemy the diver (or test bag)
+ * @param {number} now scene time in ms
+ * @returns {boolean}
+ */
+export function diveStunActive(enemy, now) {
+  return Number.isFinite(enemy?.stunUntil) && now < enemy.stunUntil;
+}
 
 /**
  * The one-line description of an ability (v4-M5), or '' for unknown ones.

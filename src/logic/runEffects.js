@@ -9,10 +9,18 @@
 //
 // M3 note: v2's per-stack rate constants (RAPID_FIRE_RATE & co) are gone —
 // each upgrade's numbers live in its `levels` table in upgrades.js. The v2
-// field names on the derived object (fireCooldownMs, volley, phaseRounds,
-// ...) are KEPT so the scene's current wiring keeps working; M3's new
+// field names on the derived object (fireCooldownMs, volley, ...)
+// are KEPT so the scene's current wiring keeps working; M3's new
 // upgrades add NEW fields (listed under "M3 fields" below) that the card
 // screen wiring task consumes.
+//
+// v5-M4 note: Phase Rounds is REMOVED (wrong-hue shots never damage — the
+// core rule; chromaticMark replaced it). The legacy phase fields
+// (phaseRounds, phaseChip, wrongHueChip) stay on the derived object as
+// DEAD zeros so old readers keep working, but nothing derives damage from
+// them anymore. The M4 flip-reward effects live in
+// src/logic/flipUpgrades.js deriveFlipEffects — the scene merges them as
+// `runEffects.flip`.
 
 import { levelValue, levelStat, MAX_LEVEL } from './upgrades.js';
 
@@ -187,7 +195,8 @@ export function dropMods(stacks) {
  * 'shieldStart' special adds SHIP_AEGIS_BONUS Aegis charges on top.
  *
  * v2 fields (fireCooldownMs, bulletSpeed, moveSpeed, pickupRadius, damage,
- * volley, volleyAngles, pierceExtra, phaseRounds, homing, novaFlip,
+ * volley, volleyAngles, pierceExtra, phaseRounds (dead since v5-M4),
+ * homing, novaFlip,
  * wingDrone, aegis, dropBonus, valueBonus) keep their meaning. M3 fields
  * are new and additive:
  *   phaseChip, homingTurnRate, novaRadius, droneCount, droneDamage,
@@ -210,7 +219,9 @@ export function deriveEffects(stacks = {}, ship = null, perm = {}) {
   const permPrecision = Number.isFinite(perm?.precision) && perm.precision > 0
     ? perm.precision : 0;
   const vs = volleySize(stacks);
-  const phaseChip = val(stacks, 'phaseRounds');
+  // v5-M4: phaseRounds is gone from the pool — even a stale stack entry
+  // cannot revive wrong-hue chips (the core rule). The legacy fields below
+  // stay as dead zeros; the mark math lives in flipUpgrades.js.
   const hueStorm = n(stacks, 'hueStorm') > 0;
   const novaActive = n(stacks, 'novaFlip') > 0 || hueStorm;
   const novaRadius = (val(stacks, 'novaFlip') || (hueStorm ? NOVA_RADIUS_PX : 0))
@@ -232,9 +243,14 @@ export function deriveEffects(stacks = {}, ship = null, perm = {}) {
     damage: bulletDamage(stacks, ship?.damage ?? 1),
     volley: vs,
     volleyAngles: volleyAngles(vs), // radians
-    pierceExtra: pierceExtra(stacks),
-    phaseRounds: phaseChip > 0,
-    phaseChip,
+    // v5-M9: the ship's own pierce (Lancet's needle: 1) ADDS to the
+    // upgrade-derived budget — ships never lose the upgrade's value.
+    pierceExtra: pierceExtra(stacks)
+      + (Number.isFinite(ship?.pierce) ? ship.pierce : 0),
+    // v5-M4 legacy dead fields (kept as constants; nothing damages from
+    // them — wrong-hue shots NEVER damage).
+    phaseRounds: false,
+    phaseChip: 0,
     homing: n(stacks, 'homing') > 0,
     homingTurnRate: val(stacks, 'homing') || HOMING_TURN_RATE,
     novaFlip: novaActive,
@@ -249,7 +265,7 @@ export function deriveEffects(stacks = {}, ship = null, perm = {}) {
     prismLance: n(stacks, 'prismLance') > 0,
     pierceDamageBonus: stat(stacks, 'prismLance', 'pierceDamage'),
     hueStorm,
-    wrongHueChip: Math.max(phaseChip, stat(stacks, 'hueStorm', 'wrongHueChip')),
+    wrongHueChip: 0,
     swarmCore: n(stacks, 'swarmCore') > 0,
     singularity,
     dropAll: !!(singLevels && singLevels.dropAll),

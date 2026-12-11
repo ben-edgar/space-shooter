@@ -1,0 +1,100 @@
+[
+ {
+  "name": "v5-M8 t3 MIRROR SENTINEL: ?boss=mirror — the crystal shield REFLECTS wrong-hue shots as slow bullets, matching shots crack it, its hue changes on a 700 ms telegraph, the shield's fall exposes the core, and all three phases advance (bar + roar)",
+  "viewport": "phone",
+  "query": "scene=Game&boss=mirror&god=1&seed=5&tutorial=0",
+  "steps": [
+   {
+    "name": "the run starts at wave 30 (the mirror's rotation slot)",
+    "waitFor": "window.game.scene.getScene('Game').waveNumber === 30",
+    "timeout": 6000
+   },
+   {
+    "name": "the fight begins: shield 19 + core 38 (x1.6), core locked gray, bar labeled MIRROR SENTINEL",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; return b && b.state === 'fighting' && b.def.id === 'mirror' && b.shield.maxHp === 19 && b.core.maxHp === 38 && b.coreLocked() === true && b.barLabel.text === 'MIRROR SENTINEL'; })()",
+    "timeout": 15000
+   },
+   {
+    "name": "the shield's hue change TELEGRAPHS: the 700 ms window opens naming the INCOMING hue (different from the current one)",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; if (b.mirrorHueTel.active && b.mirrorHueTel.nextHue !== null) { window.__mirNext = b.mirrorHueTel.nextHue; window.__mirPrev = b.shield.hue; window.__mirTelStart = g.time.now; } return window.__mirTelStart !== undefined; })()",
+    "timeout": 8000
+   },
+   {
+    "name": "the telegraph names a hue the shield does NOT have yet (the read is the incoming one)",
+    "eval": "[window.__mirNext !== null, window.__mirNext !== window.__mirPrev]",
+    "expect": { "equals": [true, true] }
+   },
+   {
+    "name": "the recolor LANDS on the telegraphed hue (and it was not the magenta it started on)",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; return window.__mirNext !== null && b.shield.hue === window.__mirNext && b.shield.hue !== 0xff2bd6; })()",
+    "timeout": 6000
+   },
+   {
+    "name": "a WRONG-hue shot is REFLECTED: the player shot dies and a slow bullet (≤ 150 px/s) tagged mirrorReflect falls from the shield",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; window.__mirBefore = g.enemyBullets.group.countActive(true); const fake = { active: true, hue: b.shield.hue === 0xff2bd6 ? 0x22e6ff : 0xff2bd6, x: b.shield.x, y: b.shield.y, dmg: 1, pierceLeft: 0, hitSet: null, chainSafe: false, volleyId: null, lastBossSparkAt: -Infinity, destroy() { this.active = false; } }; g.onBulletHitBossPart(fake, b.shield); window.__mirFakeDead = fake.active === false; return window.__mirFakeDead; })()",
+    "expect": { "equals": true }
+   },
+   {
+    "name": "the reflected bullet exists, is SLOW (the dodgeable threat at 390 wide) and aimed downward",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const rb = g.enemyBullets.group.getChildren().find((x) => x.active && x.mirrorReflect === true); if (!rb) return false; window.__mirRbSpeed = Math.hypot(rb.body.velocity.x, rb.body.velocity.y); window.__mirRbDown = rb.body.velocity.y > 0; return window.__mirRbSpeed > 0; })()",
+    "timeout": 3000
+   },
+   {
+    "eval": "[window.__mirRbSpeed <= 150, window.__mirRbDown === true]",
+    "expect": { "equals": [true, true] }
+   },
+   { "shot": "shots/m8c-mirror-reflect-phone.png" },
+   {
+    "name": "a MATCHING shot CRACKS the shield (1 hp) — and the cracked phase opens with the roar",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; const hp = b.shield.hp; const fake = { active: true, hue: b.shield.hue, x: b.shield.x, y: b.shield.y, dmg: 1, pierceLeft: 0, hitSet: null, chainSafe: true, volleyId: null, lastBossSparkAt: -Infinity, destroy() { this.active = false; } }; g.onBulletHitBossPart(fake, b.shield); return fake.active === false && b.shield.hp === hp - 1; })()",
+    "expect": { "equals": true }
+   },
+   {
+    "name": "phase 1 (CRACKED): the bar advanced, the roar fired, the beat cleared the field",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; return b.phase === 1 && b.phaseRoars === 1 && g.enemyBullets.group.countActive(true) === 0; })()",
+    "timeout": 3000
+   },
+   {
+    "name": "the cracked shield cycles its hue FASTER (the phase's faster clock is live)",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; return b.shieldCycleAt - g.time.now <= 2100; })()",
+    "timeout": 6000
+   },
+   { "shot": "shots/m8c-mirror-cracked-phone.png" },
+   {
+    "name": "force phase 2 through the damage seam: the shield falls (19 hp left)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return g.debugHitType('bossShield', 19) > 0; })()",
+    "expect": { "equals": true }
+   },
+   {
+    "name": "the shield SHATTERED: core exposed (any hue lands), phase 2 opened with its own roar (2 total)",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; return b.coreLocked() === false && b.phase === 2 && b.phaseRoars === 2; })()",
+    "timeout": 3000
+   },
+   {
+    "name": "the exposed gem core takes ANY hue (a cyan shot lands while the shield is gone)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; const hp = b.core.hp; const fake = { active: true, hue: 0x22e6ff, x: b.core.x, y: b.core.y, dmg: 1, pierceLeft: 0, hitSet: null, chainSafe: true, volleyId: null, lastBossSparkAt: -Infinity, destroy() { this.active = false; } }; g.onBulletHitBossPart(fake, b.core); return fake.active === false && b.core.hp === hp - 1; })()",
+    "expect": { "equals": true }
+   },
+   { "shot": "shots/m8c-mirror-phone.png" },
+   {
+    "name": "survive the exposed sentinel for 20 s (god mode)",
+    "wait": 20000
+   },
+   {
+    "name": "still alive, still fighting, phase held",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.player.dead === false, g.boss.state === 'fighting', g.boss.phase === 2]; })()",
+    "expect": { "equals": [true, true, true] }
+   },
+   {
+    "name": "the fight can be WON through the seam: drop the core",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return g.debugHitType('bossCore', 60) > 0; })()",
+    "expect": { "equals": true }
+   },
+   {
+    "name": "the wave clears with the payout (score ≥ the 1200-point bonus)",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return (g.boss === null || g.boss.cleared === true) && g.score >= 1200; })()",
+    "timeout": 10000
+   }
+  ]
+ }
+]

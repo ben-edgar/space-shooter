@@ -45,7 +45,7 @@ test('statsFor falls back to diver for unknown ids', () => {
 });
 
 test('type mix: wave 1 is all divers, tougher types arrive on schedule', () => {
-  assert.deepEqual(typeMixFor(1), { diver: 60, sniper: 0, tank: 0, splitter: 0, kamikaze: 0, flinker: 0, guardian: 0, miner: 0, splitling: 0 });
+  assert.deepEqual(typeMixFor(1), { diver: 60, sniper: 0, tank: 0, splitter: 0, kamikaze: 0, flinker: 0, guardian: 0, miner: 0, binary: 0, bastion: 0, lancer: 0, weaver: 0, splitling: 0 });
   assert.ok(typeMixFor(2).sniper > 0);
   assert.equal(typeMixFor(2).tank, 0);
   assert.ok(typeMixFor(3).tank > 0);
@@ -58,6 +58,15 @@ test('type mix: wave 1 is all divers, tougher types arrive on schedule', () => {
   assert.ok(typeMixFor(7).guardian > 0);
   assert.equal(typeMixFor(7).miner, 0);
   assert.ok(typeMixFor(8).miner > 0);
+  // v5-M7: the harder quartet arrives on its DESIGN schedule (7/9/12/14).
+  assert.equal(typeMixFor(6).binary, 0);
+  assert.ok(typeMixFor(7).binary > 0);
+  assert.equal(typeMixFor(8).bastion, 0);
+  assert.ok(typeMixFor(9).bastion > 0);
+  assert.equal(typeMixFor(11).lancer, 0);
+  assert.ok(typeMixFor(12).lancer > 0);
+  assert.equal(typeMixFor(13).weaver, 0);
+  assert.ok(typeMixFor(14).weaver > 0);
   // divers thin out but never vanish
   assert.ok(typeMixFor(20).diver > 0);
   assert.ok(typeMixFor(20).tank >= typeMixFor(3).tank);
@@ -105,16 +114,22 @@ test('canAfford / trySpend', () => {
   assert.equal(trySpend(99, 100), null);
 });
 
-// --- upgrades (v3 M3: 33 base + 4 evolutions, LEVELS not maxStacks) ---------
+// --- upgrades (v3 M3: base + 4 evolutions, LEVELS not maxStacks; v5 M4 adds
+// 7 flip-reward upgrades and retires phaseRounds) -----------------------------
 
 const NEW_IDS = [
   'twinCannon', 'ricochet', 'slowField', 'heavyCaliber', 'greedy',
   'frostRounds', 'berserk', 'thornBurst', 'luckyCharm', 'quickDraw',
   'stormBarrel', 'shieldBattery', 'warpDrive', 'bloodOath', 'midasTouch',
   'feverDream', 'kineticLeap', 'executor',
+  // v5-M4 flip rewards + the phaseRounds replacement (same slot/rarity)
+  'chromaticMark', 'rhythm', 'flipCharge', 'parry', 'overflow', 'chainArc',
+  'secondWind',
 ];
+// v2 ids kept in the v3 pool. phaseRounds was REMOVED in v5-M4 (wrong-hue
+// shots never damage again — the core rule); 14 v2 ids are kept.
 const OLD_IDS = [
-  'rapidFire', 'bulletSpeed', 'thrust', 'magnet', 'spread', 'phaseRounds',
+  'rapidFire', 'bulletSpeed', 'thrust', 'magnet', 'spread',
   'scavengerRun', 'wealth', 'aegis', 'homing', 'piercing', 'extraLife',
   'novaFlip', 'wingDrone', 'overcharge',
 ];
@@ -124,7 +139,7 @@ const rngLCG = (s0) => {
   return () => (s = (s * 1103515245 + 12345) % 2 ** 31) / 2 ** 31;
 };
 
-test('pool is the 33 base upgrades (15 v2 ids kept) + 4 evolutions', () => {
+test('pool is the 39 base upgrades (14 v2 ids kept) + 4 evolutions', () => {
   const ids = new Set();
   for (const u of UPGRADE_POOL) {
     assert.ok(RARITIES[u.rarity], `${u.id} has bad rarity ${u.rarity}`);
@@ -137,16 +152,23 @@ test('pool is the 33 base upgrades (15 v2 ids kept) + 4 evolutions', () => {
       assert.equal(u.rarity, 'epic');
       assert.equal(u.evolvesFrom.length, 2);
     } else {
-      assert.equal(u.maxLevel, MAX_LEVEL, `${u.id} base maxLevel`);
+      // v5-M4: base cards max at 3, except the one designed max-1 card.
+      assert.ok(u.maxLevel === MAX_LEVEL || u.maxLevel === 1,
+        `${u.id} base maxLevel`);
+      if (u.maxLevel === 1) {
+        assert.equal(u.id, 'secondWind',
+          'v5-M4: secondWind is the only max-1 base card');
+      }
     }
   }
-  assert.equal(UPGRADE_POOL.length, 37);
+  assert.equal(UPGRADE_POOL.length, 43);
   for (const id of [...OLD_IDS, ...NEW_IDS]) {
     assert.ok(upgradeById(id), `missing upgrade ${id}`);
     assert.ok(!isEvolved(id), `${id} must not be an evolution`);
   }
-  // hue-playing upgrades are in the pool
-  for (const id of ['phaseRounds', 'novaFlip', 'wingDrone']) {
+  // hue-playing upgrades are in the pool (chromaticMark replaced the
+  // removed phaseRounds in its slot — wrong-hue hits mark, never damage).
+  for (const id of ['chromaticMark', 'novaFlip', 'wingDrone']) {
     assert.ok(upgradeById(id), `missing hue upgrade ${id}`);
   }
 });
@@ -154,7 +176,9 @@ test('pool is the 33 base upgrades (15 v2 ids kept) + 4 evolutions', () => {
 test('evolution table matches DESIGN: 4 pairs, partners carry evolvesWith', () => {
   assert.deepEqual(EVOLUTIONS.map((e) => [e.pair, e.id]), [
     [['spread', 'piercing'], 'prismLance'],
-    [['phaseRounds', 'novaFlip'], 'hueStorm'],
+    // v5-M4: the Hue Storm pair is chromaticMark + novaFlip (phaseRounds
+    // is gone; flipping detonates the marks instead of chipping).
+    [['chromaticMark', 'novaFlip'], 'hueStorm'],
     [['wingDrone', 'overcharge'], 'swarmCore'],
     [['magnet', 'scavengerRun'], 'singularity'],
   ]);
@@ -314,8 +338,10 @@ test('draftUpgrades offers an evolution only when its pair qualifies', () => {
 
 // --- ships ------------------------------------------------------------------
 
-test('four ships with distinct feels; starter is free and balanced', () => {
-  assert.equal(SHIPS.length, 4);
+test('ships with distinct feels; starter is free and balanced', () => {
+  // v5-M9: the full nine-ship roster (Task B closed it out with echo/halo —
+  // the count rides the roster, never a pin of four).
+  assert.equal(SHIPS.length, 9);
   const starter = shipById(STARTER_SHIP_ID);
   assert.equal(starter.price, 0);
   assert.equal(starter.lives, 3);
@@ -331,6 +357,12 @@ test('four ships with distinct feels; starter is free and balanced', () => {
   // prices ascend after the starter
   assert.ok(wasp.price < bulwark.price);
   assert.ok(bulwark.price < shipById('prism').price);
+  // v5-M9: the new hulls price above Prism, in contract order.
+  assert.ok(shipById('prism').price < shipById('lancet').price);
+  assert.ok(shipById('lancet').price < shipById('moth').price);
+  assert.ok(shipById('moth').price < shipById('anvil').price);
+  assert.ok(shipById('anvil').price < shipById('echo').price);
+  assert.ok(shipById('echo').price < shipById('halo').price);
 });
 
 test('isShipId accepts only real ship ids', () => {

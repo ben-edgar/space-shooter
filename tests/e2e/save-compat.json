@@ -1,0 +1,136 @@
+[
+  {
+    "name": "save-compat: a populated v4 save loads intact \u2014 shards, ships, equip, perm tiers, cosmetics (Hangar + Ship Select)",
+    "viewport": "small",
+    "query": "scene=Title",
+    "storage": {
+      "huebreaker.save.v2": "{\n  \"version\": 3,\n  \"shards\": 1873,\n  \"unlockedShips\": [\n    \"whisper\",\n    \"wasp\",\n    \"bulwark\",\n    \"prism\"\n  ],\n  \"equippedShip\": \"prism\",\n  \"perm\": {\n    \"hull\": 2,\n    \"precision\": 3,\n    \"magnetism\": 2,\n    \"scavenger\": 1,\n    \"coolant\": 2\n  },\n  \"ownedCosmetics\": [\n    \"color.neon\",\n    \"trail.dot\",\n    \"boom.burst\",\n    \"color.amber\",\n    \"color.void\",\n    \"trail.plasma\",\n    \"boom.supernova\"\n  ],\n  \"equippedCosmetics\": {\n    \"color\": \"color.void\",\n    \"trail\": \"trail.plasma\",\n    \"boom\": \"boom.supernova\"\n  },\n  \"settings\": {\n    \"volume\": 0.55,\n    \"musicVolume\": 0.35,\n    \"shakeStrength\": 40,\n    \"colorblind\": true,\n    \"reducedFlash\": true,\n    \"vibration\": false\n  },\n  \"tutorialDone\": true,\n  \"highScore\": 48210,\n  \"bestChain\": 37,\n  \"metEnemies\": [\n    \"diver\",\n    \"splitling\",\n    \"sniper\",\n    \"kamikaze\",\n    \"tank\",\n    \"splitter\",\n    \"flinker\",\n    \"guardian\",\n    \"miner\",\n    \"elite\"\n  ],\n  \"stats\": {\n    \"runs\": 64,\n    \"bestWave\": 23,\n    \"bosses\": {\n      \"twinGate\": 9,\n      \"warden\": 5,\n      \"hiveQueen\": 3\n    },\n    \"ships\": {\n      \"whisper\": 20,\n      \"wasp\": 11,\n      \"bulwark\": 8,\n      \"prism\": 25\n    }\n  },\n  \"missions\": {\n    \"active\": [\n      \"bossFlawless\",\n      \"abilities3\",\n      \"wave5\"\n    ],\n    \"progress\": {\n      \"bossFlawless\": 0,\n      \"abilities3\": 1,\n      \"wave5\": 1\n    },\n    \"completed\": []\n  },\n  \"dailyBests\": {\n    \"2026-12-06\": 12040,\n    \"2026-12-07\": 20110,\n    \"2026-12-08\": 31555\n  }\n}"
+    },
+    "steps": [
+      {
+        "wait": 800
+      },
+      {
+        "expectScene": "Title"
+      },
+      {
+        "press": "H"
+      },
+      {
+        "waitForScene": "Hangar",
+        "timeout": 3000
+      },
+      {
+        "expectScene": "Hangar"
+      },
+      {
+        "eval": "[window.game.scene.getScene(\"Hangar\").save.shards, window.game.scene.getScene(\"Hangar\").balanceText.text]",
+        "expect": {
+          "equals": [
+            1873,
+            "\u25c6 1873"
+          ]
+        }
+      },
+      {
+        "eval": "(() => { const s = window.game.scene.getScene(\"Hangar\").save; return { ships: s.unlockedShips.slice().sort(), equipped: s.equippedShip, perm: s.perm, cos: s.equippedCosmetics }; })()",
+        "expect": {
+          "equals": {
+            "ships": [
+              "bulwark",
+              "prism",
+              "wasp",
+              "whisper"
+            ],
+            "equipped": "prism",
+            "perm": {
+              "hull": 2,
+              "precision": 3,
+              "magnetism": 2,
+              "scavenger": 1,
+              "coolant": 2
+            },
+            "cos": {
+              "color": "color.void",
+              "trail": "trail.plasma",
+              "boom": "boom.supernova"
+            }
+          }
+        }
+      },
+      {
+        "eval": "window.game.scene.getScene(\"Hangar\").save.highScore > 0",
+        "expect": {
+          "truthy": true
+        }
+      },
+      {
+        "eval": "window.game.scene.getScene(\"Hangar\").save.tutorialDone",
+        "expect": {
+          "equals": true
+        }
+      },
+      {
+        "shot": "shots/v5-savecompat-hangar.png"
+      },
+      {
+        "press": "Escape"
+      },
+      {
+        "waitForScene": "Title",
+        "timeout": 3000
+      },
+      {
+        "wait": 700
+      },
+      {
+        "press": "Space"
+      },
+      {
+        "waitForScene": "ShipSelect",
+        "timeout": 3000
+      },
+      {
+        "expectScene": "ShipSelect"
+      },
+      {
+        "eval": "[window.game.scene.getScene(\"ShipSelect\").save.equippedShip, window.game.scene.getScene(\"ShipSelect\").highlightIndex, window.game.scene.getScene(\"ShipSelect\").save.shards]",
+        "expect": {
+          "equals": [
+            "prism",
+            3,
+            1873
+          ]
+        }
+      },
+      {
+        "shot": "shots/v5-savecompat-shipselect.png"
+      },
+      {
+        "reload": true
+      },
+      {
+        "wait": 800
+      },
+      {
+        "press": "H"
+      },
+      {
+        "waitForScene": "Hangar",
+        "timeout": 3000
+      },
+      {
+        "eval": "window.game.scene.getScene(\"Hangar\").save.shards",
+        "expect": {
+          "equals": 1873
+        }
+      },
+      {
+        "eval": "window.game.scene.getScene(\"Hangar\").save.equippedShip",
+        "expect": {
+          "equals": "prism"
+        }
+      }
+    ]
+  }
+]

@@ -1,0 +1,86 @@
+[
+ {
+  "name": "v5-M6 music engine: every track + stings render offscreen WITHOUT clipping (peak < 0.9)",
+  "viewport": "small",
+  "query": "scene=Title&tutorial=0",
+  "steps": [
+   {
+    "name": "the offline render seam exists (module loaded)",
+    "waitFor": "typeof window.__musicRenderTrack === 'function' && typeof window.__musicRenderSting === 'function'",
+    "timeout": 5000
+   },
+   {
+    "name": "menu track renders clean",
+    "eval": "(async () => { const r = await window.__musicRenderTrack('menu', 5); return r ? r.peak : 99; })()",
+    "expect": { "lt": 0.9 }
+   },
+   {
+    "name": "azure renders clean at the twist tempo with every layer",
+    "eval": "(async () => { const r = await window.__musicRenderTrack('azure', 5); return r ? r.peak : 99; })()",
+    "expect": { "lt": 0.9 }
+   },
+   {
+    "name": "rose (swung) renders clean",
+    "eval": "(async () => { const r = await window.__musicRenderTrack('rose', 5); return r ? r.peak : 99; })()",
+    "expect": { "lt": 0.9 }
+   },
+   {
+    "name": "emerald renders clean",
+    "eval": "(async () => { const r = await window.__musicRenderTrack('emerald', 5); return r ? r.peak : 99; })()",
+    "expect": { "lt": 0.9 }
+   },
+   {
+    "name": "amber renders clean",
+    "eval": "(async () => { const r = await window.__musicRenderTrack('amber', 5); return r ? r.peak : 99; })()",
+    "expect": { "lt": 0.9 }
+   },
+   {
+    "name": "gate (boss) renders clean",
+    "eval": "(async () => { const r = await window.__musicRenderTrack('gate', 5); return r ? r.peak : 99; })()",
+    "expect": { "lt": 0.9 }
+   },
+   {
+    "name": "warden (boss) renders clean",
+    "eval": "(async () => { const r = await window.__musicRenderTrack('warden', 5); return r ? r.peak : 99; })()",
+    "expect": { "lt": 0.9 }
+   },
+   {
+    "name": "hive (boss) renders clean",
+    "eval": "(async () => { const r = await window.__musicRenderTrack('hive', 5); return r ? r.peak : 99; })()",
+    "expect": { "lt": 0.9 }
+   },
+   {
+    "name": "waveClear pad sting renders clean (the M6 Task 1 swell)",
+    "eval": "(async () => { const r = await window.__musicRenderSting('waveClear', 2); return r ? r.peak : 99; })()",
+    "expect": { "lt": 0.9 }
+   },
+   {
+    "name": "victory sting renders clean",
+    "eval": "(async () => { const r = await window.__musicRenderSting('victory', 3); return r ? r.peak : 99; })()",
+    "expect": { "lt": 0.9 }
+   },
+   {
+    "name": "gameOver sting renders clean",
+    "eval": "(async () => { const r = await window.__musicRenderSting('gameOver', 3); return r ? r.peak : 99; })()",
+    "expect": { "lt": 0.9 }
+   },
+   {
+    "name": "v5-M6t3: 20s of EVERY track — no clipping (peak < 0.9) and an even loudness band (every rms in [0.03, 0.15], the seven themes within 2x of each other)",
+    "eval": "(async () => { const ids = ['menu','azure','rose','emerald','amber','gate','warden','hive']; const vals = {}; for (const id of ids) { const r = await window.__musicRenderTrack(id, 20); if (!r) return ['render failed: ' + id]; vals[id] = r; } const fails = []; for (const id of ids) { if (!(vals[id].peak < 0.9)) fails.push(id + ' peak ' + vals[id].peak); if (!(vals[id].rms >= 0.03 && vals[id].rms <= 0.15)) fails.push(id + ' rms ' + vals[id].rms); } const themes = ids.filter((i) => i !== 'menu').map((i) => vals[i].rms); const spread = Math.max.apply(null, themes) / Math.min.apply(null, themes); if (!(spread < 2)) fails.push('theme rms spread ' + spread); return fails; })()",
+    "timeout": 180000,
+    "expect": { "equals": [] }
+   },
+   {
+    "name": "v5-M6t3: the wave-clear pad sting stays DARK — spectral centroid under 1500 Hz (its low-pass sits at 1.5 kHz; the bright stings measure 1900-3000)",
+    "eval": "(async () => { const r = await window.__musicRenderSting('waveClear', 3); if (!r) return ['render failed']; const fails = []; if (!(r.peak < 0.9)) fails.push('peak ' + r.peak); if (!(r.centroid > 0 && r.centroid < 1500)) fails.push('centroid ' + r.centroid); if (!(r.rms > 0.003)) fails.push('rms ' + r.rms); return fails; })()",
+    "timeout": 60000,
+    "expect": { "equals": [] }
+   },
+   {
+    "name": "the live session was untouched by all that rendering (seam still honest)",
+    "eval": "(() => { const s = window.__musicState(); return [s.track, s.activeTracks.length <= 1, s.voices <= 64]; })()",
+    "expect": { "equals": ["menu", true, true] }
+   }
+  ]
+ }
+]

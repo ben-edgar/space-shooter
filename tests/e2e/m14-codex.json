@@ -1,0 +1,543 @@
+[
+ {
+  "name": "M14: fresh save \u2014 C opens the CODEX from the Title; starters show name+line+count, unmet show ??? with no line; arrows walk and page; How To Play's CODEX button opens it over the overlay and BACK returns there",
+  "viewport": "desktop",
+  "query": "scene=Title&tutorial=0",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "expectScene": "Title"
+   },
+   {
+    "name": "C opens the codex",
+    "press": "C"
+   },
+   {
+    "waitForScene": "Codex",
+    "timeout": 3000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
+    "name": "26 entries over 5 pages, cursor on the first",
+    "eval": "(() => { const c = window.game.scene.getScene('Codex'); return [c.entries.length, c.pages, c.cursor, c.page]; })()",
+    "expect": {
+     "equals": [
+      26,
+      5,
+      0,
+      0
+     ]
+    }
+   },
+   {
+    "name": "a STARTER is met on a fresh save: name, one line, zero count",
+    "eval": "(() => { const c = window.game.scene.getScene('Codex'); return [c.detailName.text, c.detailStat.text, c.detailLine.text.length > 0, c.detailKind.text]; })()",
+    "expect": {
+     "equals": [
+      "DIVER",
+      "DESTROYED \u00d70",
+      true,
+      "\u2014 ENEMY \u2014"
+     ]
+    }
+   },
+   {
+    "name": "card 0 shows the DIVER name, not ???",
+    "eval": "window.game.scene.getScene('Codex').cards[0].nameText.text",
+    "expect": {
+     "equals": "DIVER"
+    }
+   },
+   {
+    "name": "six ArrowRights land on the unmet FLINKER (page 2): ??? with NO line and NO stat",
+    "press": "ArrowRight"
+   },
+   {
+    "press": "ArrowRight"
+   },
+   {
+    "press": "ArrowRight"
+   },
+   {
+    "press": "ArrowRight"
+   },
+   {
+    "press": "ArrowRight"
+   },
+   {
+    "press": "ArrowRight"
+   },
+   {
+    "eval": "(() => { const c = window.game.scene.getScene('Codex'); return [c.cursor, c.page, c.detailName.text, c.detailLine.text, c.detailStat.text, c.detailKind.text]; })()",
+    "expect": {
+     "equals": [
+      6,
+      1,
+      "???",
+      "",
+      "",
+      "\u2014 NOT MET YET \u2014"
+     ]
+    }
+   },
+   {
+    "name": "every card on the unmet page reads ??? and carries its silhouette",
+    "eval": "(() => { const c = window.game.scene.getScene('Codex'); return [c.cards.every((s) => s.nameText.text === '???'), c.cards.every((s) => s.icon !== null)]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "ArrowLeft walks back",
+    "press": "ArrowLeft"
+   },
+   {
+    "eval": "window.game.scene.getScene('Codex').cursor",
+    "expect": {
+     "equals": 5
+    }
+   },
+   {
+    "name": "H returns to the Title",
+    "press": "H"
+   },
+   {
+    "waitForScene": "Title",
+    "timeout": 3000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
+    "name": "the HOW TO PLAY button opens the overlay; its CODEX button opens the codex OVER it",
+    "tapObject": "window.game.scene.getScene('Title').howToHit"
+   },
+   {
+    "waitFor": "window.game.scene.isActive('HowTo')",
+    "timeout": 3000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
+    "tapObject": "window.game.scene.getScene('HowTo').codexButton"
+   },
+   {
+    "waitFor": "window.game.scene.isActive('Codex')",
+    "timeout": 3000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
+    "eval": "(() => [window.game.scene.isActive('Codex'), window.game.scene.isActive('HowTo')])()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "BACK from the codex lands on the How To Play overlay, not the Title",
+    "press": "H"
+   },
+   {
+    "waitForNotScene": "Codex",
+    "timeout": 3000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
+    "eval": "(() => [window.game.scene.isActive('HowTo'), window.game.scene.isActive('Title')])()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "and BACK from the overlay reaches the Title",
+    "press": "H"
+   },
+   {
+    "waitForNotScene": "HowTo",
+    "timeout": 3000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
+    "eval": "window.game.scene.isActive('Title')",
+    "expect": {
+     "equals": true
+    }
+   }
+  ]
+ },
+ {
+  "name": "M14: a rich save (phone) \u2014 met enemies show name+line+kill count, the beaten boss shows its best kill time and downed count, unmet modifiers still read ???",
+  "viewport": "phone",
+  "query": "scene=Codex",
+  "storage": {
+   "huebreaker.save.v2": "{\"version\":3,\"shards\":300,\"highScore\":1200,\"metEnemies\":[\"flinker\",\"elite\"],\"kills\":{\"flinker\":7,\"elite\":3,\"diver\":42},\"metBosses\":[\"twinGate\"],\"bossBestTimes\":{\"twinGate\":84},\"metModifiers\":[\"swiftWinds\"],\"stats\":{\"bosses\":{\"twinGate\":2}}}"
+  },
+  "steps": [
+   {
+    "wait": 900
+   },
+   {
+    "name": "the seeded DIVER: met, with its lifetime kill count folded from kills",
+    "eval": "(() => { const c = window.game.scene.getScene('Codex'); return [c.detailName.text, c.detailStat.text, c.detailLine.text]; })()",
+    "expect": {
+     "equals": [
+      "DIVER",
+      "DESTROYED \u00d742",
+      "DIVER \u2014 DIPS OUT AND SWOOPS"
+     ]
+    }
+   },
+   {
+    "shot": "shots/m14-codex-rich-phone.png"
+   },
+   {
+    "name": "six rights reach the seeded FLINKER on page 2: its callout line and \u00d77",
+    "press": "ArrowRight"
+   },
+   {
+    "press": "ArrowRight"
+   },
+   {
+    "press": "ArrowRight"
+   },
+   {
+    "press": "ArrowRight"
+   },
+   {
+    "press": "ArrowRight"
+   },
+   {
+    "press": "ArrowRight"
+   },
+   {
+    "eval": "(() => { const c = window.game.scene.getScene('Codex'); return [c.cursor, c.page, c.detailName.text, c.detailStat.text, c.detailLine.text.indexOf('FLIPS HUE') >= 0]; })()",
+    "expect": {
+     "equals": [
+      6,
+      1,
+      "FLINKER",
+      "DESTROYED \u00d77",
+      true
+     ]
+    }
+   },
+   {
+    "name": "jump the cursor to TWIN GATE (entry 14 \u2014 arrow walking is covered by the navigation cases)",
+    "eval": "(() => { const c = window.game.scene.getScene('Codex'); c.setCursor(14); return c.cursor; })()",
+    "expect": {
+     "equals": 14
+    }
+   },
+   {
+    "name": "the met TWIN GATE boss card + detail (code-drawn boss icon, best time)",
+    "shot": "shots/m14-codex-rich-boss-phone.png"
+   },
+   {
+    "eval": "(() => { const c = window.game.scene.getScene('Codex'); const s = c.detailStat.text; return [c.cursor, c.detailName.text, s.indexOf('BEST 1:24') >= 0, s.indexOf('DOWNED \u00d72') >= 0, c.detailKind.text]; })()",
+    "expect": {
+     "equals": [
+      14,
+      "TWIN GATE",
+      true,
+      true,
+      "\u2014 BOSS \u2014"
+     ]
+    }
+   },
+   {
+    "name": "the seeded met modifier reads its name; an unmet one is still ???",
+    "eval": "(() => { const c = window.game.scene.getScene('Codex'); c.setCursor(22); const met = [c.detailName.text, c.detailStat.text]; c.setCursor(25); return [met, c.detailName.text, c.detailKind.text]; })()",
+    "expect": {
+     "equals": [
+      [
+       "SWIFT WINDS",
+       ""
+      ],
+      "???",
+      "\u2014 NOT MET YET \u2014"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "M14: recording \u2014 winning the wave-5 boss marks metBosses + a real best kill time in the save; a wave that starts with a modifier marks it met",
+  "viewport": "desktop",
+  "query": "scene=Game&wave=5&god=1",
+  "steps": [
+   {
+    "name": "the fight begins",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.boss && g.boss.state === 'fighting'; })()",
+    "timeout": 12000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
+    "name": "nothing is met yet on this fresh save",
+    "eval": "(() => { const raw = localStorage.getItem('huebreaker.save.v2'); const s = raw ? JSON.parse(raw) : { metBosses: [], bossBestTimes: {} }; return [s.metBosses.length, Object.keys(s.bossBestTimes).length]; })()",
+    "expect": {
+     "equals": [
+      0,
+      0
+     ]
+    }
+   },
+   {
+    "name": "kill both pylons through the damage pipeline, then the unlocked core",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); g.debugHitType('bossPylon', 40, (e) => e === g.boss.left); g.debugHitType('bossPylon', 40, (e) => e === g.boss.right); return g.debugHitType('bossCore', 99); })()",
+    "expect": {
+     "gte": 20
+    }
+   },
+   {
+    "name": "the death sequence completes and the wave clears",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.boss === null || g.boss.cleared === true; })()",
+    "timeout": 12000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
+    "name": "the save now carries metBosses + twinGate and a positive best kill time",
+    "eval": "(() => { const raw = localStorage.getItem('huebreaker.save.v2'); const s = raw ? JSON.parse(raw) : { metBosses: [], bossBestTimes: {} }; return [s.metBosses.indexOf('twinGate') >= 0, typeof s.bossBestTimes.twinGate === 'number' && s.bossBestTimes.twinGate > 0]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "a wave 12 forced onto IRON RAIN records the modifier when it starts",
+    "goto": "scene=Game&wave=12&modifier=ironRain"
+   },
+   {
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.waveNumber === 12 && g.waveModifier === 'ironRain'; })()",
+    "timeout": 8000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
+    "eval": "(() => { const raw = localStorage.getItem('huebreaker.save.v2'); const s = raw ? JSON.parse(raw) : { metModifiers: [] }; return s.metModifiers.indexOf('ironRain') >= 0; })()",
+    "expect": {
+     "equals": true
+    }
+   }
+  ]
+ },
+ {
+  "name": "M14 navigation (phone 390x844): everything stays inside the canvas, arrows walk/page, a drag flick pages",
+  "viewport": "phone",
+  "query": "scene=Codex",
+  "steps": [
+   {
+    "wait": 900
+   },
+   {
+    "name": "cards, pager, detail and BACK all sit inside the canvas",
+    "eval": "(() => { const c = window.game.scene.getScene('Codex'); const W = window.game.scale.width; const H = window.game.scale.height; const ok = c.cards.every((s) => !s.rect.visible || (s.rect.x - 78 >= 0 && s.rect.x + 78 <= W && s.rect.y - 44 >= 0 && s.rect.y + 44 <= H)) && c.detailStat.y < c.backLabel.y && c.backLabel.y <= H; return [ok, W >= 540, H >= 960]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "shot": "shots/m14-codex-phone.png"
+   },
+   {
+    "name": "ArrowRight walks the cursor",
+    "press": "ArrowRight"
+   },
+   {
+    "eval": "window.game.scene.getScene('Codex').cursor",
+    "expect": {
+     "equals": 1
+    }
+   },
+   {
+    "name": "ArrowDown flips to page 2 (cursor follows)",
+    "press": "ArrowDown"
+   },
+   {
+    "eval": "(() => { const c = window.game.scene.getScene('Codex'); return [c.page, c.cursor]; })()",
+    "expect": {
+     "equals": [
+      1,
+      6
+     ]
+    }
+   },
+   {
+    "name": "a leftward drag flick pages again",
+    "drag": {
+     "gfrom": [
+      270,
+      260
+     ],
+     "gto": [
+      120,
+      260
+     ],
+     "ms": 250
+    }
+   },
+   {
+    "eval": "window.game.scene.getScene('Codex').page",
+    "expect": {
+     "equals": 2
+    }
+   },
+   {
+    "name": "a rightward drag flick flips back",
+    "drag": {
+     "gfrom": [
+      120,
+      260
+     ],
+     "gto": [
+      270,
+      260
+     ],
+     "ms": 250
+    }
+   },
+   {
+    "eval": "window.game.scene.getScene('Codex').page",
+    "expect": {
+     "equals": 1
+    }
+   }
+  ]
+ },
+ {
+  "name": "M14 navigation (phone-landscape 844x390): the codex fits the wide-short screen \u2014 cards, detail, stat line and BACK stay inside the canvas and in order; ESC leaves to the Title",
+  "viewport": "phone-landscape",
+  "query": "scene=Codex",
+  "steps": [
+   {
+    "wait": 900
+   },
+   {
+    "name": "everything is inside the canvas, in order: cards < detail < stat < BACK",
+    "eval": "(() => { const c = window.game.scene.getScene('Codex'); const W = window.game.scale.width; const H = window.game.scale.height; const cards = c.cards.filter((s) => s.rect.visible); const lowest = Math.max(...cards.map((s) => s.rect.y + 44)); return [H >= 960, lowest < c.detailKind.y, c.detailName.y < c.detailLine.y, c.detailLine.y < c.detailStat.y, c.detailStat.y + 8 < c.backLabel.y, c.backLabel.y < H, cards.every((s) => s.rect.x - 78 >= 0 && s.rect.x + 78 <= W)]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "shot": "shots/m14-codex-landscape.png"
+   },
+   {
+    "name": "arrows still page on the short screen",
+    "press": "ArrowDown"
+   },
+   {
+    "eval": "window.game.scene.getScene('Codex').page",
+    "expect": {
+     "equals": 1
+    }
+   },
+   {
+    "name": "ESC leaves to the Title (standalone boot: no dead end)",
+    "press": "Escape"
+   },
+   {
+    "waitForScene": "Title",
+    "timeout": 3000
+   }
+  ]
+ },
+ {
+  "name": "M14 navigation (desktop 1280x800): the centered block fits, \u2039 \u203a pager taps page, tapping a card selects it",
+  "viewport": "desktop",
+  "query": "scene=Codex",
+  "steps": [
+   {
+    "wait": 900
+   },
+   {
+    "name": "the centered block fits the canvas",
+    "eval": "(() => { const c = window.game.scene.getScene('Codex'); const W = window.game.scale.width; const H = window.game.scale.height; return [W >= 540, c.title[0].y > 0, c.backLabel.y < H, c.detailStat.y + 8 < c.backLabel.y]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "shot": "shots/m14-codex-desktop.png"
+   },
+   {
+    "name": "the \u203a pager zone flips the page",
+    "tapObject": "window.game.scene.getScene('Codex').nextHit"
+   },
+   {
+    "eval": "window.game.scene.getScene('Codex').page",
+    "expect": {
+     "equals": 1
+    }
+   },
+   {
+    "name": "page 2 of a FRESH save: the ??? silhouette pages",
+    "shot": "shots/m14-codex-fresh-desktop.png"
+   },
+   {
+    "name": "tapping card 0 selects entry 6 (the page's first slot)",
+    "tapObject": "window.game.scene.getScene('Codex').cards[0].rect"
+   },
+   {
+    "eval": "(() => { const c = window.game.scene.getScene('Codex'); return [c.cursor, c.detailName.text]; })()",
+    "expect": {
+     "equals": [
+      6,
+      "???"
+     ]
+    }
+   }
+  ]
+ }
+]

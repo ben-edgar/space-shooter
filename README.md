@@ -41,16 +41,20 @@ and boss part kills count too). The chain pays while it lives:
    (the gray pass-through flicker).
 2. **The player being hit** (an Aegis block or a dodge does not count).
 
-**Exempt from breaking:** wing-drone shots, homing curve-overshoots,
-Phase Rounds / Hue Storm chips, and Prism's alternating gun — its off-hue
-bullets pass through "purified". Missed shots never break the chain either,
+**Exempt from breaking:** wing-drone shots, homing curve-overshoots, and
+Prism's alternating gun — its off-hue bullets pass through "purified".
+Missed shots never break the chain either,
 but a **fizzle** stings: a volley that hits *nothing* while a matching-hue
 enemy is on screen, after the bullets have passed the enemy rows, costs the
 chain 2 (a gray puff, no sound). Deliberate spraying is mildly punished;
 normal aimed play never notices it.
 
 The run's **best chain** shows on the Game Over screen (`BEST CHAIN ×N`) and
-persists in the save as the all-time best.
+persists in the save as the all-time best. Game Over also **recaps the run**,
+counting up line by line: wave reached, kills by hue, the run's best chain,
+damage taken, the upgrades taken (as card glyphs), shards earned and the
+time played — plus a line tracking the next Hangar unlock (`45 SHARDS TO
+MAGNETISM` / `READY TO UNLOCK …` / `ALL UNLOCKED`).
 
 ### The flow
 
@@ -63,15 +67,25 @@ Title ──Space / tap──▶ Ship Select ──START──▶ Game ──run
   ├──H──▶ Hangar ──LAUNCH / Enter──▶ Game                            ▲
   ├──D──▶ Game (today's DAILY run)                                  │
   ├──T──▶ Stats ──H/Esc/BACK──▶ Title                               │
+  ├──C──▶ Codex ──H/Esc/BACK──▶ Title                               │
   ├──S──▶ Settings (BACK returns to the Title)                      │
-  └──?──▶ How to Play (Esc/H returns to the Title)          paused run:
+  └──?──▶ How to Play (Esc/H returns to the Title)                  │
+            └──CODEX──▶ Codex (BACK returns to How to Play)  paused run:
                             Game ──P / ▮▮──▶ Pause menu ──QUIT──▶ Hangar ──H──▶ Title
 ```
 
 - **Title**: `Space`/tap → ship select; `H`/HANGAR → Hangar; `D`/DAILY RUN →
   today's daily run (see below); `T`/STATS → the career stats screen;
+  `C`/CODEX → the codex of everything you've met (see below);
   `S`/SETTINGS → settings; `?`/HOW TO PLAY → the rules screen. The attract-mode
-  game plays behind it all.
+  game plays behind it all — it opens at wave 4 so the demo shows off the v5
+  features fast (the banking ship and hit feedback from frame one, the boss
+  bar on wave 5, M7's enemies from wave 7), and the HUEBREAKER name pulses
+  gently on the menu music's bar grid (steady under Reduced Flashing, and
+  still pulsing with the music muted). Every screen change is a quick fade
+  (under 250 ms, input ignored while it runs), every button lifts on hover
+  and dips on press with a soft UI click (mute + SFX volume apply), and the
+  keyboard cursor's target is ringed (Hangar rows, Ship Select cards).
 - **Ship Select**: `←→`/`AD` or tap picks a ship, `Space`/`Enter`/START
   equips and flies it; `Esc`/`P`/BACK returns to the Title.
 - **Game**: `P` (or the touch ▮▮ button) opens the **pause menu**.
@@ -81,8 +95,10 @@ Title ──Space / tap──▶ Ship Select ──START──▶ Game ──run
   BEST CHAIN ×N — SHIP` plus the page address, via the system share sheet
   when available, else copied to the clipboard (COPIED! toast), else shown
   in a selectable box to copy by hand. A new
-  high score **counts its score up** with a gold particle shimmer and a
-  **NEW BEST!** flare (the shimmer and flourish respect Reduced Flashing).
+  high score **counts its score up** with a warm sting chime, a gold particle
+  shimmer and one soft gold bloom behind a **NEW BEST!** flare (the shimmer,
+  bloom and flourish respect Reduced Flashing; the sting obeys mute/sliders
+  like every sound).
 - **Hangar**: `Enter`/LAUNCH flies the equipped ship; `H`/`Esc`/BACK returns
   to the Title.
 
@@ -90,17 +106,22 @@ Title ──Space / tap──▶ Ship Select ──START──▶ Game ──run
 
 Every 5th wave (5, 10, 15, 20, …) is a **boss wave**: the formation is
 replaced by a boss that appears behind a 2.6 s red "⚠ WARNING" card — the
-card names the boss (TWIN GATE, THE WARDEN, HIVE QUEEN, with a loop number
-like "HIVE QUEEN II" from wave 20 on) and a one-line hint on how to beat it
-— which then flies in and holds the top third of the screen while it sways
-side-to-side. A
-segmented health bar pinned under the HUD shows the boss's total hp across
-its parts, each segment colored by part. Every attack is telegraphed with a
-400 ms flash before it fires, and every shot obeys the fair-fire rules
-(above the fire line, aimed shots inside the 60° cone).
+card names the boss (with a loop number like "HIVE QUEEN II" from wave 45
+on) and a one-line hint on how to beat it — which then flies in and holds
+the top third of the screen while it sways side-to-side. A segmented
+health bar pinned under the HUD shows the boss's total hp across its
+parts, each segment colored by part, with the boss NAME above it and a
+**pip at each of its three phase boundaries**: crossing a phase starts a
+short **beat** — the boss glows, roars, clears its own bullets (nothing
+spawns for ~600 ms) and the bar's next section lights up. Every attack is
+telegraphed with a 400 ms flash before it fires, and every shot obeys the
+fair-fire rules (above the fire line, aimed shots inside the 60° cone).
 
-Bosses rotate **Twin Gate → Warden → Hive Queen** and each loop of the
-rotation adds **+30% hp** (wave 20 is loop 2's Twin Gate at ×1.3).
+Bosses rotate **Twin Gate (5) → Warden (10) → Hive Queen (15) → Eclipse
+(20) → The Loom (25) → Mirror Sentinel (30) → Coil Serpent (35) → The
+Conductor (40)** — eight bosses, and the loop starts at **wave 45** ("TWIN
+GATE II"). Each completed loop adds **+60% hp** (wave 45 is loop 2's Twin
+Gate at ×1.6).
 
 - **Twin Gate** (wave 5): two pylons — left **magenta** 12 hp, right
   **cyan** 12 hp — flank a 20 hp core that is **invulnerable** (attacks on
@@ -124,9 +145,45 @@ rotation adds **+30% hp** (wave 20 is loop 2's Twin Gate at ×1.3).
   core **swaps hue every 3 s** with a 700 ms white warning flash — re-flip
   or stop damaging. It also **broods splitlings every 6 s** from its orbit
   ports and fires aimed spreads. Kill it for **45 shards + 1000 score**.
+- **Eclipse** (wave 20): **two orbs — magenta and cyan — orbit a shared
+  22 hp core**, and **only the orb in FRONT takes damage**: any-hue shots
+  pass straight through the dimmed back one (the bright, large orb is the
+  target). They **swap every 6 s — 2.5 s once wounded — telegraphed by a
+  600 ms wind-up shimmer** and the incoming orb brightening. The front orb
+  fires aimed duel volleys; once the pair is spent a quarter it speeds up
+  and adds a **slow 8-way radial burst**; when the first orb falls the two
+  **MERGE into one flickering core** (hp = the sum of the remaining part
+  hp) firing **alternating-hue pulses**. Kill it for **45 shards + 1000
+  score**.
+- **The Loom** (wave 25): it **stretches threads of slow bullets across the
+  field in both hues** (four curtains, magenta/cyan, drifting down). A
+  **matching shot cuts a thread** and snaps its whole line open — a wrong
+  hue passes through. **Three cut threads expose the 26 hp core** (any hue
+  hurts it); cut threads **re-grow 6 s** after their cut. The 10 hp frame
+  is only ever hurt by cuts (1 hp each) — when it falls the loom enrages
+  and a slow radial joins its aimed pulses and telegraphed shuttle runs.
+  Kill it for **50 shards + 1100 score**.
+- **Mirror Sentinel** (wave 30): a **crystal shield** (12 hp) rides in
+  front of a **24 hp gem core** — and it is the hue rule's one honest
+  exception: a **wrong-hue shot does not pass through, it REFLECTS** back
+  down at you as a **slow bullet** you can still step around. **Matching
+  shots crack the shield**, whose **hue changes on a 700 ms telegraph**
+  (the rim glows the incoming hue first) — faster once cracked. When the
+  shield falls the core is **exposed to any hue**. Kill it for **55
+  shards + 1200 score**.
+- **Coil Serpent** (wave 35): a **seven-segment body** (4 hp each,
+  alternating hues) **winds across the upper field on a sine coil** — the
+  **head (16 hp) is the weak point and only takes damage once the segment
+  directly behind it is broken**, and the serpent **speeds up as it
+  shortens**. Kill it for **60 shards + 1300 score**.
+- **The Conductor** (40) is in: it fights with the eight-boss rotation,
+  the shared health-bar/phase system and the v5-M8 payout (65 shards);
+  its bar-line metronome behavior lands in the rest of M8.
 
-Debug: `?wave=5` (or 10, 15, …) lands directly on a boss; combine with
-`?holdcard=1` to hold the WARNING card on screen.
+Debug: `?wave=5` (or 10, 15, …) lands directly on a boss, or
+`?boss=<key>` starts the run at a boss's own wave (`twin`, `warden`,
+`queen`, `eclipse`, `loom`, `mirror`, `coil`, `conductor`);
+combine with `?holdcard=1` to hold the WARNING card on screen.
 
 ### Endless variety (sectors, formations, dive patterns, modifiers)
 
@@ -251,7 +308,10 @@ run's track follows the journey:
   quiet code-drawn background motif (wisps, petals, grid+bubbles, heat
   bands) behind the starfield.
 - **A theme per boss** — TWIN GATE ("Gatekeeper", 148), THE WARDEN ("Iron
-  Choir", 152), HIVE QUEEN ("Queen's Swarm", 156), with a **warning sting**
+  Choir", 152), HIVE QUEEN ("Queen's Swarm", 156), ECLIPSE ("Twin
+  Umbra", 144), THE LOOM ("Warp Bound", 150), MIRROR SENTINEL ("Silver
+  Answer", 128) and COIL SERPENT ("Copper Coil", 158), each a full
+  64-bar arrangement, with a **warning sting**
   on the ⚠ card and a **victory sting** when the boss dies.
 - **Stings** for wave clear, a new best score and game over, always in the
   key of whatever is playing.
@@ -308,6 +368,11 @@ cards, WAVE card) and the demo autopilot uses it too, when a diver closes in.
 | **Wasp** | **Hue Burst** | 12-shot fan alternating magenta/cyan | 10 s |
 | **Bulwark** | **Aegis Wall** | 4 s invulnerable (shield ring up) | 12 s |
 | **Prism** | **Hue Pulse** | nova dealing 2 damage to ALL current-hue enemies | 9 s |
+| **Lancet** | **Overcharge** | 3 s of DOUBLE damage | 18 s |
+| **Moth** | **Flare** | a decoy that pulls the next DIVES toward it for 3 s | 16 s |
+| **Anvil** | **Quake** | shockwave: the formation is knocked back UP, divers stunned 1.5 s | 20 s |
+| **Echo** | **Rewind** | snap back to where you were 2 s ago | 14 s |
+| **Halo** | **Hue Nova** | nearby enemy bullets BECOME SHARDS that fly to you | 18 s |
 
 The Hangar's permanent **Coolant** track (2 tiers) shortens every ability's
 coldown by 15% / 30%. The e2e tests fast-forward a cooldown with the
@@ -317,7 +382,9 @@ in-scene `debugAbilityRecharge()` method (it just stamps
 ### Choosing a ship
 
 Pressing **Space** (or tapping) on the Title opens the **ship select** screen
-before every fresh run. All four ships are shown with their stats (speed,
+before every fresh run. All ships are shown — PAGED four per page (v5-M9:
+**‹ ›** or the arrows walk all of them and the page follows; tap **‹ ›** or a
+ship card on touch) — with their stats (speed,
 lives, fire rate as bars), a description and a price; **← →** or **A D** (or
 tap **‹ ›** / tap a ship) moves the highlight and **Space / Enter** (or tap
 **START**) equips and starts the run with the highlighted ship. Locked ships
@@ -338,8 +405,10 @@ cursored item; **Enter** (or the **LAUNCH** button) starts a run with the
 equipped ship; **H**/**Esc** (or **BACK**) returns to the Title. On touch, a
 tap on any item buys/equips it directly and every target is ≥44 px.
 
-- **Ships** — unlock (BUY) and equip the four ships with shards; a fresh
-  unlock is equipped immediately. LAUNCH flies the equipped ship.
+- **Ships** — unlock (BUY) and equip the ships with shards (nine pages
+  included, v5-M9; the SHIPS tab pages four rows at a time — **‹ ›**, the
+  cursor or **PageUp/PageDown**); a fresh unlock is equipped immediately.
+  LAUNCH flies the equipped ship.
 - **Upgrades** — the five permanent tracks (data in `src/logic/shop.js`):
   **Hull** (+1 starting life per tier — the run starts with
   `ship.lives + tier`), **Precision** (+8% fire rate per tier, folded into
@@ -364,6 +433,11 @@ The roster (data in `src/logic/ships.js`):
 | **Wasp** | 100 ◆ | Narrow dart, tiny hitbox (0.6×). Fast (350) and fragile (2 lives), 160 ms shots. |
 | **Bulwark** | 250 ◆ | Wide hexagonal hull (bigger hitbox, 1.2×). Slow (190) but 4 lives **and starts each wave with an Aegis shield charge**. |
 | **Prism** | 400 ◆ | Two-tone diamond. Its gun **alternates magenta/cyan shot by shot** regardless of your hue — the flip key is decorative for its gun (the HUD shows an `ALT` tag). |
+| **Lancet** | 600 ◆ | Long needle. Slow, hard-hitting: **2 damage per shot, and every shot pierces ONE enemy**. Ability: OVERCHARGE. |
+| **Moth** | 800 ◆ | Twin-antenna hull. **Diagonal side guns every volley plus a weak forward shot at half cadence**. Ability: FLARE — a decoy the divers chase. |
+| **Anvil** | 1000 ◆ | Heavy slab. **Slow 2-damage shells** (bigger, slower bolts), 4 lives. Ability: QUAKE — a shockwave that knocks the formation back up and stuns divers. |
+| **Echo** | 1300 ◆ | Layered chevrons. **Every 4th volley repeats 150 ms later as a translucent GHOST VOLLEY** that damages and chains like the real one. Ability: REWIND — snap back to where you were 2 s ago (a position ring buffer watches your path). |
+| **Halo** | 1600 ◆ | Ring-and-dots hull flown with **two orbiting satellites, each of which blocks ONE enemy bullet then recharges 6 s later** (individually). Ability: HUE NOVA — nearby enemy bullets convert to shard pickups that scatter to you. |
 
 From wave 2 on, the formation mixes a widening roster — shape and behavior
 go together (data in `src/logic/enemyTypes.js`): **triangles** are basic
@@ -376,11 +450,21 @@ Flinkers that flip hue every 2.5 s (a glow swells just before each flip);
 **ringed hexagons** are Guardians whose 2-hp shield soaks hits first and
 whose linked row-neighbor takes NO damage until the Guardian dies (follow
 the link line); **wide triangles** are Miners that hover high and drop hue
-carrying **mines** — shoot a mine in ITS hue to pop it, any other hue (and
-every Phase Rounds chip) passes through. From wave 10, 12% of spawns roll
+carrying **mines** — shoot a mine in ITS hue to pop it, any other hue
+passes through. Four more arrive from wave 7 (data in
+`src/logic/v5enemies.js`): **ringed orbs** fly in MAGENTA+CYAN **Binaries**
+joined by a thin beam — kill both within 1.5 s or the dead one REBUILDS at
+1 hp; **hex shells** are slow **Bastions** whose shell hue soaks hits (like
+a Guardian shield) over a core in the other hue, so you must flip hue
+mid-kill; **thin darts** are **Lancers** that park, draw a 0.5 s LINE
+TELEGRAPH and charge along it at ~3× cruise speed — see the line, get off
+it; and **broad moths** are **Weavers** that fire slow sine-wave bullet
+curtains that ALWAYS leave a gap you fit through (drift with it). From
+wave 8, elite spawns ramp from 12% to 30% (by wave 30):
 **Elites**: a pulsing white outline, double hp, double points, +50% drop
 chance and +2 shard value. Kills score by type (10 / 25 / 40 / 15 / 20 / 5 /
-30 / 45 / 35 points, elites ×2); the high score is kept locally.
+30 / 45 / 35 / 30 / 50 / 20 / 35 points, elites ×2); the high score is kept
+locally.
 
 | Key | Action |
 | --- | --- |
@@ -397,6 +481,8 @@ chance and +2 shard value. Kills score by type (10 / 25 / 40 / 15 / 20 / 5 /
 | `S` | Share the run (from Game Over; on the Title `S` is Settings) |
 | `D` | Start today's DAILY run (from the Title) |
 | `T` | Open the STATS screen (from the Title); replay the tutorial on the How-to-play screen |
+| `C` | Open the CODEX screen (from the Title and the How-to-play screen) |
+| `←` `→` / `↑` `↓` | On the CODEX: walk the entries (pages follow) / flip pages; `‹` `›` taps and a drag flick page on touch |
 | `S` | Settings (from the Title) |
 | `?` | How-to-play screen (from the Title) |
 
@@ -424,7 +510,7 @@ replaced by a seeded draw of an unowned one, so no mission repeats until the
 whole pool has been cycled.
 
 **Daily run.** Press **D** (or tap **DAILY RUN**) on the Title — or load
-`?daily=1` — to fly **today's fixed ship** (one of the four hulls, chosen by
+`?daily=1` — to fly **today's fixed ship** (one of the hulls, chosen by
 day of year; every hull counts as owned for the daily, nothing is equipped or
 unlocked). Ship select is skipped; retry from Game Over re-flies the same
 daily. A daily's score never touches the global high score — it competes
@@ -440,16 +526,37 @@ bosses beaten (one row per boss of the rotation), favourite ship (most-played
 hull) and best hue chain. `H`/`Esc`/BACK returns to the Title. The numbers
 live in the save's `stats` block and are folded in at every run end.
 
+**Codex screen.** Press **C** (or tap **CODEX**) on the Title — or the
+CODEX button on How to Play — to open the catalog of everything you've met
+(`src/scenes/Codex.js`, rules in `src/logic/codex.js`): every enemy type
+(including the M7 four), the elite, all eight bosses and the four wave
+modifiers, six per page (`←` `→`/`AD` walk, `↑` `↓` page, `‹` `›` taps or a
+drag flick on touch). Entries you haven't met are darkened silhouettes
+named **???**; met ones show their colors, name, the one line on how to beat
+them and your kill count — bosses also show your **best kill time**. Kill
+counts ride the save's `kills` map (folded in at every run end); beaten
+bosses and seen modifiers are recorded the moment they happen
+(`metBosses`/`metModifiers`/`bossBestTimes`). `H`/`Esc`/BACK returns.
+
 ### Upgrade cards
 
 Every time you clear a formation the world freezes and **3 upgrade cards**
 appear — pick one to continue into the next wave. Cards show a name, a
 rarity (COMMON grey, RARE cyan, EPIC magenta), a **Lv** badge when you already
 own the upgrade (the line below shows the NEXT level's numbers) and a one-line
-effect; the pool lives in `src/logic/upgrades.js` (37 cards, weighted
-60/30/10, levels 0–III) and derived stats in `src/logic/runEffects.js`.
+effect; the pool lives in `src/logic/upgrades.js` (43 cards — 39 base +
+4 evolutions, weighted 60/30/10, levels 0–III), derived stats in
+`src/logic/runEffects.js` and the flip-reward upgrades (v5-M4:
+**Chromatic Mark**, **Flip Charge**, **Rhythm**, **Parry**, **Overflow**,
+**Chain Arc**, **Second Wind** — math in `src/logic/flipUpgrades.js`).
 Picking a card whose two halves both sit at III offers its **EVOLVED** card
-instead (gold frame). **Cursed cards** (☠, red panel) carry a big upside and a
+instead (gold frame). Wrong-hue shots **never** deal damage: with
+**Chromatic Mark** a wrong-hue hit leaves a mark (hue-coloured pips) and
+your next MATCHING hit deals +1 per mark — and the **Hue Storm** evolution
+(chromaticMark + novaFlip) makes flipping detonate every mark on screen.
+On a TOUCH run the move-speed-only cards (Thrust) never appear in a draft
+or the card shop — the ship goes straight to the finger.
+**Cursed cards** (☠, red panel) carry a big upside and a
 permanent downside line. Pick with **`1` `2` `3`** directly, or move the
 highlight with **arrows / `A` `D`** and confirm with **`Space` / `Enter`**;
 on touch, **tap a card**. The card screen doubles as a small shop: **`R`**
@@ -531,12 +638,20 @@ Then open <http://localhost:8080>.
   playing itself on autopilot (used for screenshots). The Title screen runs
   its own attract-mode backdrop internally; it doesn't need this flag.
 - `?scene=<Key>` — start directly in a scene: `Title`, `ShipSelect`, `Hangar`,
-  `Game`, `GameOver`, `Stats`, `Settings` or `HowTo` (case-insensitive). Settings and
+  `Game`, `GameOver`, `Stats`, `Settings`, `HowTo` or `Codex`
+  (case-insensitive). Settings and
   HowTo are overlay scenes normally reached from the Title or the pause menu;
   booted directly, their BACK falls through to the Title.
 - `?pauseat=<ms>` — debug seam: auto-pause the Game once at that scene time.
 - `?wave=N` — start the Game at wave N (clamped to 1..999). Multiples of 5
   from wave 5 on are boss waves (see "Boss waves" below).
+- `?bosses=N` — debug seam: seed the run's bosses-passed counter at N
+  (clamped to 0..99), so the next boss fight scales as if the run had
+  already passed N bosses (e.g. `?scene=Game&wave=15&bosses=2`).
+- `?boss=<key>` — debug seam (v5-M8): start the run AT a boss's rotation
+  wave — keys `twin` (5), `warden` (10), `queen` (15), `eclipse` (20),
+  `loom` (25), `mirror` (30), `coil` (35), `conductor` (40). Wins over
+  `?wave=` when both are present; unknown keys are ignored.
 - `?holdcard=1` — debug seam: stretch the WAVE / "⚠ WARNING" intro card to
   8 s so the frozen-world intro can be screenshotted or asserted on.
 - `?seed=N` — deterministic randomness: gameplay randomness (enemy hue
@@ -571,8 +686,9 @@ Then open <http://localhost:8080>.
 - `?shards=N` — debug seam: spawn N shard pickups (clamped to 1..40) in a row
   across the mid-screen at Game start, for shard screenshots without killing
   anything.
-- `?ship=<id>` — start the Game with that ship (`whisper`, `wasp`, `bulwark`
-  or `prism`; unknown ids fall back to the save's equipped ship). Boots the
+- `?ship=<id>` — start the Game with that ship (`whisper`, `wasp`, `bulwark`,
+  `prism`, `lancet`, `moth`, `anvil`, `echo` or `halo`; unknown ids fall back
+  to the save's equipped ship). Boots the
   run directly, skipping ship select — used by the e2e specs and ship
   screenshots, e.g. `?scene=Game&ship=prism`. Without it, a run started from
   ship select (or from a Game Over retry) flies the save's equipped ship;
@@ -620,6 +736,12 @@ progress and the completed list), **`dailyBests`** (up to seven dated
 daily-run records), **`tutorialDone`** (v3-M11) and **settings** — sfx
 volume, music volume, **`shakeStrength`** (0–100, v3-M11), **`colorblind`**
 and **`reducedFlash`** (both default off, v3-M11).
+The v5-M14 codex fields ride the same format with per-field defaults: the
+beaten-boss list (**`metBosses`**, like `metEnemies`), the wave modifiers
+seen (**`metModifiers`**), the lifetime kill counts per enemy id
+(**`kills`**, folded in from every run's kill tallies at each run end) and
+the best boss kill time in seconds per boss id (**`bossBestTimes`**, absent
+= never beaten, recorded the moment a boss fight is won).
 The Hangar's purchases (and ship/cosmetic equips) are saved immediately via
 the pure transitions in `src/logic/hangar.js`.
 The save is stamped with a `version` number; saves from an older version are

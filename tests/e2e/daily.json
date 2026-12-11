@@ -12,8 +12,8 @@
     "expectScene": "Game"
    },
    {
-    "name": "the run is flagged daily and flies today's hull (dayOfYear % 4 of the roster)",
-    "eval": "(() => { const g = window.game.scene.getScene('Game'); const d = new Date(); const y = d.getFullYear(); const doy = Math.round((Date.UTC(y, d.getMonth(), d.getDate()) - Date.UTC(y, 0, 1)) / 86400000) + 1; const ships = ['whisper', 'wasp', 'bulwark', 'prism']; return { daily: g.daily, shipOk: g.shipId === ships[doy % 4] }; })()",
+    "name": "the run is flagged daily and flies today's hull (dayOfYear % SHIPS.length of the roster \u2014 v5-M9)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const d = new Date(); const y = d.getFullYear(); const doy = Math.round((Date.UTC(y, d.getMonth(), d.getDate()) - Date.UTC(y, 0, 1)) / 86400000) + 1; const ships = ['whisper', 'wasp', 'bulwark', 'prism', 'lancet', 'moth', 'anvil', 'echo', 'halo']; return { daily: g.daily, shipOk: g.shipId === ships[doy % ships.length] }; })()",
     "expect": {
      "equals": {
       "daily": true,
@@ -31,6 +31,10 @@
    {
     "waitForScene": "GameOver",
     "timeout": 6000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
    },
    {
     "name": "GameOver shows the DAILY BEST line, not the global one",
@@ -75,6 +79,10 @@
     "timeout": 6000
    },
    {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
     "name": "the record for the day stands at the previous best",
     "eval": "window.game.scene.getScene('GameOver').highText.text",
     "expect": {
@@ -93,6 +101,10 @@
     "timeout": 4000
    },
    {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
     "wait": 600
    },
    {
@@ -104,6 +116,10 @@
    {
     "waitForScene": "GameOver",
     "timeout": 6000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
    },
    {
     "eval": "(() => { const go = window.game.scene.getScene('GameOver'); const s = JSON.parse(localStorage.getItem('huebreaker.save.v2')); const d = new Date(); const key = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); return [go.highText.text.includes('DAILY BEST 1500'), s.dailyBests[key], s.highScore, s.stats.runs]; })()",
@@ -138,6 +154,10 @@
     "timeout": 6000
    },
    {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
     "eval": "window.localStorage.setItem('__dailyHues', window.game.scene.getScene('Game').enemies.aliveTargets().map((t) => t.hue).join(',')); window.localStorage.getItem('__dailyHues').length > 0",
     "expect": {
      "equals": true
@@ -146,6 +166,10 @@
    {
     "waitFor": "window.game.scene.getScene('Game').diveLog.length >= 2",
     "timeout": 30000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
    },
    {
     "eval": "window.localStorage.setItem('__dailyDives', JSON.stringify(window.game.scene.getScene('Game').diveLog.slice(0, 2))); true",
@@ -164,6 +188,10 @@
     "timeout": 6000
    },
    {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
     "name": "second boot: identical formation hues",
     "eval": "window.game.scene.getScene('Game').enemies.aliveTargets().map((t) => t.hue).join(',') === window.localStorage.getItem('__dailyHues')",
     "expect": {
@@ -173,6 +201,10 @@
    {
     "waitFor": "window.game.scene.getScene('Game').diveLog.length >= 2",
     "timeout": 30000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
    },
    {
     "name": "second boot: identical first dive gaps/durations/patterns (pure rng draws)",
@@ -199,6 +231,10 @@
     "timeout": 6000
    },
    {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
     "eval": "window.localStorage.setItem('__seededHues', window.game.scene.getScene('Game').enemies.aliveTargets().map((t) => t.hue).join(',')); true",
     "expect": {
      "equals": true
@@ -216,6 +252,10 @@
     "timeout": 6000
    },
    {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
     "eval": "window.game.scene.getScene('Game').enemies.aliveTargets().map((t) => t.hue).join(',') !== window.localStorage.getItem('__seededHues')",
     "expect": {
      "equals": true
@@ -231,6 +271,10 @@
    {
     "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) > 0",
     "timeout": 6000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
    },
    {
     "eval": "window.game.scene.getScene('Game').enemies.aliveTargets().map((t) => t.hue).join(',') === window.localStorage.getItem('__seededHues')",
@@ -262,7 +306,11 @@
     "timeout": 3000
    },
    {
-    "eval": "(() => { const g = window.game.scene.getScene('Game'); const d = new Date(); const y = d.getFullYear(); const doy = Math.round((Date.UTC(y, d.getMonth(), d.getDate()) - Date.UTC(y, 0, 1)) / 86400000) + 1; const ships = ['whisper', 'wasp', 'bulwark', 'prism']; return { daily: g.daily, shipOk: g.shipId === ships[doy % 4] }; })()",
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const d = new Date(); const y = d.getFullYear(); const doy = Math.round((Date.UTC(y, d.getMonth(), d.getDate()) - Date.UTC(y, 0, 1)) / 86400000) + 1; const ships = ['whisper', 'wasp', 'bulwark', 'prism', 'lancet', 'moth', 'anvil', 'echo', 'halo']; return { daily: g.daily, shipOk: g.shipId === ships[doy % ships.length] }; })()",
     "expect": {
      "equals": {
       "daily": true,
@@ -317,6 +365,10 @@
     "timeout": 3000
    },
    {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
     "eval": "(() => { const g = window.game.scene.getScene('Game'); return g.daily; })()",
     "expect": {
      "equals": true
@@ -344,6 +396,10 @@
     "timeout": 4000
    },
    {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
     "name": "the run IS a daily",
     "eval": "window.game.scene.getScene('Game').daily === true",
     "expect": {
@@ -362,6 +418,10 @@
     "timeout": 6000
    },
    {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
     "name": "this GameOver IS the daily one",
     "eval": "window.game.scene.getScene('GameOver').isDaily === true",
     "expect": {
@@ -377,12 +437,20 @@
     "timeout": 4000
    },
    {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
     "name": "Escape back to the Title",
     "press": "Escape"
    },
    {
     "waitForScene": "Title",
     "timeout": 4000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
    },
    {
     "wait": 700
@@ -396,11 +464,19 @@
     "timeout": 4000
    },
    {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
     "press": "Space"
    },
    {
     "waitForScene": "Game",
     "timeout": 4000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
    },
    {
     "wait": 600
@@ -424,6 +500,10 @@
     "timeout": 6000
    },
    {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
     "name": "this GameOver is NOT daily (pre-fix: the reused scene still had isDaily true from the daily run)",
     "eval": "(() => { const go = window.game.scene.getScene('GameOver'); return [go.isDaily === false, !go.highText.text.includes('DAILY BEST')]; })()",
     "expect": {
@@ -444,6 +524,10 @@
    {
     "waitForScene": "Game",
     "timeout": 4000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
    },
    {
     "wait": 600

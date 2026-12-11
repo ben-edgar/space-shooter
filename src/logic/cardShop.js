@@ -52,15 +52,18 @@ export function canLock(shards) {
  * @param {number} [opts.wave=0] current wave (rarity curve)
  * @param {() => number} [opts.rng=Math.random] the card-rng channel
  * @param {number} [opts.count=3]
+ * @param {boolean} [opts.touch=false] v5-M4: touch run — speedOnly cards
+ *        (Thrust) stay out of the redrawn draft for the whole run
  * @returns {{cards: object[], shards: number, usesInRun: number,
  *            cost: number}|null}
  */
 export function applyReroll({
   shards, usesInRun = 0, stacks = {}, wave = 0, rng = Math.random, count = 3,
+  touch = false,
 } = {}) {
   const cost = rerollCost(usesInRun);
   if (!canReroll(shards, usesInRun)) return null;
-  const cards = draftUpgrades({ count, stacks, wave, rng });
+  const cards = draftUpgrades({ count, stacks, wave, rng, touch });
   if (cards.length === 0) return null;
   return {
     cards,
@@ -98,15 +101,17 @@ export function applyLock({ cards, index, shards } = {}) {
  * @param {number} [opts.wave=0]
  * @param {() => number} [opts.rng=Math.random]
  * @param {number} [opts.count=3]
+ * @param {boolean} [opts.touch=false] v5-M4: touch run — the refill draft
+ *        keeps speedOnly cards out
  * @returns {object[]} `count` distinct cards, locked one first
  */
 export function carryLockedCard({
-  lockedId, stacks = {}, wave = 0, rng = Math.random, count = 3,
+  lockedId, stacks = {}, wave = 0, rng = Math.random, count = 3, touch = false,
 } = {}) {
   const locked = cardFor(lockedId, stacks);
   const rest = locked
-    ? draftUpgrades({ count, stacks, wave, rng }).filter((c) => c.id !== lockedId)
-    : draftUpgrades({ count, stacks, wave, rng });
+    ? draftUpgrades({ count, stacks, wave, rng, touch }).filter((c) => c.id !== lockedId)
+    : draftUpgrades({ count, stacks, wave, rng, touch });
   const cards = locked ? [locked, ...rest] : rest;
   return cards.slice(0, count);
 }

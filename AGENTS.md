@@ -44,6 +44,17 @@ Keep `window.game` (the Phaser game) exposed; the test tools rely on it.
 ## Commands
 
 - Unit tests: `node --test tests/` (Node's built-in runner, no packages).
+  Fast (under a second): run all of them whenever you test.
+- Related e2e specs: `node scripts/related-specs.mjs --since <ref>` prints the
+  specs related to what changed since `<ref>` (plus uncommitted files), with
+  the reason for each on stderr, ready to pass to play.mjs:
+  `node scripts/play.mjs $(node scripts/related-specs.mjs --since abc123)
+  >shots/e2e-related.log 2>&1; tail -1 shots/e2e-related.log`. It's a
+  heuristic: add any other spec you think could be affected. If it prints
+  `FULL SUITE RECOMMENDED`, run the full suite instead.
+- The full e2e suite (`tests/e2e/*.json`) takes 20+ minutes. pi kills a bash
+  call with no `timeout` after 900 s, so always pass `"timeout": 3600` when
+  you run it.
 - Always redirect long test output to a log file and grep/read it instead of
   scrolling or re-running, e.g. `node scripts/play.mjs tests/e2e/*.json
   >shots/e2e.log 2>&1; tail -1 shots/e2e.log` then
@@ -74,6 +85,28 @@ Keep `window.game` (the Phaser game) exposed; the test tools rely on it.
 `shots/` is ignored by git on purpose. Never `git add` it; screenshots are for
 looking at, not committing.
 
+## Saves are sacred (backward compatibility)
+
+Players' shards, unlocks and settings live in their browser's localStorage
+under `huebreaker.save.v2` (`src/logic/save.js`), and every version on the
+website shares that key. Each new version must load every older save with
+nothing lost: shards, high score, unlocked and equipped ships, permanent
+upgrade tiers, cosmetics, settings, stats, missions and daily bests.
+
+- Never change `SAVE_KEY`. Never rename or remove an id that a save stores
+  (ships, perm tracks, cosmetics, bosses, enemy types, missions), and never
+  lower a perm track's `maxTier`: `sanitize` drops unknown ids and clamps
+  tiers, so a rename silently deletes something the player paid for. To
+  retire something, keep its id loadable, or refund its shards in a migration.
+- New fields ride the current format with per-field defaults (the v3/v4
+  pattern). Bump `SAVE_VERSION` only when an existing field changes meaning,
+  and then add a `migrateVn` with unit tests.
+- `tests/saveCompat.test.js` loads `tests/fixtures/save-v4.json`, a populated
+  save exactly as the live v4 game writes it. It must pass at every commit.
+  Never edit the fixture or weaken that test to make it pass; fix the loader.
+- An older version that loads a newer save must not overwrite it (`saveGame`
+  refuses to write over a higher version). Keep it that way.
+
 ## URL options (keep them working, add more as needed)
 
 - `?demo=1`: the game plays itself, like an arcade attract mode. Used for
@@ -90,8 +123,19 @@ looking at, not committing.
    has a `tests/e2e/` spec that actually presses it and checks the result. Last
    time a "press Space to start" screen shipped where Space did nothing, because
    nothing pressed it. A screenshot is not an input test.
-3. The whole suite passes: `node --test tests/` and
-   `node scripts/play.mjs tests/e2e/*.json`.
+3. Tests pass at the right scope. The full e2e suite is too slow to run after
+   every change, so:
+   - **Every milestone commit:** all unit tests (`node --test tests/`) plus the
+     related e2e specs (see Commands): every spec the milestone added or
+     changed, everything `related-specs.mjs` picks, and any other spec that
+     could even possibly be affected. When in doubt, include it.
+   - **The full suite** (`node --test tests/` and
+     `node scripts/play.mjs tests/e2e/*.json`) runs when `related-specs.mjs`
+     says `FULL SUITE RECOMMENDED`, at the orchestrator's checkpoints (after
+     every third milestone), and in Final QA before the pull request. Fix a
+     checkpoint failure before the next milestone starts.
+   - Workers run the related specs; the orchestrator runs checkpoints and the
+     final suite. Reviewers don't run the full suite.
    If a change breaks an existing test or spec, change the test only when the
    behavior was meant to change (e.g. a new screen size or save format), and keep
    what it checks. Never delete or weaken a check just to make it pass.

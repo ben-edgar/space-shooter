@@ -166,3 +166,55 @@ test('visual viewport larger than the window on ONE axis only is capped per axis
   const r = visibleViewport(win, vv, null);
   assert.deepEqual(r, { width: 390, height: 400, top: 0, left: 0 });
 });
+
+// --- v5-M2i: a pinch-zoomed / panned same-origin parent -------------------------
+
+test('framed parent that wins the intersection also brings its OFFSETS (zoomed + panned)', () => {
+  // The frame fills the parent document, so its own window matches the
+  // parent's document size; the zoomed parent SHOWS less than that.
+  const win = { innerWidth: 1200, innerHeight: 900 };
+  const vv = { width: 1200, height: 900, offsetTop: 0, offsetLeft: 0 };
+  // Parent zoomed in and panned: its visible slice is smaller AND starts
+  // away from the document origin.
+  const parent = {
+    innerWidth: 1200, innerHeight: 900,
+    visualViewport: { width: 800, height: 600, offsetTop: 120, offsetLeft: 200 },
+  };
+  const r = visibleViewport(win, vv, parent);
+  assert.deepEqual(r, { width: 800, height: 600, top: 120, left: 200 },
+    'the shell must sit at the PARENT visible area, not the frame (0,0)');
+});
+
+test('framed parent that wins keeps hostile parent offsets out (treated as absent → 0)', () => {
+  const win = { innerWidth: 1200, innerHeight: 900 };
+  const vv = { width: 1200, height: 900, offsetTop: 0, offsetLeft: 0 };
+  const parent = {
+    innerWidth: 1200, innerHeight: 900,
+    visualViewport: { width: 800, height: 600, offsetTop: -50, offsetLeft: NaN },
+  };
+  const r = visibleViewport(win, vv, parent);
+  assert.deepEqual(r, { width: 800, height: 600, top: 0, left: 0 });
+});
+
+test('framed parent NOT smaller in both axes keeps the frame\'s own offsets', () => {
+  const win = { innerWidth: 390, innerHeight: 844 };
+  const vv = { width: 390, height: 844, offsetTop: 0, offsetLeft: 0 };
+  const parent = {
+    innerWidth: 1200, innerHeight: 900,
+    visualViewport: { width: 1100, height: 880, offsetTop: 300, offsetLeft: 300 },
+  };
+  const r = visibleViewport(win, vv, parent);
+  assert.deepEqual(r, { width: 390, height: 844, top: 0, left: 0 });
+});
+
+test('cross-origin parent (property read throws) falls back quietly', () => {
+  const win = { innerWidth: 390, innerHeight: 844 };
+  const vv = { width: 390, height: 700, offsetTop: 10, offsetLeft: 5 };
+  const hostileParent = {
+    get innerWidth() { throw new Error('SecurityError'); },
+    get innerHeight() { throw new Error('SecurityError'); },
+    get visualViewport() { throw new Error('SecurityError'); },
+  };
+  const r = visibleViewport(win, vv, hostileParent);
+  assert.deepEqual(r, { width: 390, height: 700, top: 10, left: 5 });
+});

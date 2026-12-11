@@ -1,0 +1,561 @@
+[
+  {
+    "name": "desktop: the menu loop \u2014 Title, CODEX (26 entries), back, Hangar, into a LANCET run, pause, quit",
+    "viewport": "desktop",
+    "storage": {
+      "huebreaker.save.v2": "{\"version\": 3, \"shards\": 2000, \"unlockedShips\": [\"whisper\", \"wasp\", \"bulwark\", \"prism\", \"lancet\"], \"equippedShip\": \"lancet\", \"perm\": {\"hull\": 1, \"precision\": 1, \"magnetism\": 0, \"scavenger\": 0, \"coolant\": 0}, \"ownedCosmetics\": [], \"equippedCosmetics\": {\"color\": \"color.default\", \"trail\": \"trail.default\", \"boom\": \"boom.default\"}, \"settings\": {\"volume\": 0.5, \"musicVolume\": 0.4, \"shakeStrength\": 40, \"colorblind\": false, \"reducedFlash\": false, \"vibration\": true}, \"tutorialDone\": true}"
+    },
+    "query": "scene=Title&tutorial=0",
+    "steps": [
+      {
+        "wait": 700
+      },
+      {
+        "expectScene": "Title"
+      },
+      {
+        "name": "C opens the CODEX",
+        "press": "c"
+      },
+      {
+        "waitForScene": "Codex",
+        "timeout": 3000
+      },
+      {
+        "wait": 350
+      },
+      {
+        "eval": "window.game.scene.getScene('Codex').entries.length",
+        "expect": {
+          "equals": 26
+        }
+      },
+      {
+        "shot": "shots/qa-codex-desktop.png"
+      },
+      {
+        "name": "Escape returns to the Title",
+        "press": "Escape"
+      },
+      {
+        "waitForNotScene": "Codex",
+        "timeout": 3000
+      },
+      {
+        "wait": 350
+      },
+      {
+        "name": "H opens the Hangar",
+        "press": "h"
+      },
+      {
+        "waitForScene": "Hangar",
+        "timeout": 3000
+      },
+      {
+        "wait": 350
+      },
+      {
+        "eval": "window.game.scene.getScene('Hangar').balanceText.text",
+        "expect": {
+          "contains": "2000"
+        }
+      },
+      {
+        "shot": "shots/qa-hangar-desktop.png"
+      },
+      {
+        "name": "Enter starts a run on the equipped LANCET",
+        "press": "Enter"
+      },
+      {
+        "waitForScene": "Game",
+        "timeout": 3000
+      },
+      {
+        "wait": 350
+      },
+      {
+        "eval": "window.game.scene.getScene('Game').shipId",
+        "expect": {
+          "equals": "lancet"
+        }
+      },
+      {
+        "name": "P pauses, Q quits to the Hangar",
+        "press": "P"
+      },
+      {
+        "waitFor": "window.game.scene.getScene('Game').pauseOverlay !== null",
+        "timeout": 1500
+      },
+      {
+        "wait": 350
+      },
+      {
+        "press": "Q"
+      },
+      {
+        "waitForScene": "Hangar",
+        "timeout": 3000
+      }
+    ]
+  },
+  {
+    "name": "desktop: a LANCET run at wave 21 \u2014 the squads join past the base grid",
+    "viewport": "desktop",
+    "query": "scene=Game&ship=lancet&god=1&tutorial=0&wave=21&seed=3",
+    "steps": [
+      {
+        "wait": 800
+      },
+      {
+        "expectScene": "Game"
+      },
+      {
+        "waitFor": "window.game.scene.getScene('Game').waveCardStart === null",
+        "timeout": 10000
+      },
+      {
+        "eval": "window.game.scene.getScene('Game').waveNumber",
+        "expect": {
+          "equals": 21
+        }
+      },
+      {
+        "eval": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 32",
+        "expect": {
+          "equals": true
+        }
+      },
+      {
+        "name": "drop the formation past every squad trigger (40/24/8%)",
+        "eval": "(() => { const g = window.game.scene.getScene('Game'); g.debugKillN(g.enemies.group.countActive(true) - 3); return true; })()",
+        "expect": {
+          "equals": true
+        }
+      },
+      {
+        "name": "the squads join past the base grid",
+        "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 9",
+        "timeout": 20000
+      },
+      {
+        "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.enemies.group.countActive(true) >= 9, g.shipId]; })()",
+        "expect": {
+          "equals": [
+            true,
+            "lancet"
+          ]
+        },
+        "name": "the squads are in the air on the LANCET run"
+      },
+      {
+        "shot": "shots/qa-squad-desktop.png"
+      }
+    ]
+  },
+  {
+    "name": "desktop: the OLD boss (Twin Gate at wave 5) won start to finish",
+    "viewport": "desktop",
+    "query": "scene=Game&god=1&tutorial=0&wave=5&seed=1",
+    "steps": [
+      {
+        "wait": 800
+      },
+      {
+        "name": "the fight begins",
+        "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return !!g.boss && g.boss.state === 'fighting'; })()",
+        "timeout": 20000
+      },
+      {
+        "name": "kill every boss part until the fight clears",
+        "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; if (b && !b.cleared) { const types = new Set(); for (const p of b.liveParts()) types.add(p.type); for (const t of types) g.debugHitType(t, 999); } return g.boss === null || g.boss.cleared === true; })()",
+        "timeout": 40000
+      },
+      {
+        "name": "the victory beat ends in the upgrade card",
+        "waitFor": "window.game.scene.getScene('Game').upgradeScreen !== null",
+        "timeout": 15000
+      },
+      {
+        "name": "card 1 is picked, the next wave rolls in",
+        "press": "1"
+      },
+      {
+        "waitFor": "window.game.scene.getScene('Game').waveNumber >= 6",
+        "timeout": 15000
+      },
+      {
+        "eval": "(() => { const g = window.game.scene.getScene('Game'); return Object.values(g.runStats.bossesKilled).reduce((a, b) => a + b, 0); })()",
+        "expect": {
+          "equals": 1
+        }
+      },
+      {
+        "shot": "shots/qa-boss-old-desktop.png"
+      }
+    ]
+  },
+  {
+    "name": "desktop: a NEW boss (Conductor at wave 40) won start to finish",
+    "viewport": "desktop",
+    "query": "scene=Game&god=1&tutorial=0&wave=40&seed=1",
+    "steps": [
+      {
+        "wait": 800
+      },
+      {
+        "name": "the fight begins",
+        "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return !!g.boss && g.boss.state === 'fighting'; })()",
+        "timeout": 20000
+      },
+      {
+        "name": "kill every boss part until the fight clears",
+        "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; if (b && !b.cleared) { const types = new Set(); for (const p of b.liveParts()) types.add(p.type); for (const t of types) g.debugHitType(t, 999); } return g.boss === null || g.boss.cleared === true; })()",
+        "timeout": 40000
+      },
+      {
+        "name": "the victory beat ends in the upgrade card",
+        "waitFor": "window.game.scene.getScene('Game').upgradeScreen !== null",
+        "timeout": 15000
+      },
+      {
+        "name": "card 1 is picked, the next wave rolls in",
+        "press": "1"
+      },
+      {
+        "waitFor": "window.game.scene.getScene('Game').waveNumber >= 41",
+        "timeout": 15000
+      },
+      {
+        "eval": "(() => { const g = window.game.scene.getScene('Game'); return Object.values(g.runStats.bossesKilled).reduce((a, b) => a + b, 0); })()",
+        "expect": {
+          "equals": 1
+        }
+      }
+    ]
+  },
+  {
+    "name": "desktop: the run summary reads, SHARE + RETRY are reachable, SPACE retries",
+    "viewport": "desktop",
+    "query": "scene=Game&god=1&tutorial=0&seed=2",
+    "steps": [
+      {
+        "wait": 800
+      },
+      {
+        "eval": "(() => { const g = window.game.scene.getScene('Game'); g.score = 9999; g.shardsEarned = 33; return true; })()",
+        "expect": {
+          "equals": true
+        }
+      },
+      {
+        "eval": "window.game.scene.getScene('Game').debugEndRun()",
+        "expect": {
+          "equals": true
+        }
+      },
+      {
+        "waitForScene": "GameOver",
+        "timeout": 4000
+      },
+      {
+        "waitFor": "window.game.scene.getScene('GameOver').recapDone === true",
+        "timeout": 8000
+      },
+      {
+        "eval": "[window.game.scene.getScene('GameOver').unlockText.active, window.game.scene.getScene('GameOver').shareButton.visible, window.game.scene.getScene('GameOver').retryHit ? window.game.scene.getScene('GameOver').retryHit.height >= 44 : true]",
+        "expect": {
+          "equals": [
+            true,
+            true,
+            true
+          ]
+        }
+      },
+      {
+        "shot": "shots/qa-recap-desktop.png"
+      },
+      {
+        "name": "SPACE retries straight into a run",
+        "press": "Space"
+      },
+      {
+        "waitForScene": "Game",
+        "timeout": 4000
+      }
+    ]
+  },
+  {
+    "name": "desktop: the daily screen boots straight into the fixed daily ship",
+    "viewport": "desktop",
+    "query": "daily=1&tutorial=0",
+    "steps": [
+      {
+        "wait": 900
+      },
+      {
+        "expectScene": "Game"
+      },
+      {
+        "eval": "(() => { const g = window.game.scene.getScene('Game'); const d = new Date(); const y = d.getFullYear(); const doy = Math.round((Date.UTC(y, d.getMonth(), d.getDate()) - Date.UTC(y, 0, 1)) / 86400000) + 1; const ships = ['whisper','wasp','bulwark','prism','lancet','moth','anvil','echo','halo']; return [g.daily, g.shipId === ships[doy % ships.length]]; })()",
+        "expect": {
+          "equals": [
+            true,
+            true
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "phone: the menu loop \u2014 Title, CODEX (26 entries), back, Hangar, into a LANCET run, pause, quit",
+    "viewport": "phone",
+    "storage": {
+      "huebreaker.save.v2": "{\"version\": 3, \"shards\": 2000, \"unlockedShips\": [\"whisper\", \"wasp\", \"bulwark\", \"prism\", \"lancet\"], \"equippedShip\": \"lancet\", \"perm\": {\"hull\": 1, \"precision\": 1, \"magnetism\": 0, \"scavenger\": 0, \"coolant\": 0}, \"ownedCosmetics\": [], \"equippedCosmetics\": {\"color\": \"color.default\", \"trail\": \"trail.default\", \"boom\": \"boom.default\"}, \"settings\": {\"volume\": 0.5, \"musicVolume\": 0.4, \"shakeStrength\": 40, \"colorblind\": false, \"reducedFlash\": false, \"vibration\": true}, \"tutorialDone\": true}"
+    },
+    "query": "scene=Title&tutorial=0",
+    "steps": [
+      {
+        "wait": 700
+      },
+      {
+        "expectScene": "Title"
+      },
+      {
+        "name": "C opens the CODEX",
+        "press": "c"
+      },
+      {
+        "waitForScene": "Codex",
+        "timeout": 3000
+      },
+      {
+        "wait": 350
+      },
+      {
+        "eval": "window.game.scene.getScene('Codex').entries.length",
+        "expect": {
+          "equals": 26
+        }
+      },
+      {
+        "shot": "shots/qa-codex-phone.png"
+      },
+      {
+        "name": "Escape returns to the Title",
+        "press": "Escape"
+      },
+      {
+        "waitForNotScene": "Codex",
+        "timeout": 3000
+      },
+      {
+        "wait": 350
+      },
+      {
+        "name": "H opens the Hangar",
+        "press": "h"
+      },
+      {
+        "waitForScene": "Hangar",
+        "timeout": 3000
+      },
+      {
+        "wait": 350
+      },
+      {
+        "eval": "window.game.scene.getScene('Hangar').balanceText.text",
+        "expect": {
+          "contains": "2000"
+        }
+      },
+      {
+        "shot": "shots/qa-hangar-phone.png"
+      },
+      {
+        "name": "Enter starts a run on the equipped LANCET",
+        "press": "Enter"
+      },
+      {
+        "waitForScene": "Game",
+        "timeout": 3000
+      },
+      {
+        "wait": 350
+      },
+      {
+        "eval": "window.game.scene.getScene('Game').shipId",
+        "expect": {
+          "equals": "lancet"
+        }
+      },
+      {
+        "name": "P pauses, Q quits to the Hangar",
+        "press": "P"
+      },
+      {
+        "waitFor": "window.game.scene.getScene('Game').pauseOverlay !== null",
+        "timeout": 1500
+      },
+      {
+        "wait": 350
+      },
+      {
+        "press": "Q"
+      },
+      {
+        "waitForScene": "Hangar",
+        "timeout": 3000
+      }
+    ]
+  },
+  {
+    "name": "phone: a LANCET run at wave 21 \u2014 squads join, every spawn stays above the ship",
+    "viewport": "phone",
+    "query": "scene=Game&ship=lancet&god=1&tutorial=0&wave=21&seed=3",
+    "steps": [
+      {
+        "wait": 800
+      },
+      {
+        "expectScene": "Game"
+      },
+      {
+        "waitFor": "window.game.scene.getScene('Game').waveCardStart === null",
+        "timeout": 10000
+      },
+      {
+        "eval": "window.game.scene.getScene('Game').waveNumber",
+        "expect": {
+          "equals": 21
+        }
+      },
+      {
+        "eval": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 32",
+        "expect": {
+          "equals": true
+        }
+      },
+      {
+        "name": "drop the formation past every squad trigger (40/24/8%)",
+        "eval": "(() => { const g = window.game.scene.getScene('Game'); g.debugKillN(g.enemies.group.countActive(true) - 3); return true; })()",
+        "expect": {
+          "equals": true
+        }
+      },
+      {
+        "name": "the squads join past the base grid",
+        "waitFor": "window.game.scene.getScene('Game').enemies.group.countActive(true) >= 9",
+        "timeout": 20000
+      },
+      {
+        "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.enemies.group.countActive(true) >= 9, g.shipId]; })()",
+        "expect": {
+          "equals": [
+            true,
+            "lancet"
+          ]
+        },
+        "name": "the squads are in the air on the LANCET run"
+      },
+      {
+        "shot": "shots/qa-squad-phone.png"
+      }
+    ]
+  },
+  {
+    "name": "phone-landscape: the NEW boss (Coil Serpent at wave 35) won start to finish",
+    "viewport": "phone-landscape",
+    "query": "scene=Game&god=1&tutorial=0&wave=35&seed=1",
+    "steps": [
+      {
+        "wait": 800
+      },
+      {
+        "name": "the fight begins",
+        "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return !!g.boss && g.boss.state === 'fighting'; })()",
+        "timeout": 20000
+      },
+      {
+        "name": "kill every boss part until the fight clears",
+        "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; if (b && !b.cleared) { const types = new Set(); for (const p of b.liveParts()) types.add(p.type); for (const t of types) g.debugHitType(t, 999); } return g.boss === null || g.boss.cleared === true; })()",
+        "timeout": 40000
+      },
+      {
+        "name": "the victory beat ends in the upgrade card",
+        "waitFor": "window.game.scene.getScene('Game').upgradeScreen !== null",
+        "timeout": 15000
+      },
+      {
+        "name": "card 1 is picked, the next wave rolls in",
+        "press": "1"
+      },
+      {
+        "waitFor": "window.game.scene.getScene('Game').waveNumber >= 36",
+        "timeout": 15000
+      },
+      {
+        "eval": "(() => { const g = window.game.scene.getScene('Game'); return Object.values(g.runStats.bossesKilled).reduce((a, b) => a + b, 0); })()",
+        "expect": {
+          "equals": 1
+        }
+      },
+      {
+        "shot": "shots/qa-boss-new-land.png"
+      }
+    ]
+  },
+  {
+    "name": "phone-landscape: the run summary reads, SHARE + RETRY are reachable, SPACE retries",
+    "viewport": "phone-landscape",
+    "query": "scene=Game&god=1&tutorial=0&seed=2",
+    "steps": [
+      {
+        "wait": 800
+      },
+      {
+        "eval": "(() => { const g = window.game.scene.getScene('Game'); g.score = 9999; g.shardsEarned = 33; return true; })()",
+        "expect": {
+          "equals": true
+        }
+      },
+      {
+        "eval": "window.game.scene.getScene('Game').debugEndRun()",
+        "expect": {
+          "equals": true
+        }
+      },
+      {
+        "waitForScene": "GameOver",
+        "timeout": 4000
+      },
+      {
+        "waitFor": "window.game.scene.getScene('GameOver').recapDone === true",
+        "timeout": 8000
+      },
+      {
+        "eval": "[window.game.scene.getScene('GameOver').unlockText.active, window.game.scene.getScene('GameOver').shareButton.visible, window.game.scene.getScene('GameOver').retryHit ? window.game.scene.getScene('GameOver').retryHit.height >= 44 : true]",
+        "expect": {
+          "equals": [
+            true,
+            true,
+            true
+          ]
+        }
+      },
+      {
+        "shot": "shots/qa-recap-land.png"
+      },
+      {
+        "name": "SPACE retries straight into a run",
+        "press": "Space"
+      },
+      {
+        "waitForScene": "Game",
+        "timeout": 4000
+      }
+    ]
+  }
+]

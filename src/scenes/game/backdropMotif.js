@@ -72,12 +72,21 @@ export function ensureMotifTextures(scene) {
 // The EMERALD DEPTHS grid cell size (px).
 const GRID_CELL = 64;
 
+// v5-M6 Task 3: the grid SCROLLS again — slowly (a few px per second),
+// cheaply: the Graphics object is drawn one cell taller/wider than the
+// canvas on every side and then MOVED (setPosition) with the offset wrapped
+// modulo the cell — the grid is periodic, so the wrap is invisible, and a
+// transform update on one object costs a fraction of the scrolling
+// TileSprite v4 measured away. Redraws still happen only on resize.
+const GRID_SCROLL_VX = 2.2; // px/s sideways
+const GRID_SCROLL_VY = 1.4; // px/s down
+
 /**
  * Draw the EMERALD DEPTHS grid into one Graphics object: faint lines every
- * GRID_CELL px. Static on purpose — a full-canvas scrolling TileSprite was
- * measured to blow up frame times during the 30-enemy kill burst (the
- * bubbles carry the motion instead; DESIGN only asks for "faint grid + slow
- * bubbles"). Redrawn only when the canvas resizes.
+ * GRID_CELL px, one cell of margin beyond the canvas on every side (so the
+ * object can scroll within [-CELL, 0) without ever showing an edge — see
+ * GRID_SCROLL above). Static geometry: scrolled by moving the object, not
+ * by redrawing; redrawn only when the canvas resizes.
  * @param {Phaser.GameObjects.Graphics} g
  * @param {number} accent
  * @param {number} width
@@ -86,8 +95,12 @@ const GRID_CELL = 64;
 export function drawGridLines(g, accent, width, height) {
   g.clear();
   g.lineStyle(1, accent, 1);
-  for (let x = 0; x <= width; x += GRID_CELL) g.lineBetween(x, 0, x, height);
-  for (let y = 0; y <= height; y += GRID_CELL) g.lineBetween(0, y, width, y);
+  for (let x = -GRID_CELL; x <= width + GRID_CELL; x += GRID_CELL) {
+    g.lineBetween(x, -GRID_CELL, x, height + GRID_CELL);
+  }
+  for (let y = -GRID_CELL; y <= height + GRID_CELL; y += GRID_CELL) {
+    g.lineBetween(-GRID_CELL, y, width + GRID_CELL, y);
+  }
 }
 
 /**
@@ -160,12 +173,14 @@ export function buildMotif(scene, id, accent, now) {
       });
     }
   } else if (id === 'emerald-depths') {
-    // 1 faint STATIC grid (one Graphics object) + 7 slow rising bubbles.
+    // 1 faint grid (one Graphics object, SLOW-SCROLLED by moving it —
+    // v5-M6 Task 3) + 7 slow rising bubbles.
     const grid = scene.add.graphics().setDepth(MOTIF_DEPTH).setAlpha(0);
     drawGridLines(grid, accent, width, height);
     items.push({
       go: grid, kind: 'grid', baseAlpha: 0.07,
       accent, w: width, h: height,
+      sx: 0, sy: 0,
     });
     for (let i = 0; i < MOTIF_COUNTS[id] - 1; i++) {
       const b = i + 1;
@@ -248,13 +263,21 @@ function stepMotif(scene, motif, now, dt) {
     : Math.max(0, 1 - (now - motif.dyingStart) / MOTIF_FADE_MS);
   for (const item of motif.items) {
     if (item.kind === 'grid') {
-      // Static grid: only a redraw when the canvas resized (cheap compare,
-      // no events); the fade still rides the in/out alpha.
+      // Scrolling grid: the geometry is static (redrawn only on a resize),
+      // the OBJECT moves — the offset wraps modulo the cell, and the grid
+      // is periodic with the cell, so the wrap is invisible. One
+      // setPosition per frame; no TileSprite, no redraw (perf spec).
       if (item.w !== s.width || item.h !== s.height) {
         drawGridLines(item.go, item.accent, s.width, s.height);
         item.w = s.width; item.h = s.height;
       }
-      item.go.setAlpha(item.baseAlpha * fadeIn * fadeOut);
+      item.sx = (item.sx + (GRID_SCROLL_VX * dt) / 1000) % GRID_CELL;
+      item.sy = (item.sy + (GRID_SCROLL_VY * dt) / 1000) % GRID_CELL;
+      item.go.setPosition(item.sx - GRID_CELL, item.sy - GRID_CELL);
+      // v5-M12: the proximity dim scales the motif alphas down while enemy
+      // bullets fly near the ship (scene.motifDim, 1 = untouched).
+      item.go.setAlpha(item.baseAlpha * fadeIn * fadeOut
+        * (scene.motifDim ?? 1));
       continue;
     }
     item.x += (item.vx * dt) / 1000;
@@ -270,7 +293,9 @@ function stepMotif(scene, motif, now, dt) {
       ? item.swayAmp * Math.sin(now * item.swayFreq + item.phase)
       : 0;
     item.go.setPosition(item.x + sway, item.y);
-    item.go.setAlpha(item.baseAlpha * fadeIn * fadeOut);
+    // v5-M12: proximity dim (see the grid branch above).
+    item.go.setAlpha(item.baseAlpha * fadeIn * fadeOut
+      * (scene.motifDim ?? 1));
   }
 }
 

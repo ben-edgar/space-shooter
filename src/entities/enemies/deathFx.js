@@ -178,6 +178,51 @@ export function typeDeathFx(mgr, enemy) {
       expandRing(mgr, x, y, hue, 1.3, 150);
       break;
     }
+    // v5-M7 -------------------------------------------------------------
+    case 'binary': {
+      // The link snaps: two small rings, one at each end of the beam (the
+      // partner's position was captured by kill() before the unlink).
+      expandRing(mgr, x, y, hue, 1.8, 220);
+      const pf = enemy.pairFx;
+      if (pf) {
+        mgr.scene.time.delayedCall(60, () => {
+          if (mgr.scene.sys.isActive()) {
+            expandRing(mgr, pf.x, pf.y, pf.hue, 1.8, 220);
+          }
+        });
+      }
+      break;
+    }
+    case 'bastion': {
+      // The vault collapses: a heavy wide shockwave + an ember puff — the
+      // biggest non-boss kill ring in the roster.
+      expandRing(mgr, x, y, hue, 4.2, 400);
+      mgr.embers.setParticleTint(hue);
+      explodeCapped(mgr.scene, mgr.embers, 6, x, y);
+      break;
+    }
+    case 'lancer': {
+      // Sparks fan along the charge vector (straight down when killed
+      // parked) — the same read as the kamikaze's, on a thin needle.
+      const v = enemy.dive && enemy.dive.linear;
+      const deg = v
+        ? (Math.atan2(v.vy, v.vx) * 180) / Math.PI
+        : 90;
+      mgr.coneFx.setEmitterAngle({ min: deg - 14, max: deg + 14 });
+      mgr.coneFx.setParticleTint(hue);
+      explodeCapped(mgr.scene, mgr.coneFx, 12, x, y);
+      break;
+    }
+    case 'weaver': {
+      // The moth comes apart in two soft rings — a quiet double pop.
+      expandRing(mgr, x, y, hue, 1.6, 200);
+      mgr.scene.time.delayedCall(70, () => {
+        if (mgr.scene.sys.isActive()) {
+          expandRing(mgr, x, y, hue, 2.6, 240);
+        }
+      });
+      break;
+    }
     default:
       break; // diver: the stock burst + embers ARE its signature
   }

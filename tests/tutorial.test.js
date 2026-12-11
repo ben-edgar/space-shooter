@@ -9,6 +9,7 @@ import {
   ABILITY_HINT_SUBTEXT, ABILITY_HINT_LINES, abilityHintText,
   createTutorialState, beginTutorial, tutorialGateMet, tutorialAdvance,
   skipTutorial, isTutorialInputKey, abilityHintArmed,
+  isPauseToggleKey, abilityHintChargingText,
 } from '../src/logic/tutorial.js';
 import {
   SIGIL_TRI, SIGIL_DOT, sigilForHue, sigilGlyphForHue,
@@ -234,4 +235,25 @@ test('texture keys are per type/hue and stable', () => {
   assert.equal(markedEnemyBulletTextureKey(HUE_CYAN), 'enemyBulletSigil_dot');
   assert.equal(shipSigilTextureKey(HUE_MAGENTA), 'shipSigil_tri');
   assert.equal(shipSigilTextureKey(HUE_CYAN), 'shipSigil_dot');
+});
+// --- v5-M1b: pause-toggle keys never skip the tutorial -------------------------
+
+test('isPauseToggleKey covers P and Escape, nothing else (v5-M1b)', () => {
+  assert.equal(isPauseToggleKey('KeyP'), true);
+  assert.equal(isPauseToggleKey('Escape'), true);
+  assert.equal(isPauseToggleKey('Space'), false);
+  assert.equal(isPauseToggleKey('KeyX'), false);
+  assert.equal(isPauseToggleKey(''), false);
+  assert.equal(isPauseToggleKey(undefined), false);
+});
+
+// --- v5-M1d: the ability hint's charging caption --------------------------------
+
+test('abilityHintChargingText shows the real caption while charging (v5-M1d)', () => {
+  assert.equal(abilityHintChargingText('whisper', false),
+    'Z / TAP \u2726 \u2014 DASH: CHARGING\u2026');
+  assert.equal(abilityHintChargingText('bulwark', true),
+    'TAP \u2726 \u2014 AEGIS WALL: CHARGING\u2026');
+  // Unknown ship degrades gracefully (never "undefined").
+  assert.ok(!abilityHintChargingText('nope', false).includes('undefined'));
 });

@@ -1,0 +1,341 @@
+[
+ {
+  "name": "m15: a scene change completes under 250 ms and a double-tap is swallowed (only ONE change)",
+  "viewport": "small",
+  "query": "scene=Title&tutorial=0",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "expectScene": "Title"
+   },
+   {
+    "eval": "window.__hbTransition = null",
+    "expect": {
+     "equals": null
+    }
+   },
+   {
+    "name": "first Space starts the guarded Title -> ShipSelect change",
+    "press": "Space"
+   },
+   {
+    "name": "the second Space lands DURING the transition and must be swallowed",
+    "press": "Space"
+   },
+   {
+    "waitForScene": "ShipSelect",
+    "timeout": 3000
+   },
+   {
+    "wait": 700
+   },
+   {
+    "name": "the whole change (out + swap + in + input release) stayed under 250 ms",
+    "eval": "(() => { const t = window.__hbTransition; return t && t.doneAt !== null ? t.doneAt - t.startedAt : -1; })()",
+    "expect": {
+     "lt": 250
+    }
+   },
+   {
+    "eval": "window.__hbTransition.key",
+    "expect": {
+     "equals": "ShipSelect"
+    }
+   },
+   {
+    "name": "still ShipSelect \u2014 the swallowed press never chained into a second change (a run)",
+    "expectScene": "ShipSelect"
+   },
+   {
+    "eval": "window.game.scene.getScenes(true).map((sc) => sc.sys.settings.key).includes('Game')",
+    "expect": {
+     "equals": false
+    }
+   }
+  ]
+ },
+ {
+  "name": "m15: overlay opens fade in under 250 ms too",
+  "viewport": "small",
+  "query": "scene=Title&tutorial=0",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "eval": "window.__hbTransition = null",
+    "expect": {
+     "equals": null
+    }
+   },
+   {
+    "press": "S"
+   },
+   {
+    "waitFor": "window.game.scene.isActive('Settings')",
+    "timeout": 2000
+   },
+   {
+    "wait": 400
+   },
+   {
+    "eval": "(() => { const t = window.__hbTransition; return [t.key, t.doneAt - t.startedAt]; })()",
+    "expect": {
+     "equals": [
+      "Settings",
+      100
+     ]
+    }
+   },
+   {
+    "press": "Escape"
+   },
+   {
+    "waitFor": "!window.game.scene.isActive('Settings')",
+    "timeout": 2000
+   }
+  ]
+ },
+ {
+  "name": "m15: the UI click plays on a button press (seam counter) and respects mute",
+  "viewport": "small",
+  "query": "scene=Title&tutorial=0",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "name": "a harmless key press unlocks audio (first-gesture gate)",
+    "press": "Escape"
+   },
+   {
+    "eval": "window.__hbSfx.getPlayCount('uiClick')",
+    "expect": {
+     "equals": 0
+    }
+   },
+   {
+    "tapObject": "window.game.scene.getScene('Title').hangarButton"
+   },
+   {
+    "waitForScene": "Hangar",
+    "timeout": 3000
+   },
+   {
+    "name": "input returns when the transition completes (~200 ms)",
+    "wait": 450
+   },
+   {
+    "name": "the button click played exactly once (label + zone de-dupe to one)",
+    "eval": "window.__hbSfx.getPlayCount('uiClick')",
+    "expect": {
+     "equals": 1
+    }
+   },
+   {
+    "press": "H"
+   },
+   {
+    "waitForScene": "Title",
+    "timeout": 3000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
+    "press": "M"
+   },
+   {
+    "wait": 200
+   },
+   {
+    "eval": "window.__muted",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "tapObject": "window.game.scene.getScene('Title').hangarButton"
+   },
+   {
+    "waitForScene": "Hangar",
+    "timeout": 3000
+   },
+   {
+    "wait": 450
+   },
+   {
+    "name": "muted: the transition still happens, the click does NOT play",
+    "eval": "window.__hbSfx.getPlayCount('uiClick')",
+    "expect": {
+     "equals": 1
+    }
+   },
+   {
+    "press": "H"
+   },
+   {
+    "waitForScene": "Title",
+    "timeout": 3000
+   },
+   {
+    "wait": 350,
+    "name": "m15: input is ignored while a screen transition runs \u2014 let it finish"
+   },
+   {
+    "press": "M"
+   },
+   {
+    "wait": 200
+   },
+   {
+    "eval": "window.__muted",
+    "expect": {
+     "equals": false
+    }
+   }
+  ]
+ },
+ {
+  "name": "m15: the keyboard focus ring moves with the cursor keys (Hangar rows + Ship Select cards)",
+  "viewport": "small",
+  "query": "scene=Title&tutorial=0",
+  "steps": [
+   {
+    "wait": 800
+   },
+   {
+    "press": "H"
+   },
+   {
+    "waitForScene": "Hangar",
+    "timeout": 3000
+   },
+   {
+    "name": "input returns when the transition completes",
+    "wait": 450
+   },
+   {
+    "eval": "window.game.scene.getScene('Hangar').cursorRing.visible",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "eval": "window.__ring0 = window.game.scene.getScene('Hangar').cursorRing.y, window.__ring0",
+    "expect": {
+     "gt": 0
+    }
+   },
+   {
+    "press": "ArrowDown"
+   },
+   {
+    "wait": 150
+   },
+   {
+    "name": "the Hangar cursor ring rode DOWN one row",
+    "eval": "window.game.scene.getScene('Hangar').cursorRing.y > window.__ring0",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "press": "H"
+   },
+   {
+    "waitForScene": "Title",
+    "timeout": 3000
+   },
+   {
+    "name": "Title re-arms for 400 ms (a held key can't skip it) \u2014 wait it out",
+    "wait": 600
+   },
+   {
+    "press": "Space"
+   },
+   {
+    "waitForScene": "ShipSelect",
+    "timeout": 3000
+   },
+   {
+    "wait": 400
+   },
+   {
+    "eval": "window.__ringX = window.game.scene.getScene('ShipSelect').ring.x, window.__ringX",
+    "expect": {
+     "gt": 0
+    }
+   },
+   {
+    "press": "ArrowRight"
+   },
+   {
+    "wait": 150
+   },
+   {
+    "name": "the Ship Select highlight ring rode RIGHT one card",
+    "eval": "window.game.scene.getScene('ShipSelect').ring.x > window.__ringX",
+    "expect": {
+     "equals": true
+    }
+   }
+  ]
+ },
+ {
+  "name": "m15: the Title name pulses on the menu bar grid, and Reduced Flashing holds it steady",
+  "viewport": "small",
+  "query": "scene=Title&tutorial=0",
+  "steps": [
+   {
+    "wait": 900
+   },
+   {
+    "name": "the pulse seam sweeps the full 0..1 range on the menu bar grid (sampled over ~2 bars)",
+    "eval": "(async () => { const t = window.game.scene.getScene('Title'); let min = 1, max = 0; for (let i = 0; i < 40; i++) { await new Promise((r) => setTimeout(r, 50)); const p = t.logoPulse; if (p < min) min = p; if (p > max) max = p; } return [max > 0.9, min < 0.1]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "shot": "shots/e2e-m15-title.png"
+   }
+  ]
+ },
+ {
+  "name": "m15: Reduced Flashing saves keep the logo steady (no pulse) and the attract demo shows banking ship + hit feedback",
+  "viewport": "phone",
+  "query": "scene=Title&tutorial=0",
+  "storage": {
+   "huebreaker.save.v2": "{\"version\":2,\"shards\":0,\"highScore\":0,\"equippedShip\":\"whisper\",\"unlockedShips\":[\"whisper\"],\"perm\":{\"hull\":0,\"precision\":0,\"magnetism\":0,\"scavenger\":0},\"ownedCosmetics\":[\"color.neon\",\"trail.dot\",\"boom.burst\"],\"equippedCosmetics\":{\"color\":\"color.neon\",\"trail\":\"trail.dot\",\"boom\":\"boom.burst\"},\"settings\":{\"volume\":0.8,\"screenShake\":true,\"reducedFlash\":true}}"
+  },
+  "steps": [
+   {
+    "wait": 1500
+   },
+   {
+    "name": "reducedFlash: the pulse seam stays exactly 0",
+    "eval": "window.game.scene.getScene('Title').logoPulse",
+    "expect": {
+     "equals": 0
+    }
+   },
+   {
+    "name": "attract demo (v5 features): the M11 banking ship shows within seconds",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return !!(g && g.demoFeatures && g.demoFeatures.banking); })()",
+    "timeout": 25000
+   },
+   {
+    "name": "the M10 hit feedback shows too (an enemy white-flash lands)",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return !!(g && g.demoFeatures && g.demoFeatures.hitFeedback); })()",
+    "timeout": 30000
+   }
+  ]
+ }
+]

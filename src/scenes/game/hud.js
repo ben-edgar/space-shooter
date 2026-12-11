@@ -247,10 +247,15 @@ export function updateChainHud(scene) {
     // at/above the threshold again the text must be FULLY visible — kill any
     // break tween still in flight and restore alpha 1 (otherwise a rebuilt
     // chain shows an invisible counter for good).
+    // v5-M1c: killing the tween also SKIPS its onComplete (the color and
+    // visibility reset), so a chain that recrosses the threshold INSIDE the
+    // 350 ms break fade stayed grey forever. Restore the white color here
+    // too — whenever the counter is shown it is white at alpha 1.
     scene.tweens.killTweensOf(text);
     scene.chainBreakFlash = false;
     text.setText(`CHAIN ×${chain}`);
     text.setVisible(true);
+    text.setColor('#ffffff');
     text.setAlpha(1);
   } else if (!scene.chainBreakFlash) {
     text.setVisible(false);

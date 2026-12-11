@@ -14,6 +14,7 @@ import {
   abilityFor, abilityReady, nextReadyAt, cooldownProgress,
   hueBurstAngles, hueBurstHues, closestDiverDistance, autoUseAbility,
   abilityReadoutSub, abilityReadyPulseDue,
+  rewindTarget, pushRewindSample, hueNovaSelect,
 } from '../../logic/abilities.js';
 import { damageEnemy } from './combat.js';
 import { haptic } from './haptics.js';
@@ -105,6 +106,11 @@ function useAbility(scene, time) {
     case 'hueBurst': doHueBurst(scene, def); break;
     case 'aegisWall': doAegisWall(scene, time, def); break;
     case 'huePulse': doHuePulse(scene, def); break;
+    case 'overcharge': doOvercharge(scene, time, def); break;
+    case 'flare': doFlare(scene, time, def); break;
+    case 'quake': doQuake(scene, time, def); break;
+    case 'rewind': doRewind(scene, time, def); break;
+    case 'hueNova': doHueNova(scene, time, def); break;
     default: break; // unreachable: abilityFor only returns table entries
   }
 }
@@ -199,6 +205,174 @@ function doHuePulse(scene, def) {
     if (!e.active || e.hue !== hue) continue;
     damageEnemy(scene, e, def.damage);
   }
+}
+
+/**
+ * Lancet — Overcharge (v5-M9): 3 s of DOUBLE damage. The window is one
+ * pause-shifted timestamp (`overchargeUntil`, read by Bullets.fire through
+ * the pure overchargeActive gate); bullets fired inside it carry the
+ * doubled damage, bullets already in flight do not.
+ */
+function doOvercharge(scene, time, def) {
+  scene.overchargeUntil = time + def.durationMs;
+  // A quick hue-tinted pulse around the ship reads as "charged up".
+  const ring = scene.add.image(scene.player.sprite.x, scene.player.sprite.y,
+    'ring').setTint(scene.player.hue).setDepth(6).setScale(0.5).setAlpha(0.9);
+  scene.tweens.add({
+    targets: ring, scale: 3, alpha: 0, duration: 380,
+    ease: 'Cubic.easeOut',
+    onComplete: () => ring.destroy(),
+  });
+}
+
+/**
+ * Moth — Flare (v5-M9): a decoy burned at the ship's position. While the
+ * window is up (3 s), every dive the scheduler launches converges on the
+ * flare's x instead of the ship's (the pure flareTargetX predicate in
+ * src/logic/abilities.js, wired in scenes/game/dive.js). The decoy itself
+ * is a small pulsing ring that dies with the window.
+ */
+function doFlare(scene, time, def) {
+  const x = scene.player.sprite.x;
+  const y = scene.player.sprite.y - 34; // lit ABOVE the ship: a target, not a trail
+  scene.flareUntil = time + def.durationMs;
+  scene.flareX = x;
+  scene.flareY = y;
+  const fx = scene.add.image(x, y, 'ring')
+    .setTint(scene.player.hue).setDepth(6).setScale(0.6).setAlpha(0.9);
+  scene.flareFx = fx;
+  scene.tweens.add({
+    targets: fx, scale: 1.6, duration: 320, yoyo: true, repeat: -1,
+    ease: 'Sine.inOut',
+  });
+  scene.time.delayedCall(def.durationMs, () => {
+    if (!fx.destroyed) {
+      scene.tweens.killTweensOf(fx);
+      fx.destroy();
+    }
+    if (scene.flareFx === fx) scene.flareFx = null;
+  });
+}
+
+/**
+ * Anvil — Quake (v5-M9): a shockwave from the ship. Every DIVER on screen
+ * is stunned for 1.5 s (stunUntil freezes its dive clock — see
+ * src/entities/enemies/behavior.js), and the formation is knocked UP by
+ * the pure quakePushOffsetPx curve for QUAKE_PUSH_MS. The visual is an
+ * expanding ring from the ship's row.
+ */
+function doQuake(scene, time, def) {
+  scene.quakeStartedAt = time;
+  let stunned = 0;
+  for (const e of scene.enemies.group.getChildren()) {
+    if (!e.active || e.state !== 'diving') continue;
+    e.stunUntil = time + def.stunMs;
+    stunned += 1;
+  }
+  const ring = scene.add.image(scene.player.sprite.x,
+    scene.player.sprite.y, 'ring')
+    .setTint(0xffffff).setDepth(6).setScale(0.5).setAlpha(0.9);
+  scene.tweens.add({
+    targets: ring, scale: 22, alpha: 0, duration: 500,
+    ease: 'Cubic.easeOut',
+    onComplete: () => ring.destroy(),
+  });
+  // e2e seam: how many divers the last quake caught.
+  scene.quakeStunned = stunned;
+}
+
+/**
+ * Record ONE rewind position sample (v5-M9 Echo). Called from Game.update
+ * every frame while the Echo flies and lives; the ring is a plain array of
+ * {t, x, y} on the pause-shifted clock, and resumeFromPause shifts every
+ * sample's `t` through timeBookkeeping — so "2 s ago" never reaches into a
+ * paused stretch of the run.
+ * @param {import('../Game.js').default} scene
+ * @param {number} time scene time in ms
+ */
+export function recordRewindSample(scene, time) {
+  if (scene.shipId !== 'echo') return;
+  if (!scene.player || scene.player.dead) return;
+  pushRewindSample(scene.rewindRing,
+    scene.player.sprite.x, scene.player.sprite.y, time);
+}
+
+/**
+ * Echo — REWIND (v5-M9): snap back to where the ship was 2 s ago (the pure
+ * rewindTarget lookup over the position ring buffer; the ability def carries
+ * the window and tolerance). A translucent hull ghost is left at the old
+ * spot so the snap reads. With no history that old yet (a run younger than
+ * the window) the ability still fires but the ship stays put. The snap is a
+ * teleport — it CAN land inside a bullet's path; that is the player's call
+ * (DESIGN: the snap must not pass through bullets unfairly, and a teleport
+ * passes through nothing).
+ */
+function doRewind(scene, time, def) {
+  const sprite = scene.player.sprite;
+  const from = { x: sprite.x, y: sprite.y };
+  const target = rewindTarget(scene.rewindRing, time,
+    def.rewindMs, def.toleranceMs);
+  scene.rewindSnapped = Boolean(target);
+  if (target) {
+    // Hull ghost at the spot we left (decor only, fades fast).
+    const ghost = scene.add.image(from.x, from.y, scene.player.textureKey)
+      .setTint(scene.player.hue).setDepth(5).setAlpha(0.6);
+    scene.tweens.add({
+      targets: ghost, alpha: 0, scale: 1.3, duration: 320,
+      ease: 'Quad.easeOut', onComplete: () => ghost.destroy(),
+    });
+    // Teleport: clamp like every other placement so a resize can never have
+    // left a stale ring sample outside the current playfield.
+    const field = playfieldOf(scene);
+    const x = clamp(target.x, field.x + PLAYFIELD_MARGIN,
+      field.right - PLAYFIELD_MARGIN);
+    const y = clamp(target.y, field.y + PLAYFIELD_MARGIN,
+      field.bottom - PLAYFIELD_MARGIN);
+    sprite.setPosition(x, y);
+    sprite.body.reset(x, y);
+    scene.player.placeAccent();
+    scene.rewindTo = { x, y };
+  }
+  // The snap cue: a ring at the old spot and one at the new one.
+  for (const p of target ? [from, { x: sprite.x, y: sprite.y }] : [from]) {
+    const ring = scene.add.image(p.x, p.y, 'ring')
+      .setTint(scene.player.hue).setDepth(6).setScale(0.4).setAlpha(0.9);
+    scene.tweens.add({
+      targets: ring, scale: 2, alpha: 0, duration: 300,
+      ease: 'Cubic.easeOut', onComplete: () => ring.destroy(),
+    });
+  }
+}
+
+/**
+ * Halo — HUE NOVA (v5-M9): every ENEMY bullet within `radiusPx` of the ship
+ * BECOMES A SHARD — the bullet dies and a gold shard flings from its spot to
+ * the player, collecting there (ShardPickups.fling). The pure selection is
+ * hueNovaSelect (src/logic/abilities.js); bullets outside the ring are
+ * untouched. A hue-tinted nova ring reads the radius.
+ */
+function doHueNova(scene, time, def) {
+  const x = scene.player.sprite.x;
+  const y = scene.player.sprite.y;
+  const live = scene.enemyBullets.group.getChildren()
+    .filter((b) => b.active);
+  const picks = hueNovaSelect(live, x, y, def.radiusPx);
+  for (const b of picks) {
+    const bx = b.x;
+    const by = b.y;
+    b.destroy();
+    scene.shardPickups.fling(bx, by, x, y);
+  }
+  // e2e seam: how many bullets the last nova converted.
+  scene.hueNovaConverted = picks.length;
+  const ring = scene.add.image(x, y, 'ring')
+    .setTint(scene.player.hue).setDepth(6).setScale(0.5).setAlpha(0.95);
+  // 28px texture * scale ≈ the conversion radius across.
+  const scale = (def.radiusPx * 2) / 28;
+  scene.tweens.add({
+    targets: ring, scale, alpha: 0, duration: 420,
+    ease: 'Cubic.easeOut', onComplete: () => ring.destroy(),
+  });
 }
 
 /**

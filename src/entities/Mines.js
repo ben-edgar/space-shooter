@@ -1,7 +1,8 @@
 // Mines dropped by miners (v3 M5). DESIGN CHOICE (documented in
 // src/logic/mines.js): mines are their own small entity, NOT EnemyBullets —
 // they are hue-colored (the miner's hue), destructible by a matching-hue
-// shot (1 hp; wrong-hue shots and Phase Rounds chips pass right through),
+// shot (1 hp; wrong-hue shots pass right through — v5-M4: no wrong-hue
+// chip exists anymore),
 // and they drift on a closed-form seeded path instead of a fired velocity.
 // They are DROPPED by a miner hovering at ~35% playfield height, never
 // aimed: contact damage behaves like a diver touch (i-frames / Aegis /

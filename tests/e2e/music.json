@@ -291,7 +291,7 @@
    },
    {
     "name": "kill it through the damage pipeline: both pylons, then the core",
-    "eval": "(() => { const g = window.game.scene.getScene('Game'); g.debugHitType('bossPylon', 12, (e) => e === g.boss.left); g.debugHitType('bossPylon', 12, (e) => e === g.boss.right); return g.debugHitType('bossCore', 25) >= 20; })()",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); g.debugHitType('bossPylon', 19, (e) => e === g.boss.left); g.debugHitType('bossPylon', 19, (e) => e === g.boss.right); return g.debugHitType('bossCore', 40) >= 30; })()",
     "expect": {
      "equals": true
     }
@@ -629,7 +629,7 @@
     "timeout": 15000
    },
    {
-    "eval": "(() => { const g = window.game.scene.getScene('Game'); g.debugHitType('bossPylon', 12, (e) => e === g.boss.left); g.debugHitType('bossPylon', 12, (e) => e === g.boss.right); return g.debugHitType('bossCore', 25) >= 20; })()",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); g.debugHitType('bossPylon', 19, (e) => e === g.boss.left); g.debugHitType('bossPylon', 19, (e) => e === g.boss.right); return g.debugHitType('bossCore', 40) >= 30; })()",
     "expect": {
      "equals": true
     }

@@ -61,7 +61,7 @@ test('scaleSemis: minor pentatonic degrees wrap across octaves, negatives too', 
 
 test('trackForScene: every non-Game scene is the menu track; Game decides itself', () => {
   for (const key of ['Title', 'ShipSelect', 'Hangar', 'HowTo', 'Settings',
-    'GameOver', 'Stats']) {
+    'GameOver', 'Stats', 'Codex']) {
     assert.equal(trackForScene(key), 'menu', key);
   }
   // The Game scene owns its track choice (it follows the wave via the

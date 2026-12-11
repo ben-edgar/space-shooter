@@ -10,9 +10,12 @@ import Mines from '../../entities/Mines.js';
 import ShardPickups from '../../entities/ShardPickups.js';
 import {
   godMode, requestedShipId, runShardGrant, requestedChain,
-  requestedSeed,
+  requestedSeed, requestedBossesStart,
 } from '../../urlOptions.js';
 import { shipById, STARTER_SHIP_ID } from '../../logic/ships.js';
+import { createRewindRing } from '../../logic/abilities.js';
+import { isSatelliteShip } from '../../logic/shipGuns.js';
+import Satellites from '../../entities/Satellites.js';
 import { dailyShipId, dailyKey, resolveRunSeed } from '../../logic/daily.js';
 import { makeRngChannels } from '../../logic/rng.js';
 import { freshRunStats } from './runstats.js';
@@ -26,6 +29,8 @@ import { paletteForSector } from '../../logic/sectors.js';
 import { setVolume } from '../../audio/Sfx.js';
 import { volumeFor, effectiveShakeStrength } from '../../logic/settings.js';
 import { deriveEffects } from '../../logic/runEffects.js';
+import { deriveFlipEffects } from '../../logic/flipUpgrades.js';
+import { initFlipRewards } from './flipRewards.js';
 import { playfieldOf } from '../../ui/viewport.js';
 import { createPlayerFx } from './fx.js';
 import { browserStorage } from './storage.js';
@@ -46,11 +51,21 @@ export function initRunState(scene) {
   // restart — the demo loop and every new run — builds freshStacks()), and
   // scene.runEffects holds every derived stat (src/logic/runEffects.js).
   scene.runStacks = freshStacks();
-  scene.runEffects = deriveEffects(scene.runStacks);
+  scene.runEffects = {
+    ...deriveEffects(scene.runStacks),
+    // v5-M4: the flip-reward effects ride alongside the M3-derived stats
+    // (src/logic/flipUpgrades.js deriveFlipEffects — one plain object).
+    flip: deriveFlipEffects(scene.runStacks),
+  };
+  // v5-M4 flip-reward state machines (marks, flipCharge clock, rhythm
+  // streak, secondWind use, parry flip timestamp).
+  initFlipRewards(scene);
   // v3-M10: the run's observables for missions + stats (runstats.js). The
   // hit/kill/clear hooks (wave.js, hits.js, combat.js, cards.js,
   // Bullets.spawnOne) feed it; the run-end fold snapshots it.
   scene.runStats = freshRunStats();
+  // v5-M13: the recap's "time played" counts from here (wall clock).
+  scene.runStats.startedAtMs = Date.now();
   // --- v3-M7 hue chain (src/logic/chain.js) -------------------------------
   /** The run's chain state {chain, best, volleys}; kills, wrong-hue
    *  touches, player hits and fizzles all route through it. The
@@ -75,6 +90,35 @@ export function initRunState(scene) {
   scene.abilityChargeArmed = false;
   /** Scene time Bulwark's Aegis Wall invulnerability ends (pause-shifted). */
   scene.aegisWallUntil = 0;
+  // --- v5-M9 new-ship ability state --------------------------------
+  /** Scene time Lancet's Overcharge window ends (pause-shifted). */
+  scene.overchargeUntil = 0;
+  /** Scene time Moth's Flare decoy expires (pause-shifted). */
+  scene.flareUntil = 0;
+  /** The flare's position, captured at use (dives retarget it). */
+  scene.flareX = null;
+  scene.flareY = null;
+  /** Scene time Anvil's Quake shockwave fired (drives the push curve). */
+  scene.quakeStartedAt = null;
+  /** e2e seam: divers the last quake stunned. */
+  scene.quakeStunned = 0;
+  // --- v5-M9 Task B: Echo ghost volleys + rewind ring, Halo satellites ---
+  /** Booked ECHO ghost-volley repeats {at, specs, hue, volleyCount} — the
+   * `at` stamps are pause-shifted via timeBookkeeping (Bullets.tickGhostVolleys). */
+  scene.ghostVolleys = [];
+  /** ECHO position ring buffer: [{t, x, y}] on the pause-shifted clock;
+   * every sample's `t` shifts over a pause (REWIND never reads paused time). */
+  scene.rewindRing = createRewindRing();
+  /** e2e seam: the last REWIND actually snapped (false = no history that old). */
+  scene.rewindSnapped = false;
+  /** Where the last REWIND landed ({x, y}, or null). */
+  scene.rewindTo = null;
+  /** HALO satellite manager (src/entities/Satellites.js), or null. */
+  scene.satellites = null;
+  /** e2e seam: enemy bullets the satellites ate this run. */
+  scene.satelliteBlocks = 0;
+  /** e2e seam: bullets the last HUE NOVA converted to shards. */
+  scene.hueNovaConverted = 0;
   /** e2e seam: how many abilities this run has fired. */
   scene.abilityUses = 0;
   /** Wing Drone sprite (created when the upgrade is picked), or null. */
@@ -108,6 +152,7 @@ export function initRunState(scene) {
   scene.respawnSince = null; // scene time the formation was cleared, or null
   scene.sweepUntil = null; // scene time the wave-end shard sweep ends, or null
   scene.invulnUntil = 0; // hits ignored until this scene time
+  scene.respawnShimmer = null; // v5-M11: live respawn shimmer state or null
   scene.respawnAt = null; // scene time to bring the wrecked ship back
   scene.stoppingAt = null; // scene time for the game-over freeze, or null
   scene.diveNextAt = null; // scene time the next dive may start (see pickDiveCandidates)
@@ -150,6 +195,19 @@ export function initRunState(scene) {
   scene.waveCardMs = WAVE_CARD_MS; // startWave refreshes per wave
   /** The live Boss (src/entities/Boss.js) or null. */
   scene.boss = null;
+  // v5-M14 codex: the fight clock (stamped by spawnBossWave, read by the
+  // wave-clear branch); null until a boss actually spawns.
+  scene.bossFightStartMs = null;
+  // v5-M3: bosses the RUN has already passed (each boss-wave clear
+  // increments it; bossHpMul scales the next boss by 1.35^this). Never
+  // persisted — a fresh run (and every demo-loop restart) starts at 0.
+  // The ?bosses=N debug seam seeds the counter (e.g. wave 15 + bosses=2
+  // measures the fight as a real third-loop-rotation boss).
+  scene.bossesPassed = requestedBossesStart();
+  // v5-M3 reinforcement squads: the armed plan for the current formation
+  // wave (spawnFormation arms it; tickSquads flies the squads).
+  scene.squadState = null;
+  scene.waveShapedCfg = null;
 
   // Pause state (M6). The loop clock keeps running while paused; every
   // timestamp this scene records is shifted forward on resume so no
@@ -184,6 +242,13 @@ export function initRunState(scene) {
   // without the reset its lazily-created instance would never be
   // re-registered in the fresh particleEmitters registry.
   scene.chainShimmerFx = null;
+  // v5-M10: same story for the lazily-built muzzle spark emitter — the old
+  // instance died with the OLD scene; a stale reference would write to a
+  // destroyed emitter (and never re-register in the fresh registry).
+  scene.muzzleFx = null;
+  // v5-M10/M11 review: the e2e flare COUNTER resets with the run too —
+  // it survived scene restarts before.
+  scene.muzzleFlares = 0;
   /** e2e seam: hit-stops armed this run. */
   scene.hitStops = 0;
   // v3-M12 wave-clear slide: scene time the "WAVE CLEAR" slide finishes (the
@@ -331,7 +396,10 @@ export function installRunState(scene, data) {
   // and the save's permanent Precision track divides the cooldown too
   // (M8). A fresh pick re-derives through applyRunEffects, which passes
   // both this.ship and this.permStats.
-  scene.runEffects = deriveEffects(scene.runStacks, scene.ship, runSave.perm);
+  scene.runEffects = {
+    ...deriveEffects(scene.runStacks, scene.ship, runSave.perm),
+    flip: deriveFlipEffects(scene.runStacks),
+  };
   // Equipped cosmetics (M8): looks only. The attract backdrop AND ?demo=1
   // keep the default look so demos and screenshots stay deterministic.
   const equippedCosmetics = runSave.equippedCosmetics;
@@ -408,6 +476,13 @@ export function setupWorld(scene, rngs, runSave) {
   scene.aegisRing = scene.add.image(0, 0, 'ring')
     .setTint(0xffffff).setAlpha(0.45).setScale(AEGIS_RING_SCALE)
     .setDepth(4).setVisible(false);
+
+  // v5-M9 HALO: two orbiting satellites ride the ship (Game.update flies
+  // them and their block pass; null for every other hull).
+  if (isSatelliteShip(scene.ship)) {
+    scene.satellites = new Satellites(scene, scene.player.hue);
+    scene.satelliteBlocks = 0;
+  }
 
   // NOTE on callback arg order: for overlap(group, sprite) Phaser runs
   // collideSpriteVsGroup, whose callback receives (sprite, groupChild) —

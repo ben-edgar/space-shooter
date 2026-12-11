@@ -26,6 +26,9 @@ import { baseOf, onViewportResize } from '../ui/viewport.js';
 import { neonText } from '../ui/neonText.js';
 import { SHIPS } from '../logic/ships.js';
 import {
+  MENU_PAGE_SIZE, pageCount, followPage, pageRange, onVisiblePage,
+} from '../logic/pagination.js';
+import {
   PERM_TRACKS, COSMETICS, nextTierPrice,
 } from '../logic/shop.js';
 import { loadSave, saveGame } from '../logic/save.js';
@@ -34,6 +37,9 @@ import { missionById } from '../logic/missions.js';
 import Starfield from '../entities/Starfield.js';
 import { buildShipTextures, SHIP_DRAW } from '../entities/shipTextures.js';
 import { buildRingTexture } from '../entities/Player.js';
+// v5-M15: guarded transitions + button hover/press feel.
+import { changeScene } from '../ui/sceneFlow.js';
+import { wireButtonFeel } from '../ui/menuButton.js';
 
 const DEPTH = 26;
 const FLASH_MS = 1400;
@@ -187,6 +193,9 @@ export default class Hangar extends Phaser.Scene {
       const hit = this.add.zone(0, 0, 10, 10).setDepth(DEPTH + 1)
         .setInteractive({ useHandCursor: true });
       hit.on('pointerdown', () => this.setTab(i));
+      // v5-M15: the label lifts on hover/press (the tab blip already covers
+      // the click sound — no second uiClick on top).
+      wireButtonFeel(this, [text, hit], { click: false });
       this.tabHits.push(hit);
       return text;
     });
@@ -221,6 +230,10 @@ export default class Hangar extends Phaser.Scene {
     }).setOrigin(0.5).setDepth(DEPTH).setInteractive({ useHandCursor: true });
     this.backHit.on('pointerdown', () => this.goBack());
     this.backLabel.on('pointerdown', () => this.goBack());
+    // v5-M15: hover/press + the soft uiClick on LAUNCH and BACK (LAUNCH's
+    // own upgradePick chime would muddy the click, so it stays silent).
+    wireButtonFeel(this, [this.launchHit], { click: false });
+    wireButtonFeel(this, [this.backLabel, this.backHit]);
 
     // Flash message (denied purchase / already equipped).
     this.flashText = this.add.text(0, 0, '', {
@@ -235,6 +248,7 @@ export default class Hangar extends Phaser.Scene {
     this.keys = this.input.keyboard.addKeys({
       one: 'ONE', two: 'TWO', three: 'THREE', four: 'FOUR',
       tab: 'TAB', left: 'LEFT', right: 'RIGHT', up: 'UP', down: 'DOWN',
+      pageUp: 'PAGEUP', pageDown: 'PAGEDOWN',
       space: 'SPACE', enter: 'ENTER', esc: 'ESC', h: 'H',
     });
 
@@ -242,6 +256,31 @@ export default class Hangar extends Phaser.Scene {
     // cosmetics grid.
     this.cursor = { 0: 0, 1: 0, 2: { group: 0, index: 0 }, 3: 0 };
     this.tab = 0;
+    // v5-M9: the SHIPS tab pages nine hulls four rows at a time; the page
+    // follows the cursor (arrows walk all nine, ‹ › jump pages, and
+    // PageUp/PageDown do the same on keyboard).
+    this.shipPage = 0;
+    this.shipPagerPrev = this.add.text(0, 0, '‹', {
+      fontFamily: 'monospace', fontSize: '30px', color: '#22e6ff',
+      fontStyle: 'bold',
+    }).setOrigin(0.5).setDepth(DEPTH + 1);
+    this.shipPagerNext = this.add.text(0, 0, '›', {
+      fontFamily: 'monospace', fontSize: '30px', color: '#22e6ff',
+      fontStyle: 'bold',
+    }).setOrigin(0.5).setDepth(DEPTH + 1);
+    this.shipPagerLabel = this.add.text(0, 0, '', {
+      fontFamily: 'monospace', fontSize: '13px', color: '#9aa0b4',
+    }).setOrigin(0.5).setDepth(DEPTH + 1);
+    this.shipPagerPrevHit = this.add.zone(0, 0, 64, 44).setDepth(DEPTH + 2)
+      .setInteractive({ useHandCursor: true });
+    this.shipPagerNextHit = this.add.zone(0, 0, 64, 44).setDepth(DEPTH + 2)
+      .setInteractive({ useHandCursor: true });
+    this.shipPagerPrevHit.on('pointerdown', () => this.moveShipPage(-1));
+    this.shipPagerNextHit.on('pointerdown', () => this.moveShipPage(1));
+    wireButtonFeel(this, [this.shipPagerPrev, this.shipPagerPrevHit],
+      { click: false });
+    wireButtonFeel(this, [this.shipPagerNext, this.shipPagerNextHit],
+      { click: false });
     /** Actionable row/cell entries of the current tab. */
     this.rows = [];
     /** Static group labels of the cosmetics tab. */
@@ -283,13 +322,13 @@ export default class Hangar extends Phaser.Scene {
 
   /** Leave to the Title (the hub; GameOver re-folds its run, so never there). */
   goBack() {
-    this.scene.start('Title');
+    changeScene(this, 'Title');
   }
 
   /** Start a run with the equipped ship. */
   launch() {
     playSfx('upgradePick');
-    this.scene.start('Game', { shipId: this.save.equippedShip });
+    changeScene(this, 'Game', { shipId: this.save.equippedShip });
   }
 
   // --- cursor / acting ---------------------------------------------------------
@@ -303,7 +342,36 @@ export default class Hangar extends Phaser.Scene {
   move(delta) {
     this.cursor[this.tab] = Phaser.Math.Clamp(
       this.cursor[this.tab] + delta, 0, this.rows.length - 1);
+    // v5-M9: on the SHIPS tab the visible page follows the cursor, so the
+    // arrows walk all nine hulls across pages — and the rows RE-LAYOUT so
+    // the new page's rows actually appear (refresh alone repaints status).
+    if (this.tab === 0) {
+      const page = followPage(this.cursor[0], MENU_PAGE_SIZE, SHIPS.length);
+      const changed = page !== this.shipPage;
+      this.shipPage = page;
+      // The rows RE-LAYOUT when the page turns (refresh alone repaints
+      // statuses; without this the new page's rows never appear).
+      if (changed) this.layoutRows();
+    }
     playSfx('waveStart');
+    this.refresh();
+  }
+
+  /**
+   * v5-M9 SHIPS tab: jump ‹ › one page (the cursor rides the page's first
+   * row). No-op on other tabs or at the ends.
+   * @param {number} dir -1 back, +1 forward
+   */
+  moveShipPage(dir) {
+    if (this.tab !== 0) return;
+    const pages = pageCount(SHIPS.length, MENU_PAGE_SIZE);
+    const next = Phaser.Math.Clamp(this.shipPage + dir, 0, pages - 1);
+    if (next === this.shipPage) return;
+    this.shipPage = next;
+    const { from } = pageRange(this.shipPage, MENU_PAGE_SIZE, SHIPS.length);
+    this.cursor[0] = from;
+    playSfx('waveStart');
+    this.layoutRows();
     this.refresh();
   }
 
@@ -493,6 +561,8 @@ export default class Hangar extends Phaser.Scene {
     const hit = this.add.zone(0, 0, base.width - 32, 10).setDepth(DEPTH + 1)
       .setInteractive({ useHandCursor: true });
     hit.on('pointerdown', () => this.tapEntry(row));
+    // v5-M15: rows lift on hover/press; the buy/equip chime is the click.
+    wireButtonFeel(this, [hit], { click: false });
     row.hit = hit;
     row.objects.push(hit);
     this.rows.push(row);
@@ -654,6 +724,18 @@ export default class Hangar extends Phaser.Scene {
       }
     }
     this.placeCursorRing();
+    // v5-M9: the SHIPS-tab pager (‹ PAGE n/3 ›) — only on the ships tab,
+    // and only when there is more than one page.
+    const shipPagerOn = this.tab === 0
+      && pageCount(SHIPS.length, MENU_PAGE_SIZE) > 1;
+    for (const obj of [this.shipPagerPrev, this.shipPagerNext,
+      this.shipPagerLabel, this.shipPagerPrevHit, this.shipPagerNextHit]) {
+      obj.setVisible(shipPagerOn);
+    }
+    if (shipPagerOn) {
+      this.shipPagerLabel.setText(
+        `SHIPS ${this.shipPage + 1}/${pageCount(SHIPS.length, MENU_PAGE_SIZE)}`);
+    }
     // Prompt line per tab.
     this.prompt.setText(this.touch
       ? 'TAP A TAB · TAP AN ITEM TO BUY / EQUIP · TAP LAUNCH'
@@ -708,6 +790,13 @@ export default class Hangar extends Phaser.Scene {
     this.backLabel.setPosition(base.cx, base.y + 795);
     this.flashText.setPosition(base.cx, base.y + 762);
 
+    // v5-M9: the SHIPS pager sits between the rows and LAUNCH.
+    this.shipPagerPrev.setPosition(base.cx - 110, base.y + 662);
+    this.shipPagerNext.setPosition(base.cx + 110, base.y + 662);
+    this.shipPagerLabel.setPosition(base.cx, base.y + 662);
+    this.shipPagerPrevHit.setPosition(base.cx - 110, base.y + 662);
+    this.shipPagerNextHit.setPosition(base.cx + 110, base.y + 662);
+
     this.layoutRows();
   }
 
@@ -735,11 +824,18 @@ export default class Hangar extends Phaser.Scene {
     }
     // 1-D rows. The upgrades tab holds five tracks since v3 M4 (Coolant):
     // 96px rows keep the last one's hit zone clear of the LAUNCH button.
-    // The missions tab (v3-M10) shows three rows on the same grid.
+    // The missions tab (v3-M10) shows three rows on the same grid. The
+    // SHIPS tab (v5-M9) shows FOUR of the nine hulls per page — off-page
+    // rows hide entirely (hidden zones drop out of the input system).
     const rowH = this.tab === 0 ? 108 : 96;
     const startY = base.y + 210;
     this.rows.forEach((row, i) => {
-      const cy = startY + i * rowH + rowH / 2 - 12;
+      const on = this.tab !== 0
+        || onVisiblePage(i, this.shipPage, MENU_PAGE_SIZE, SHIPS.length);
+      for (const obj of row.objects) obj.setVisible(on);
+      if (!on) return;
+      const local = this.tab === 0 ? i - this.shipPage * MENU_PAGE_SIZE : i;
+      const cy = startY + local * rowH + rowH / 2 - 12;
       row.hit.setPosition(base.cx, cy).setSize(base.width - 32, rowH - 8);
       if (this.tab === 0) {
         row.sprite.setPosition(base.x + 56, cy);
@@ -773,6 +869,12 @@ export default class Hangar extends Phaser.Scene {
     if (JD(k.esc) || JD(k.h)) { this.goBack(); return; }
     if (JD(k.space)) { this.act(); return; }
     if (JD(k.enter)) { this.launch(); return; }
+    if (this.tab === 0) {
+      // v5-M9: PageUp/PageDown jump the SHIPS pages (arrows already walk
+      // all nine rows with the page following the cursor).
+      if (JD(k.pageUp)) { this.moveShipPage(-1); return; }
+      if (JD(k.pageDown)) { this.moveShipPage(1); return; }
+    }
     if (this.tab === 2) {
       // Cosmetics grid: left/right walk the swatch row, up/down switch it.
       if (JD(k.left)) this.moveInGroup(-1);

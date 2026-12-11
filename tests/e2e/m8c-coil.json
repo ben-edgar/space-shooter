@@ -1,0 +1,100 @@
+[
+ {
+  "name": "v5-M8 t3 COIL SERPENT: ?boss=coil — the body winds across the UPPER field, the head is immune until the segment behind it breaks, the serpent speeds up as it shortens, phases come from the segments remaining (bar + roar)",
+  "viewport": "phone",
+  "query": "scene=Game&boss=coil&god=1&seed=5&tutorial=0",
+  "steps": [
+   {
+    "name": "the run starts at wave 35 (the coil's rotation slot)",
+    "waitFor": "window.game.scene.getScene('Game').waveNumber === 35",
+    "timeout": 6000
+   },
+   {
+    "name": "the fight begins: 7 segments x6 + head 26 (x1.6), head locked, bar labeled COIL SERPENT",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; return b && b.state === 'fighting' && b.def.id === 'coil' && b.segments.length === 7 && b.segments[0].maxHp === 6 && b.core.maxHp === 26 && b.coreLocked() === true && b.barLabel.text === 'COIL SERPENT'; })()",
+    "timeout": 15000
+   },
+   {
+    "name": "the segments alternate hue (M, C, M, C, ...) from the one behind the head",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; return b.segments.every((s, i) => s.hue === (i % 2 === 0 ? 0xff2bd6 : 0x22e6ff)); })()",
+    "expect": { "equals": true }
+   },
+   {
+    "name": "the body winds across the UPPER field only — no link sinks toward the ship row (M5's reaction-gap doctrine)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const parts = [g.boss.core, ...g.boss.segments].filter((p) => p.active); return parts.length === 8 && parts.every((p) => p.y < g.player.sprite.y - 200); })()",
+    "expect": { "equals": true }
+   },
+   {
+    "name": "the HEAD is immune while the segment behind it lives: the damage seam's hits on the core are blocked and counted zero",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; const hp = b.core.hp; const applied = g.debugHitType('bossCore', 5); return applied === 0 && b.core.hp === hp; })()",
+    "expect": { "equals": true }
+   },
+   {
+    "name": "a MATCHING shot at the locked head also sparkles off it (hp unchanged)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; const hp = b.core.hp; const fake = { active: true, hue: 0xff2bd6, x: b.core.x, y: b.core.y, dmg: 1, pierceLeft: 0, hitSet: null, chainSafe: true, volleyId: null, lastBossSparkAt: -Infinity, destroy() { this.active = false; } }; g.onBulletHitBossPart(fake, b.core); return fake.active === true && b.core.hp === hp; })()",
+    "expect": { "equals": true }
+   },
+   {
+    "name": "the speed ramp starts at 1x on the full body",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); window.__coilSpeed0 = g.boss.coilSpeed(); return window.__coilSpeed0 === 1; })()",
+    "expect": { "equals": true }
+   },
+   { "shot": "shots/m8c-coil-full-phone.png" },
+   {
+    "name": "break FOUR body segments (not the one behind the head): the body shortens and phase 1 opens with the roar",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return g.debugHitType('bossSegment', 24, (p) => ['seg1', 'seg2', 'seg3', 'seg4'].includes(p.role)) >= 24; })()",
+    "expect": { "equals": true }
+   },
+   {
+    "name": "phase 1: the bar advanced, the roar fired, the speed ramp is already UP",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; return b.phase === 1 && b.phaseRoars === 1 && b.coilSpeed() > window.__coilSpeed0; })()",
+    "timeout": 3000
+   },
+   {
+    "name": "the head is STILL immune (the segment behind it — seg0 — still lives)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; const hp = b.core.hp; const applied = g.debugHitType('bossCore', 5); return applied === 0 && b.core.hp === hp && b.coreLocked() === true; })()",
+    "expect": { "equals": true }
+   },
+   {
+    "name": "break the segment DIRECTLY BEHIND THE HEAD (seg0): the head's lock falls with it",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return g.debugHitType('bossSegment', 6, (p) => p.role === 'seg0') === 6; })()",
+    "expect": { "equals": true }
+   },
+   {
+    "name": "phase 2 (the head fight): the roar fired (2 total) and the head is open to ANY hue",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; return b.phase === 2 && b.phaseRoars === 2 && b.coreLocked() === false; })()",
+    "timeout": 3000
+   },
+   { "shot": "shots/m8c-coil-phone.png" },
+   {
+    "name": "the short, fast serpent speeds up further as the tail falls too",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); window.__coilSpeed1 = g.boss.coilSpeed(); return g.debugHitType('bossSegment', 12, (p) => ['seg5', 'seg6'].includes(p.role)) >= 12; })()",
+    "expect": { "equals": true }
+   },
+   {
+    "name": "the ramp keeps climbing toward 1.6x on the body-less head",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const b = g.boss; return b.coilSpeed() > window.__coilSpeed1 && b.coilSpeed() <= 1.6 + 1e-9; })()",
+    "timeout": 3000
+   },
+   {
+    "name": "survive the head fight for 20 s (god mode)",
+    "wait": 20000
+   },
+   {
+    "name": "still alive, still fighting, phase held",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.player.dead === false, g.boss.state === 'fighting', g.boss.phase === 2]; })()",
+    "expect": { "equals": [true, true, true] }
+   },
+   {
+    "name": "the fight can be WON through the seam: drop the head",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return g.debugHitType('bossCore', 60) > 0; })()",
+    "expect": { "equals": true }
+   },
+   {
+    "name": "the wave clears with the payout (score ≥ the 1300-point bonus)",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return (g.boss === null || g.boss.cleared === true) && g.score >= 1300; })()",
+    "timeout": 10000
+   }
+  ]
+ }
+]

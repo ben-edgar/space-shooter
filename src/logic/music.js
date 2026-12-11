@@ -99,6 +99,7 @@ const SCENE_TRACKS = {
   Settings: 'menu',
   GameOver: 'menu',
   Stats: 'menu',
+  Codex: 'menu', // v5-M14: the codex screen rides the menu track
   Game: null,
 };
 

@@ -74,7 +74,7 @@ function projection(maxWave) {
   return { cum, perWave };
 }
 
-const P = projection(15);
+const P = projection(20);
 
 test('economy: a wave-4 player banks ~25 shards (DESIGN: 25–45 band, upper bound)', () => {
   // Landed: ~23.0. Design band 25–45 with ~10% tolerance for the bound-vs-
@@ -108,23 +108,30 @@ test('economy: the wasp (100 shards) is affordable after ~3 new-player runs', ()
     'the first ship unlock stays priced at 100');
 });
 
-test('economy: per-wave drops rise then plateau (waves 9–15 flat, never falling)', () => {
+test('economy: per-wave drops rise, dip slightly at the 1-hp lancer debut, then plateau', () => {
   // M5: flinker (wave 6), guardian (7) and miner (8) ramp the curve up
-  // through wave 8; their mix caps land at wave 9, so the plateau moved
-  // from wave 7 to wave 9 (intended behavior change, DESIGN v3-M5).
-  for (let w = 2; w <= 8; w++) {
+  // through wave 9. v5-M7: binary (7) and bastion (9) keep it rising to
+  // wave 11; the LANCER debut at 12 (1 hp, 0.6 expected drop) dips the
+  // per-kill AVERAGE a hair (21.42 -> 21.30, -0.6%) — intended: a cheap,
+  // fast type is SUPPOSED to pay slightly less per kill. The weaver (14,
+  // 0.7) lifts it back and the mix caps at wave 15, so the plateau moves
+  // from 9 to 15 (intended behavior change, DESIGN v5-M7).
+  for (let w = 2; w <= 11; w++) {
     assert.ok(P.perWave[w] >= P.perWave[w - 1],
       `wave ${w} pays less than wave ${w - 1}`);
   }
-  for (let w = 9; w <= 15; w++) {
-    assert.ok(Math.abs(P.perWave[w] - P.perWave[9]) < 1e-9,
+  // The debut dip is a dent, not a cliff.
+  assert.ok(P.perWave[12] >= P.perWave[11] * 0.97,
+    `wave 12 dip too deep: ${P.perWave[12]} vs ${P.perWave[11]}`);
+  for (let w = 16; w <= 20; w++) {
+    assert.ok(Math.abs(P.perWave[w] - P.perWave[15]) < 1e-9,
       `plateau broken at wave ${w}`);
   }
 });
 
-test('difficulty: total formation hp per wave is non-decreasing, waves 1–15', () => {
+test('difficulty: total formation hp per wave rises to wave 11, dents at the 1-hp lancer debut, plateaus from 15 (v5-M7)', () => {
   const hp = [];
-  for (let w = 1; w <= 15; w++) {
+  for (let w = 1; w <= 20; w++) {
     const cfg = waveConfig(w);
     const mix = typeMixFor(w);
     const ids = ENEMY_TYPES.filter((t) => t !== 'splitling');
@@ -133,14 +140,24 @@ test('difficulty: total formation hp per wave is non-decreasing, waves 1–15', 
       (sum, t) => sum + (mix[t] / total) * ENEMY_STATS[t].hp, 0);
     hp.push(cfg.count * perKillHp);
   }
-  for (let w = 1; w < 15; w++) {
+  // Rising through the v3-M5 and binary/bastion debuts...
+  for (let w = 1; w < 11; w++) {
     assert.ok(hp[w] >= hp[w - 1] - 1e-9,
       `wave ${w + 1} fields less total hp (${hp[w].toFixed(1)}) than wave ${w} (${hp[w - 1].toFixed(1)})`);
   }
-  // Plateau from wave 9 on (the M5 late types — flinker 6, guardian 7,
-  // miner 8 — finish ramping at wave 9; guardians carry +2 shield hp on
-  // top of the core hp modeled here, so the real soak only grows).
-  assert.ok(Math.abs(hp[14] - hp[8]) < 1e-9, 'plateau hp broken');
+  // ...then the 1-hp LANCER debut (wave 12) and the 1-hp-heavy mix dent the
+  // AVERAGE (58.5 -> 57.0, -2.6%) — intended: lancers are glass darts. The
+  // dent stays shallow, and bastion/weaver hp lift the total back to its
+  // plateau from wave 15 on (the v5-M7 mix caps there; intended behavior
+  // change). Guardians/bastions carry shield/shell hp on top of the core
+  // hp modeled here, so the real soak only grows.
+  assert.ok(hp[11] - hp[13] < hp[11] * 0.05,
+    `lancer debut dent too deep: ${hp[13].toFixed(1)} vs ${hp[11].toFixed(1)}`);
+  // hp[w - 1] is wave w; wave 15 is index 14. The plateau runs 15..20.
+  for (let w = 16; w <= 20; w++) {
+    assert.ok(Math.abs(hp[w - 1] - hp[14]) < 1e-9,
+      `hp plateau broken at wave ${w}`);
+  }
 });
 
 test('difficulty: wave 1 is clearly the easiest (the v1 opener)', () => {
@@ -149,7 +166,8 @@ test('difficulty: wave 1 is clearly the easiest (the v1 opener)', () => {
   assert.equal(w1.cyanRatio, 0); // pure magenta
   assert.deepEqual(typeMixFor(1), {
     diver: 60, sniper: 0, tank: 0, splitter: 0, kamikaze: 0,
-    flinker: 0, guardian: 0, miner: 0, splitling: 0,
+    flinker: 0, guardian: 0, miner: 0,
+    binary: 0, bastion: 0, lancer: 0, weaver: 0, splitling: 0,
   });
   // The slowest dive schedule and the gentlest fire schedule of any wave.
   assert.equal(w1.dive.firstDelayMs, waveConfig(1).dive.firstDelayMs);
@@ -206,10 +224,11 @@ test('difficulty: dive pressure rises to the wave-7 plateau, then keeps growing 
   });
   assert.deepEqual(waveConfig(7).fire, { firstShotMs: 300, intervalMs: 380, maxShots: 5 });
   // Past the plateau (v3-M8) the gaps shrink ×0.97/wave to a 600 ms floor,
-  // the fire interval ×0.98/wave to a 260 ms floor and the enemy bullet
-  // speed climbs +1%/wave to a +40% cap — projected over waves 8-25.
+  // the fire interval ×0.98/wave to the v5-M3 200 ms floor (was 260) and the
+  // enemy bullet speed climbs +1%/wave to the v5-M3 +70% cap (was +40%).
   let prevMin = waveConfig(7).dive.minGapMs;
   let prevInt = waveConfig(7).fire.intervalMs;
+  let prevDur = waveConfig(7).dive.durationMinMs;
   for (let w = 8; w <= 25; w++) {
     const g = w - 7; // growth steps past the plateau
     const cfg = waveConfig(w);
@@ -218,25 +237,33 @@ test('difficulty: dive pressure rises to the wave-7 plateau, then keeps growing 
     assert.equal(cfg.dive.maxGapMs,
       Math.max(600, Math.round(1600 * Math.pow(0.97, g))), `maxGap w${w}`);
     assert.equal(cfg.fire.intervalMs,
-      Math.max(260, Math.round(380 * Math.pow(0.98, g))), `interval w${w}`);
-    assert.ok(Math.abs(cfg.bulletSpeedMul - Math.min(1.4, 1 + 0.01 * g)) < 1e-9,
+      Math.max(200, Math.round(380 * Math.pow(0.98, g))), `interval w${w}`);
+    assert.ok(Math.abs(cfg.bulletSpeedMul - Math.min(1.7, 1 + 0.01 * g)) < 1e-9,
       `bulletSpeedMul w${w}`);
+    // v5-M3: the dive DURATION floor lerps 1600 -> 1100 across waves 7-25.
+    assert.equal(cfg.dive.durationMinMs, Math.max(1100,
+      Math.round(1600 - 500 * (w - 7) / 18)), `durationMin w${w}`);
     // Monotone tightening that never crosses its floor...
     assert.ok(cfg.dive.minGapMs <= prevMin, `minGap rose at w${w}`);
     assert.ok(cfg.fire.intervalMs <= prevInt, `interval rose at w${w}`);
+    assert.ok(cfg.dive.durationMinMs <= prevDur, `duration rose at w${w}`);
     prevMin = cfg.dive.minGapMs;
     prevInt = cfg.fire.intervalMs;
+    prevDur = cfg.dive.durationMinMs;
   }
   // ...and the floors are the landing zone: gaps floor around wave 21, the
-  // fire interval around wave 25-26 (DESIGN: "reaches final values ≈ wave 25").
+  // v5-M3 fire floor (200 ms) at wave 39, the duration floor (1100) at 25.
   assert.equal(waveConfig(21).dive.minGapMs, 600);
-  assert.equal(waveConfig(25).fire.intervalMs, 264);
-  assert.equal(waveConfig(26).fire.intervalMs, 260);
-  assert.equal(waveConfig(60).bulletSpeedMul, 1.4);
+  assert.equal(waveConfig(25).fire.intervalMs, 264); // still decaying past 25
+  assert.equal(waveConfig(26).fire.intervalMs, 259);
+  assert.equal(waveConfig(39).fire.intervalMs, 200);
+  assert.equal(waveConfig(25).dive.durationMinMs, 1100);
+  assert.equal(waveConfig(40).dive.durationMinMs, 1100);
+  assert.equal(waveConfig(77).bulletSpeedMul, 1.7);
+  assert.equal(waveConfig(99).bulletSpeedMul, 1.7);
   // The knobs the growth deliberately does NOT touch stay at their plateau.
   for (let w = 8; w <= 25; w++) {
     assert.equal(waveConfig(w).dive.firstDelayMs, 1200);
-    assert.equal(waveConfig(w).dive.durationMinMs, 1600);
     assert.equal(waveConfig(w).dive.durationJitterMs, 350);
     assert.equal(waveConfig(w).fire.firstShotMs, 300);
     assert.equal(waveConfig(w).fire.maxShots, 5);

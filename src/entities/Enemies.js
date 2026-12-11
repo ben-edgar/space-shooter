@@ -25,12 +25,24 @@ import {
 } from './enemies/textures.js';
 import { markedEnemyTextureKey } from '../logic/sigils.js';
 import { buildKillEmitters } from './enemies/emitters.js';
-import { spawnFormation, updateFormation } from './enemies/behavior.js';
+import { spawnFormation, updateFormation, spawnSquad } from './enemies/behavior.js';
 import {
   beginDive, beginKamikazeDive, fireSniperShot, spawnSplitlings, beginReturn,
 } from './enemies/maneuvers.js';
 import { relayoutFormation } from './enemies/relayoutMgr.js';
 import { boomKillFx, expandRing } from './enemies/deathFx.js';
+
+/**
+ * v5-M7: the per-type signature sound layered over the chain-pitched
+ * explosion on every kill of a new type (fixed entries in
+ * src/logic/sfxParams.js — never randomized).
+ */
+const ENEMY_KILL_SFX = {
+  binary: 'enemyBinary',
+  bastion: 'enemyBastion',
+  lancer: 'enemyLancer',
+  weaver: 'enemyWeaver',
+};
 
 // Kept exported from here for backwards compatibility (M2 split): the
 // texture builders moved to ./enemies/textures.js.
@@ -48,9 +60,10 @@ export default class Enemies {
    *        (dive swing/duration jitter); the Game injects the seeded ?seed=N
    *        generator here so runs are reproducible
    * @param {() => number} [opts.eliteRng=Math.random] the dedicated ELITE
-   *        roll channel (v3 M5): rollElite short-circuits before wave 10
-   *        (no draw at all), so ?seed=N stays deterministic without
-   *        shifting the other streams (see behavior.js for the details)
+   *        roll channel (v3 M5; v5-M3: rolls run from wave 8 on —
+   *        rollElite short-circuits before that, no draw at all), so
+   *        ?seed=N stays deterministic without shifting the other streams
+   *        (see behavior.js for the details)
    */
   constructor(scene, enemyBullets, opts = {}) {
     buildEnemyTexture(scene);
@@ -142,6 +155,15 @@ export default class Enemies {
     return spawnFormation(this, cfg, rng, types);
   }
 
+  /**
+   * Fly in a v5-M3 reinforcement squad (see ./enemies/behavior.js for the
+   * full doc): `size` enemies on the standard fly-in paths, settling in a
+   * row below the grid; never splitter parents.
+   */
+  spawnSquad(cfg, size, types = null) {
+    return spawnSquad(this, cfg, size, types);
+  }
+
   /** Break one settled enemy off the formation (see ./enemies/maneuvers.js).
    * `opts.pattern` selects the v3-M8 dive pattern ('arc' default). */
   beginDive(enemy, playerX, opts = {}) {
@@ -198,7 +220,21 @@ export default class Enemies {
       enemy.linkedFrom.linkedAlly = null;
       enemy.linkedFrom = null;
     }
-    for (const key of ['eliteRing', 'shieldRing']) {
+    // v5-M7 binary: a destroyed orb unlinks its partner for good (no more
+    // "the other half" to rebuild toward). The pair-clear path in combat.js
+    // already nulled both refs before calling kill(); this covers every
+    // OTHER destruction path (ram, debug seams, shockwave).
+    if (enemy.type === 'binary' && enemy.pair) {
+      const p = enemy.pair;
+      enemy.pair = null;
+      if (p.active) {
+        // Remember where the beam's other end was: the death effect (which
+        // runs below, after the unlink) pops a ring at it too.
+        enemy.pairFx = { x: p.x, y: p.y, hue: p.hue };
+        p.pair = null;
+      }
+    }
+    for (const key of ['eliteRing', 'shieldRing', 'coreImg']) {
       const ring = enemy[key];
       if (ring) {
         this.scene.tweens.killTweensOf(ring);
@@ -215,14 +251,18 @@ export default class Enemies {
     }
     // The BOOM cosmetic switch + the per-type death signature (deathFx.js).
     boomKillFx(this, enemy);
-    if (enemy.type === 'splitter') {
-      // Deferred to the next update (see pendingSplits).
+    if (enemy.type === 'splitter' && !enemy.noSplit) {
+      // Deferred to the next update (see pendingSplits). v5-M3: squad
+      // members carry noSplit — a squad splitter never bursts.
       this.pendingSplits.push({ x: enemy.x, y: enemy.y, hue: enemy.hue });
     }
     // v3-M7 hue chain: the kill sound rises a semitone per chain step
     // (cap +12). The chain was already incremented by noteChainKill in
     // the damage pipeline before kill() runs.
     playSfxInScene(this.scene, 'explosion', killPitchSemisOf(this.scene));
+    // v5-M7: the new types layer their own fixed signature over the boom.
+    const killSfx = ENEMY_KILL_SFX[enemy.type];
+    if (killSfx) playSfxInScene(this.scene, killSfx);
     enemy.destroy();
   }
 

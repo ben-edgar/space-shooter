@@ -211,7 +211,7 @@
   ]
  },
  {
-  "name": "v4-M3 reviewer fix: touch — a ✦ tap during an EARLIER hint spends the ability; the ability hint DEFERS (no paint, no pulses) until the ability recharges, then arms READY and one tap completes it",
+  "name": "v4-M3 reviewer fix (v5-M1d updated): touch — a ✦ tap during an EARLIER hint spends the ability; the ability hint shows its CHARGING caption (no pulses) until the ability recharges, then arms READY and one tap completes it",
   "viewport": "phone",
   "mobile": true,
   "query": "scene=Game&seed=3&god=1&touch=1",
@@ -292,17 +292,17 @@
     "wait": 400
    },
    {
-    "name": "the ability hint has ADVANCED but is NOT shown yet: the bar still reads the HUE hint, no pulses, ability on cooldown",
+    "name": "the ability hint has ADVANCED and shows its CHARGING caption right away (v5-M1d): the real caption with a charging line replaces the HUE hint's text; no pulses until READY; ability on cooldown",
     "eval": "(() => { const g = window.game.scene.getScene('Game'); return [g.tutorial.hintIndex, g.tutorialBar.text.text, g.tutorialPulses, g.abilityReadyAt > g.time.now]; })()",
     "expect": {
      "equals": [
       3,
-      "MATCH THE HUE! X / TAP THE HUE CHIP",
+      "TAP \u2726 \u2014 DASH: CHARGING\u2026",
       null,
       true
      ]
     },
-    "_comment": "pre-fix the hint painted here with the ring pointing at a dead ✦ button for the whole cooldown"
+    "_comment": "v4-M3 deferred the paint entirely (the bar kept the HUE hint's text for the whole cooldown); v5-M1d paints the CHARGING line straight away. The pulses still wait for READY."
    },
    {
     "name": "debug seam (the existing scene helper): fast-forward the cooldown instead of waiting 8 s",

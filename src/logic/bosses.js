@@ -1,7 +1,10 @@
 // Pure boss definitions and rotation rules for v3-M6 (DESIGN.md
-// "v3-M6: bosses"). Every 5th wave (5, 10, 15, 20, ...) is a BOSS wave
-// that replaces the formation. The rotation is bosses[(wave/5 - 1) % 3]
-// and each loop adds +30% hp. No Phaser here so it can be tested in Node.
+// "v3-M6: bosses"), extended by v5-M8: EIGHT bosses rotate (wave 5
+// TWIN GATE ... wave 40 THE CONDUCTOR) and the loop starts at wave 45
+// ("TWIN GATE II"). Every 5th wave (5, 10, 15, ...) is a BOSS wave that
+// replaces the formation; each completed loop adds +60% hp (v5-M3), and
+// every boss declares its PHASE thresholds for the v5-M8 progress bar
+// and the phase-change beat. No Phaser here so it can be tested in Node.
 
 /**
  * The "⚠ WARNING" intro card duration before a boss flies in (ms).
@@ -14,8 +17,12 @@ export const BOSS_WARNING_MS = 2600;
 export const BOSS_TELEGRAPH_MS = 400;
 /** Boss fly-in duration after the WARNING card (ms). */
 export const BOSS_FLYIN_MS = 1200;
-/** Each rotation loop adds this share of hp to every boss part. */
-export const BOSS_LOOP_HP_STEP = 0.30;
+/** Each rotation loop adds this share of hp to every boss part (v5-M3: 0.3 → 0.6). */
+export const BOSS_LOOP_HP_STEP = 0.60;
+/** v5-M3: every boss starts at ×1.6 of the def's base hp. */
+export const BOSS_BASE_HP_MUL = 1.6;
+/** v5-M3: +35% per boss the run has ALREADY passed. */
+export const BOSS_PASSED_HP_STEP = 0.35;
 /** The staged core-death explosion window (ms, DESIGN: ~800). */
 export const BOSS_DEATH_MS = 800;
 /** The slow-mo beat after the core dies (ms). */
@@ -30,8 +37,27 @@ export const BOSS_SHIELD_EXPOSURE_MS = 2000;
 export const BOSS_SWAP_INTERVAL_MS = 3000;
 /** The colour-warning flash before a Hive Queen hue swap (ms, DESIGN). */
 export const BOSS_SWAP_WARNING_MS = 700;
+/**
+ * v5-M8: the PHASE-CHANGE beat length (ms). Crossing a phase boundary
+ * stops every attack for this long while the boss glows, roars, clears
+ * its own bullets and the bar's next section lights up. No enemy bullet
+ * spawns during the beat (the attack deadlines defer past its end).
+ */
+export const BOSS_PHASE_BEAT_MS = 600;
+/** v5-M8: attack deadlines hold until this much AFTER the beat ends. */
+export const BOSS_PHASE_RESUME_MS = 500;
 
 import { HUE_MAGENTA, HUE_CYAN } from './hues.js';
+import {
+  eclipsePhaseThresholds,
+  LOOM_THREAD_COUNT, LOOM_EXPOSE_CUTS, LOOM_REGROW_MS,
+  LOOM_FRAME_DAMAGE_PER_CUT,
+  mirrorPhaseThresholds,
+  COIL_SEGMENT_COUNT, COIL_SEGMENT_HP, COIL_HEAD_HP,
+  coilPhaseThresholds,
+  CONDUCTOR_HUE_CYCLE_BARS, CONDUCTOR_FALLBACK_BPM,
+  CONDUCTOR_MIN_TELL_MS, conductorPhaseThresholds,
+} from './v5bosses.js';
 
 /**
  * The boss table (DESIGN v3-M6): TWIN GATE (two pylons + locked core),
@@ -77,6 +103,11 @@ export const BOSS_DEFS = {
       },
     },
     payout: { shards: 25, score: 500 },
+    // v5-M8 phases (DESIGN M8): 3 phases per boss — phase 0 is the outer
+    // armour, phase 1 opens when the armour is down (the core phase),
+    // phase 2 at half the core. Thresholds are fractions of the TOTAL
+    // remaining part hp (see phaseThresholds).
+    phases: { thresholds: phaseThresholds(24, 20) }, // pylons 12+12, core 20
   },
   warden: {
     id: 'warden',
@@ -123,6 +154,10 @@ export const BOSS_DEFS = {
     },
     // DESIGN v3-M6 payout: 35 shards + score 750.
     payout: { shards: 35, score: 750 },
+    // v5-M8: phase 1 = the shield's FIRST break (the core phase opens —
+    // the phase never regresses even though the shield returns at full
+    // hp), phase 2 = the core at half hp.
+    phases: { thresholds: phaseThresholds(16, 30) },
   },
   hiveQueen: {
     id: 'hiveQueen',
@@ -163,14 +198,22 @@ export const BOSS_DEFS = {
     },
     // DESIGN v3-M6 payout: 45 shards + score 1000.
     payout: { shards: 45, score: 1000 },
+    // v5-M8: phase 1 = the LAST armour segment down (the core phase
+    // opens, the hue-swap clock keeps turning), phase 2 at half the core.
+    phases: { thresholds: phaseThresholds(20, 25) }, // 4 segments x5, core 25
   },
 };
 
 /**
- * The boss rotation, indexed by (wave/5 - 1) % 3 (DESIGN v3-M6): wave 5
- * Twin Gate, wave 10 the Warden, wave 15 the Hive Queen, then the loop.
+ * The boss rotation (DESIGN v5-M8), indexed by (wave/5 - 1) % 8: wave 5
+ * Twin Gate, 10 the Warden, 15 the Hive Queen, 20 ECLIPSE, 25 THE LOOM,
+ * 30 MIRROR SENTINEL, 35 COIL SERPENT, 40 THE CONDUCTOR — and the LOOP
+ * starts at wave 45 ("TWIN GATE II"), one full turn past wave 40.
  */
-export const BOSS_ROTATION = ['twinGate', 'warden', 'hiveQueen'];
+export const BOSS_ROTATION = [
+  'twinGate', 'warden', 'hiveQueen',
+  'eclipse', 'loom', 'mirror', 'coil', 'conductor',
+];
 
 /**
  * The one-line hue-rule hint under the boss NAME on the WARNING card
@@ -181,7 +224,413 @@ export const BOSS_HINTS = {
   twinGate: 'BREAK BOTH PYLONS — EACH HAS ITS OWN HUE',
   warden: 'WAIT FOR THE SHIELD TO DROP — THEN MATCH AND FIRE',
   hiveQueen: 'MATCH THE GLOW — EACH SEGMENT FLIPS ITS OWN HUE',
+  eclipse: 'ONLY THE FRONT ORB TAKES DAMAGE — IT TURNS EVERY FEW SECONDS',
+  loom: 'CUT THREADS WITH MATCHING SHOTS — THREE CUTS EXPOSE THE CORE',
+  mirror: 'THE SHIELD EATS WRONG HUES — MATCH ITS GLOW TO CRACK IT',
+  coil: 'BREAK THE SEGMENT BEHIND THE HEAD — THEN STRIKE THE HEAD',
+  conductor: 'ITS VOLLEYS LAND ON THE BAR LINES — WATCH THE GLOW',
 };
+
+/**
+ * The phase thresholds for a boss (v5-M8): two fractions of the TOTAL
+ * part hp, descending — [core, core/2] for an outer group of `outerHp`
+ * against a `coreHp` core. Phase 0 runs while the outer armour lives;
+ * phase 1 opens when the armour is down (remaining = the full core);
+ * phase 2 opens at half the core. Pure data for the progress bar and
+ * the phase-change beat (phaseIndexForFrac reads it).
+ * @param {number} outerHp summed hp of the boss's outer parts
+ * @param {number} coreHp the core's unscaled hp
+ * @returns {[number, number]} descending thresholds in (0, 1)
+ */
+export function phaseThresholds(outerHp, coreHp) {
+  const outer = Math.max(0, Number(outerHp) || 0);
+  const core = Math.max(0, Number(coreHp) || 0);
+  const total = outer + core;
+  if (total <= 0) return [0, 0];
+  const t1 = core / total;
+  return [t1, t1 / 2];
+}
+
+/**
+ * The phase thresholds RESCALED to a fight's ACTUAL (rounded) part hp:
+ * the def's fractions are ratios of the UNSCALED part hp, but the beat
+ * must fire exactly when the outer armour is gone — remaining hp equal
+ * to the scaled core max — which per-part rounding can shift by a hair
+ * (19+19 pylons + 32 core: 32/70 = 0.457 vs the def's 20/44 = 0.455).
+ * Same structural rule as phaseThresholds (phase 1 at the full core,
+ * phase 2 at half of it), just on the numbers the fight really runs.
+ * @param {object} def a BOSS_DEFS entry (must declare `phases`)
+ * @param {number} coreMaxHp the core part's scaled max hp
+ * @param {number} totalMaxHp every part's scaled max hp, summed
+ * @returns {number[]} descending thresholds, empty without phases/core
+ */
+export function phaseThresholdsRescaled(def, coreMaxHp, totalMaxHp) {
+  if (!def || !def.phases) return [];
+  const core = Number(coreMaxHp) || 0;
+  const total = Number(totalMaxHp) || 0;
+  if (core <= 0 || total <= 0 || core > total) return [];
+  const t1 = core / total;
+  return [t1, t1 / 2];
+}
+
+/**
+ * The phase index a remaining-hp FRACTION falls in, given the def's
+ * descending thresholds: 0 while frac is above every threshold, 1 once
+ * it drops to the first, 2 once it reaches the second. Callers keep the
+ * index MONOTONIC (a Warden shield restore can push the fraction back
+ * up; the phase never goes backwards).
+ * @param {number} frac remaining hp / total max hp (0..1)
+ * @param {number[]} thresholds descending, from def.phases.thresholds
+ * @returns {number} 0-based phase index (0 when no thresholds)
+ */
+export function phaseIndexForFrac(frac, thresholds) {
+  const list = Array.isArray(thresholds)
+    ? [...thresholds].filter((t) => Number.isFinite(t)).sort((a, b) => b - a)
+    : [];
+  const f = Number.isFinite(frac) ? frac : 0;
+  let idx = 0;
+  for (const t of list) {
+    if (f <= t) idx += 1;
+    else break;
+  }
+  return idx;
+}
+
+/**
+ * The v5-M8 progress-bar PIP fractions for a def: where each phase
+ * boundary sits along the bar (0 = left end, 1 = right end), in ASCENDING
+ * order. The bar draws its segments phase-grouped (outer armour first,
+ * the core last), so the first pip lands on the armour→core boundary
+ * (outerHp / total) and the second on the core's halfway mark — exactly
+ * where the fill edge sits when each phase opens.
+ * @param {object} def a BOSS_DEFS entry with a `phases` declaration
+ * @returns {number[]} ascending bar fractions, empty without phases
+ */
+export function phasePipFractions(def) {
+  if (!def || !def.phases) return [];
+  const core = Math.max(0, def.core?.hp ?? 0);
+  const outer = def.pylons
+    ? 2 * Math.max(0, def.pylons.hp ?? 0)
+    : def.segments
+      ? Math.max(0, def.segments.count ?? 0) * Math.max(0, def.segments.hp ?? 0)
+      : def.orbs // v5-M8 t2: ECLIPSE's orb pair
+        ? 2 * Math.max(0, def.orbs.hp ?? 0)
+        : def.frame // v5-M8 t2: THE LOOM's frame
+          ? Math.max(0, def.frame.hp ?? 0)
+          : Math.max(0, def.shield?.hp ?? 0);
+  const total = outer + core;
+  if (total <= 0) return [];
+  const b1 = outer / total;
+  return [b1, b1 + core / total / 2];
+}
+
+// ECLIPSE (v5-M8 task 2, DESIGN): two orbiting orbs (M and C) around a
+// shared center; ONLY the front orb takes damage — any-hue shots pass
+// through the back one — and they swap on a telegraphed clock. Phase 1
+// is the slow single-orb duel, phase 2 the fast swaps + radial bursts,
+// phase 3 the MERGE into one flickering core (hp = sum of the remaining
+// part hp) firing alternating-hue pulses. `phases.rule: 'eclipse'` marks
+// the count-gated thresholds (eclipsePhaseThresholds) the Boss entity
+// rescales to the fight's real part hp.
+BOSS_DEFS.eclipse = {
+  id: 'eclipse',
+  name: 'ECLIPSE',
+  // Part hp BEFORE loop scaling (DESIGN: orbs 14/14, core 22).
+  orbs: {
+    hp: 14,
+    radiusX: 84, // the orbs orbit the shared center this far out (px)
+    squash: 0.3, // ...on an ellipse squashed this much vertically
+    orbitPeriodMs: 5200, // one slow orbit
+  },
+  core: { hp: 22 },
+  layout: {
+    topRatio: 0.18,
+    swayRatio: 0.13,
+    swayMax: 60,
+    swayPeriodMs: 7600,
+    bobAmp: 6,
+    bobPeriodMs: 2800,
+  },
+  attacks: {
+    // The duel: the FRONT orb fires a short aimed volley (fair-aim cone).
+    duel: {
+      firstDelayMs: 1800,
+      intervalMs: 1900,
+      shots: 2,
+      shotGapMs: 0, // both shots of a volley land together (a tight pair)
+      spreadDeg: 8,
+      speed: 230,
+    },
+    // Phase 2+: a slow radial burst off the shared center, 8 bullets with
+    // a rotating offset — the gaps are wide and the speed is half the
+    // Twin Gate's ring, so a 390-wide field always has a reachable spot.
+    burst: {
+      firstDelayMs: 4200,
+      intervalMs: 4600,
+      count: 8,
+      speed: 108,
+    },
+    // Phase 3 (merged): alternating-hue aimed pulses from the core.
+    pulse: {
+      firstDelayMs: 2200,
+      intervalMs: 2400,
+      shots: 3,
+      spreadDeg: 16,
+      speed: 200,
+    },
+  },
+  // DESIGN v5-M8 payout curve.
+  payout: { shards: 45, score: 1000 },
+  // Phase 2 opens at a quarter of the orb pair spent; phase 3 (the merge)
+  // is gated on the first orb falling (eclipsePhaseForFrac reads the
+  // threshold + the orb count; the second entry is the fraction the merge
+  // lands on — the surviving orb + the core over the total).
+  phases: {
+    rule: 'eclipse',
+    thresholds: eclipsePhaseThresholds(14, 22),
+  },
+};
+// THE LOOM (v5-M8 task 2, DESIGN): threads of slow bullets stretch across
+// the field in both hues; a MATCHING shot cuts a thread and opens a gap;
+// the core is exposed while ≥ 3 threads are cut and cut threads re-grow
+// 6 s later. The frame (10 hp) is ONLY hurt by cuts (1 hp each); the
+// phases follow the frame → exposed-core cycle: phase 1 = the frame down,
+// phase 2 = the core at half hp.
+BOSS_DEFS.loom = {
+  id: 'loom',
+  name: 'THE LOOM',
+  // Part hp BEFORE loop scaling (DESIGN: frame 10, core 26).
+  frame: { hp: 10 },
+  core: { hp: 26 },
+  // The woven curtains: slow bullets drifting across the field.
+  threads: {
+    count: LOOM_THREAD_COUNT,
+    bullets: 13, // bullet slots per thread at phone width
+    rowFracs: [0.3, 0.42, 0.54, 0.66], // anchor heights (field ratios)
+    descendPxPerSec: 10, // the slow drift down the field
+    driftAmpPx: 15, // ...plus a gentle horizontal sway
+    driftPeriodMs: 9000,
+    reweaveMs: 1400, // a drained row re-weaves this long later
+  },
+  cut: {
+    exposeAt: LOOM_EXPOSE_CUTS, // ≥ 3 cut threads expose the core
+    regrowMs: LOOM_REGROW_MS, // cut threads re-grow 6 s after the cut
+    frameDamagePerCut: LOOM_FRAME_DAMAGE_PER_CUT,
+  },
+  layout: {
+    topRatio: 0.16,
+    swayRatio: 0.11,
+    swayMax: 56,
+    swayPeriodMs: 8200,
+    bobAmp: 5,
+    bobPeriodMs: 3000,
+  },
+  attacks: {
+    // Aimed pulses off the core (fair-aim cone).
+    pulse: {
+      firstDelayMs: 2400,
+      intervalMs: 3400,
+      shots: 3,
+      spreadDeg: 14,
+      speed: 210,
+    },
+    // Shuttle runs: paired aimed shots from the frame's shoulders, each
+    // origin marked by a pulsing loom-knot for the full 400 ms.
+    shuttles: {
+      firstDelayMs: 3200,
+      intervalMs: 4200,
+      offsetPx: 88, // the shoulders sit this far either side of the core
+      speed: 225,
+    },
+    // Phase 1+: a slow 8-way radial off the core (frame down = enraged).
+    radial: {
+      firstDelayMs: 5200,
+      intervalMs: 5600,
+      count: 8,
+      speed: 105,
+    },
+  },
+  payout: { shards: 50, score: 1100 },
+  // Phase 1 = the frame's fall, phase 2 = half the core (the standard
+  // armour/core rule — the exposed-core cycles are the fight's rhythm).
+  phases: { thresholds: phaseThresholds(10, 26) },
+};
+// MIRROR SENTINEL (v5-M8 task 3, DESIGN): a crystal shield in front
+// REFLECTS wrong-hue shots back down at the player as SLOW bullets (the
+// hue rule's one honest exception); matching hits crack it (12 hp) and its
+// hue changes on a 700 ms telegraph. The core (24 hp) is locked gray while
+// the shield lives and exposed when it falls. Phases: 0 shielded →
+// 1 CRACKED (the hue cycle speeds up) → 2 core (the count/frac-gated
+// mirrorPhaseThresholds the Boss entity rescales to the real part hp).
+BOSS_DEFS.mirror = {
+  id: 'mirror',
+  name: 'MIRROR SENTINEL',
+  // Part hp BEFORE loop scaling (DESIGN: shield 12, core 24).
+  shield: { hp: 12 },
+  core: { hp: 24 },
+  layout: {
+    topRatio: 0.17,
+    swayRatio: 0.14,
+    swayMax: 84,
+    swayPeriodMs: 7800,
+    bobAmp: 6,
+    bobPeriodMs: 3000,
+    shieldOffsetY: 52, // the shield plate rides this far in FRONT of the core
+  },
+  attacks: {
+    // The sentinel's fan: an aimed 3-shot from the front (fair-aim cone
+    // keeps it dodgeable at 390 wide).
+    fan: {
+      firstDelayMs: 2000,
+      intervalMs: 3000,
+      shots: 3,
+      spreadDeg: 14,
+      speed: 215,
+    },
+    // Phase 2 (the core is exposed): a slow 8-way ring off the core —
+    // wide gaps, half the Twin Gate's speed.
+    radial: {
+      firstDelayMs: 5000,
+      intervalMs: 5400,
+      count: 8,
+      speed: 105,
+    },
+  },
+  payout: { shards: 55, score: 1200 },
+  // Phase 1 = the shield's first crack (the fraction one spent hp lands
+  // on — mirrorPhaseThresholds), phase 2 = the shield's fall (the full
+  // core over the total). The core is locked while the shield lives, so
+  // the plain monotone frac rule reads it (Boss.checkPhase).
+  phases: {
+    rule: 'mirror',
+    thresholds: mirrorPhaseThresholds(12, 24),
+  },
+};
+// COIL SERPENT (v5-M8 task 3, DESIGN): a segmented body (7 segments,
+// alternating hues, 4 hp each) winds across the field on a sine coil; the
+// HEAD (16 hp, the core part) is the weak point and only takes damage
+// once the segment directly BEHIND it is broken. The serpent speeds up as
+// it shortens (coilSpeedMul). Phases from the segments remaining:
+// 0 fresh body → 1 ≤ 4 segments → 2 the head exposed (the count-gated
+// rule the Boss entity runs, eclipse precedent).
+BOSS_DEFS.coil = {
+  id: 'coil',
+  name: 'COIL SERPENT',
+  segments: { count: COIL_SEGMENT_COUNT, hp: COIL_SEGMENT_HP },
+  core: { hp: COIL_HEAD_HP }, // the head
+  // The winding path: a slow sway across the upper field, the links
+  // lagging the head by trailGapMs each. The bob never dips the body
+  // below maxYRatio of the field — the path cannot camp the ship row.
+  path: {
+    topRatio: 0.16, // the head's baseline height (field ratio)
+    swayRatio: 0.3, // sway amplitude as a field-width fraction...
+    swayMax: 118, // ...capped in px
+    swayPeriodMs: 6400,
+    bobAmp: 26,
+    maxYRatio: 0.5, // no part of the body sinks below this field ratio
+    trailGapMs: 430, // each link lags the one ahead by this long
+  },
+  attacks: {
+    // The head's aimed pair (fair-aim cone).
+    fan: {
+      firstDelayMs: 2200,
+      intervalMs: 2600,
+      shots: 2,
+      spreadDeg: 10,
+      speed: 230,
+    },
+    // Phase 1+: the tail SPITS slow bullets straight down (telegraphed).
+    spit: {
+      firstDelayMs: 4000,
+      intervalMs: 4600,
+      speed: 150,
+    },
+  },
+  payout: { shards: 60, score: 1300 },
+  // The declared thresholds (docs + bar-pip contract); the fight gates on
+  // the segment count (coilPhaseIndex).
+  phases: {
+    rule: 'coil',
+    thresholds: coilPhaseThresholds(COIL_SEGMENT_HP, COIL_HEAD_HP),
+  },
+};
+// THE CONDUCTOR (v5-M8 task 4, DESIGN): its volleys LAND ON THE
+// SOUNDTRACK'S BAR LINES — the scheduler's clock (getBarBeat) drives the
+// whole fight, shown by a visible metronome glow that carries the timing
+// with the music MUTED (an internal musical clock at def.grid.bpm takes
+// over only when no scheduler runs at all). The shield (14 hp) changes
+// hue every 2 bars ON THE GRID, telegraphed; the core (24 hp) is locked
+// while the shield lives. Phases: 0 shielded (a fan every 2 bars) →
+// 1 ENRAGED, the first crack (a volley EVERY bar) → 2 the core (every
+// bar + a slow radial every 4th). Attacks have no intervals — the bar
+// grid IS the clock (conductorVolleyPattern maps bar → pattern).
+BOSS_DEFS.conductor = {
+  id: 'conductor',
+  name: 'THE CONDUCTOR',
+  // Part hp BEFORE loop scaling (DESIGN: shield 14 cycling, core 24).
+  shield: { hp: 14, hueCycleBars: CONDUCTOR_HUE_CYCLE_BARS },
+  core: { hp: 24 },
+  // The internal clock's tempo — ONLY the fallback for when the music
+  // scheduler is not running; the scheduler's own bar grid is primary.
+  grid: { bpm: CONDUCTOR_FALLBACK_BPM },
+  layout: {
+    topRatio: 0.17,
+    swayRatio: 0.14,
+    swayMax: 84,
+    swayPeriodMs: 7800,
+    bobAmp: 6,
+    bobPeriodMs: 3000,
+    shieldOffsetY: 52, // the score shield rides in FRONT of the baton core
+  },
+  attacks: {
+    // Every pattern fires ON a bar line (no intervals: the grid is the
+    // clock). All obey the fair-fire rules (aimed shots ride the
+    // chokepoint; the curtain's gap is 76 wide and SLOWER than the
+    // Warden's sweep; the radial is half the Twin Gate's speed).
+    fan: { shots: 3, spreadDeg: 14, speed: 215 },
+    curtain: { spacing: 54, gapHalfWidth: 38, speed: 165 },
+    radial: { count: 8, speed: 100 },
+    // The telegraph floor (DESIGN ≥ 400 ms); the entity widens it to a
+    // full beat when the tempo allows (conductorTellMs).
+    tellMs: CONDUCTOR_MIN_TELL_MS,
+  },
+  // DESIGN v5-M8 payout curve (the last of the five).
+  payout: { shards: 65, score: 1400 },
+  // Phase 1 = the shield's FIRST crack (ENRAGED), phase 2 = the shield's
+  // fall (the core exposed) — the mirror rule's shape; the core is locked
+  // while the shield lives, so the monotone frac rule reads it.
+  phases: {
+    rule: 'conductor',
+    thresholds: conductorPhaseThresholds(14, 24),
+  },
+};
+
+/**
+ * v5-M8: the ?boss=<key> debug keys → boss ids (src/urlOptions.js reads
+ * the param; this table keeps the key names pure and unit-testable).
+ */
+export const BOSS_KEY_TO_ID = Object.freeze({
+  twin: 'twinGate',
+  warden: 'warden',
+  queen: 'hiveQueen',
+  eclipse: 'eclipse',
+  loom: 'loom',
+  mirror: 'mirror',
+  coil: 'coil',
+  conductor: 'conductor',
+});
+
+/**
+ * The wave whose rotation slot a boss id owns (waveForBossId('eclipse')
+ * = 20), or null for an unknown id — the ?boss= seam starts a run AT
+ * that wave.
+ * @param {string} id a BOSS_ROTATION id
+ * @returns {?number}
+ */
+export function waveForBossId(id) {
+  const i = BOSS_ROTATION.indexOf(id);
+  return i < 0 ? null : (i + 1) * 5;
+}
 
 /** Standard Roman numerals (1–3999), greedy over the classic table. */
 const ROMAN_TABLE = [
@@ -224,9 +673,9 @@ export function bossHintForWave(wave) {
 /**
  * The loop suffix for a boss wave, or null while the first rotation runs.
  * Uses the SAME loop rule as the hp scaling (bossLoopForWave — 0 for
- * waves 5/10/15, 1 for 20/25/30, ...), so the card name and the hp always
- * agree: from wave 20 on the suffix is the loop number + 1 in Roman
- * numerals ("TWIN GATE II", "HIVE QUEEN III", ...).
+ * waves 5..40, 1 for 45..80, ...), so the card name and the hp always
+ * agree: from wave 45 on the suffix is the loop number + 1 in Roman
+ * numerals ("TWIN GATE II", "HIVE QUEEN II", ...).
  * @param {number} wave
  * @returns {?string} null, 'II', 'III', ...
  */
@@ -237,7 +686,7 @@ export function bossLoopSuffix(wave) {
 
 /**
  * The card name for a boss wave: the def's name plus the loop suffix from
- * the second rotation on ("TWIN GATE", then "TWIN GATE II" at wave 20),
+ * the second rotation on ("TWIN GATE", then "TWIN GATE II" at wave 45),
  * or null for a non-boss wave.
  * @param {number} wave
  * @returns {?string}
@@ -272,8 +721,9 @@ export function bossIndexForWave(wave) {
 }
 
 /**
- * The full-rotation loop a boss wave belongs to: 0 for waves 5/10/15, 1 for
- * 20/25/30, ... (DESIGN: each loop adds +30% hp).
+ * The full-rotation loop a boss wave belongs to: 0 for waves 5..40 (the
+ * eight-boss rotation of v5-M8), 1 for 45..80, ... (DESIGN: each loop
+ * adds +60% hp since v5-M3).
  * @param {number} wave
  * @returns {number} 0 for non-boss waves and the first rotation
  */
@@ -304,9 +754,29 @@ export function bossForWave(wave) {
 }
 
 /**
- * The hp multiplier for a boss wave. DESIGN v3-M6: +30% per completed
- * rotation loop — wave 20 is the first Twin Gate of loop 2 and lands at
- * ×1.3, wave 35 starts loop 3 at ×1.6.
+ * The full hp multiplier for a boss fight (v5-M3 DESIGN "Bosses get much
+ * more HP, every time"):
+ * `1.6 × 1.35^bossesPassed × (1 + 0.60 × (loop − 1))`, loop 1-based (the
+ * first rotation is loop 1; loop < 1 clamps to 1, giving the ×1 loop term).
+ * The scene tracks bossesPassed (bosses the run has already passed) and
+ * passes the 1-based loop (bossLoopForWave(wave) + 1).
+ * @param {number} [bossesPassed=0] bosses the run already beat
+ * @param {number} [loop=1] 1-based rotation loop (1 = first rotation)
+ * @returns {number}
+ */
+export function bossHpMul(bossesPassed = 0, loop = 1) {
+  const passed = Math.max(0, Math.floor(bossesPassed) || 0);
+  const l = Math.max(1, Math.floor(loop) || 1);
+  return BOSS_BASE_HP_MUL
+    * Math.pow(1 + BOSS_PASSED_HP_STEP, passed)
+    * (1 + BOSS_LOOP_HP_STEP * (l - 1));
+}
+
+/**
+ * The hp multiplier for a boss wave. DESIGN v3-M6: loop scaling only (the
+ * v5-M3 bossesPassed term rides bossHpMul, which the scene composes). +60%
+ * per completed rotation loop (v5-M3, was +30%): wave 45 is the first Twin
+ * Gate of loop 2 and lands at ×1.6, wave 85 starts loop 3 at ×2.2.
  * @param {number} wave
  * @returns {number} 1 for non-boss waves and the first rotation
  */
@@ -319,9 +789,10 @@ export function bossLoopScale(wave) {
 
 /**
  * A part's hp after loop scaling (rounded, never below 1): 12 pylons at
- * ×1.3 land on 16, the 20 hp core on 26.
+ * ×1.6 land on 19, the 20 hp core on 32.
  * @param {number} baseHp the def's unscaled hp
- * @param {number} loopScale from bossLoopScale
+ * @param {number} loopScale from bossLoopScale (or bossHpMul once the scene
+ *   composes the bossesPassed term into it)
  * @returns {number}
  */
 export function partHpFor(baseHp, loopScale) {

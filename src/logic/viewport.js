@@ -72,6 +72,12 @@ export function visibleViewport(win, vv, parent) {
   // already fit inside what the parent shows). Cross-origin property reads
   // throw a SecurityError — swallowed here, falling back to the numbers
   // above.
+  // v5-M2i: when the parent's visible area DOES win, its offsets win with
+  // it — a pinch-zoomed and panned parent shows a slice of the document
+  // that is not at (0, 0), and keeping the frame's own (0, 0) offsets
+  // parked the shell outside what is visible. Hostile values are still
+  // treated as absent (offsetOf clamps to 0).
+  let parentOffsets = null;
   if (parent) {
     try {
       const pvv = parent.visualViewport;
@@ -88,6 +94,10 @@ export function visibleViewport(win, vv, parent) {
         && interW < width && interH < height) {
         width = interW;
         height = interH;
+        parentOffsets = {
+          top: offsetOf(pvv && pvv.offsetTop),
+          left: offsetOf(pvv && pvv.offsetLeft),
+        };
       }
     } catch (_e) {
       // Cross-origin parent: fall back quietly to win/vv numbers.
@@ -97,7 +107,7 @@ export function visibleViewport(win, vv, parent) {
   return {
     width: (width === null) ? 1 : Math.max(1, width),
     height: (height === null) ? 1 : Math.max(1, height),
-    top: offsetOf(vv && vv.offsetTop),
-    left: offsetOf(vv && vv.offsetLeft),
+    top: parentOffsets ? parentOffsets.top : offsetOf(vv && vv.offsetTop),
+    left: parentOffsets ? parentOffsets.left : offsetOf(vv && vv.offsetLeft),
   };
 }

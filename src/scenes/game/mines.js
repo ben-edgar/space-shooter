@@ -1,8 +1,7 @@
 // Mine combat (v3 M5): player-shot vs mine and mine-vs-ship handlers.
 // Mines are hue-colored destructible entities (NOT enemy bullets — see
 // src/entities/Mines.js for the documented choice): a MATCHING-hue shot
-// pops them, a wrong-hue shot (and any Phase Rounds chip) passes straight
-// through with no effect. Mine contact damage is not a "shot": it goes
+// pops them, a wrong-hue shot passes straight through with no effect. Mine contact damage is not a "shot": it goes
 // through the same gates as an enemy-bullet touch — god mode, respawn
 // i-frames, Warp Drive dodge (rolled once, cached on the mine) and Aegis.
 import { rollDodge } from '../../logic/dodge.js';
@@ -17,6 +16,9 @@ import { noteBulletTouched } from './chain.js';
  */
 export function onBulletHitMine(scene, bullet, mine) {
   if (scene.stoppingAt !== null) return;
+  // v5-M10: a GLANCE bolt is pure feedback — it passes through mines too
+  // (it may never pop one or consume a shot's pierce budget).
+  if (bullet.glanced) return;
   if (!bullet.active || !mine.active) return;
   // v3-M7 hue chain: the bullet touched a mine — its volley never fizzles
   // (matching OR pass-through: the shot met something).

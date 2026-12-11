@@ -20,22 +20,36 @@ import { isTouchDevice } from '../ui/touch.js';
 import { baseOf, onViewportResize } from '../ui/viewport.js';
 import { neonText } from '../ui/neonText.js';
 import { SHIPS, shipById, normalizeUnlocked, isUnlocked } from '../logic/ships.js';
+import { MENU_PAGE_SIZE, pageCount, followPage, onVisiblePage } from '../logic/pagination.js';
 import { abilityFor, abilityLineText, abilityOneLiner } from '../logic/abilities.js';
 import AbilityDemo from '../entities/abilityDemo.js';
 import { loadSave, saveGame } from '../logic/save.js';
 import Starfield from '../entities/Starfield.js';
 import { buildRingTexture } from '../entities/Player.js';
+import ThrusterTrail from '../entities/ThrusterTrail.js';
+import { bankAngleDeg, settleToward } from '../logic/shipFeel.js';
 import { buildBulletTexture } from '../entities/Bullets.js';
 import { buildShipTextures, SHIP_DRAW } from '../entities/shipTextures.js';
+// v5-M15: guarded transitions + button hover/press feel.
+import { changeScene } from '../ui/sceneFlow.js';
+import { wireButtonFeel } from '../ui/menuButton.js';
 
 // Stat-bar normalisation ranges: wide enough that every ship reads clearly
-// against the extremes of the roster (see src/logic/ships.js).
+// against the extremes of the roster (see src/logic/ships.js). v5-M9: the
+// fire range stretches to the Anvil's 420 ms shell cadence.
 const SPEED_MIN = 150, SPEED_MAX = 380;
 const LIVES_MAX = 4;
-const FIRE_MIN_MS = 140, FIRE_MAX_MS = 280; // lower cooldown = better bar
+const FIRE_MIN_MS = 140, FIRE_MAX_MS = 440; // lower cooldown = better bar
 
 const CARD_DEPTH = 26;
 const LOCKED_MSG_MS = 1400;
+
+// v5-M11 preview feel: the big hull sways gently as if flying, banks
+// toward the sway (and the ability demo's dash moves it for real) and drags
+// a hue thruster trail — the SAME bankAngleDeg/settleToward/ThrusterTrail
+// the gameplay ship uses (src/logic/shipFeel.js).
+const PREVIEW_SWAY_VX = 150; // virtual px/s of the idle sway
+const PREVIEW_MAX_SPEED = 320; // bank/trail normalization reference
 
 /** window.localStorage when usable, else null (headless, private mode). */
 function browserStorage() {
@@ -79,6 +93,9 @@ export default class ShipSelect extends Phaser.Scene {
     // remembers the last choice).
     const equipped = shipById(this.save.equippedShip);
     this.highlightIndex = Math.max(0, SHIPS.findIndex((s) => s.id === equipped.id));
+    // v5-M9: the opening page follows the equipped ship (an Anvil save
+    // opens on the last page, not the first).
+    this.shipPage = followPage(this.highlightIndex, MENU_PAGE_SIZE, SHIPS.length);
 
     this.title = neonText(this, 0, 0, 'SELECT SHIP', {
       fontSize: '34px',
@@ -100,14 +117,21 @@ export default class ShipSelect extends Phaser.Scene {
       .setOrigin(0.5).setDepth(CARD_DEPTH).setInteractive({ useHandCursor: true });
     this.prevButton.on('pointerdown', () => this.move(-1));
     this.nextButton.on('pointerdown', () => this.move(1));
+    // v5-M15: hover/press states (the selection blip is their click sound).
+    wireButtonFeel(this, [this.prevButton], { click: false });
+    wireButtonFeel(this, [this.nextButton], { click: false });
 
-    // The four ship cards: hull sprite + name + price/lock line, in a row.
+    // The ship cards: hull sprite + name + price/lock line, PAGED four per
+    // page (v5-M9: nine ships, ‹ › walk all of them and the page follows;
+    // this.shipPage was seeded from the equipped ship above).
     this.cards = SHIPS.map((ship, i) => {
       const draw = SHIP_DRAW[ship.id];
       const sprite = this.add.image(0, 0, draw.key)
         .setDepth(CARD_DEPTH + 1)
         .setInteractive({ useHandCursor: true });
       sprite.on('pointerdown', () => this.selectIndex(i));
+      // v5-M15: the card lifts under the pointer (the blip is the click).
+      wireButtonFeel(this, [sprite], { click: false });
       const name = this.add.text(0, 0, ship.name.toUpperCase(), {
         fontFamily: 'monospace', fontSize: '13px', color: '#ffffff',
       }).setOrigin(0.5, 0).setDepth(CARD_DEPTH + 1);
@@ -117,6 +141,11 @@ export default class ShipSelect extends Phaser.Scene {
       return { ship, sprite, name, tag };
     });
 
+    // Page indicator under the prompt (v5-M9): "PAGE 1/3".
+    this.pageText = this.add.text(0, 0, '', {
+      fontFamily: 'monospace', fontSize: '12px', color: '#22e6ff',
+    }).setOrigin(0.5).setDepth(CARD_DEPTH + 1);
+
     // Highlight ring: rides behind the highlighted card's sprite.
     this.ring = this.add.image(0, 0, 'ring')
       .setTint(0xffffff).setAlpha(0.8).setScale(2.6).setDepth(CARD_DEPTH);
@@ -124,6 +153,12 @@ export default class ShipSelect extends Phaser.Scene {
     // Detail panel: big hull, name, desc, price, three stat bars.
     this.big = this.add.image(0, 0, 'ship_whisper')
       .setScale(2.6).setDepth(CARD_DEPTH + 1);
+    // v5-M11: the preview's thruster trail (under the hull, over the ring).
+    this.previewTrail = new ThrusterTrail(this, { depth: CARD_DEPTH });
+    /** Preview bank/trail sampler state (v5-M11); nulls = re-seed. */
+    this.previewBank = 0;
+    this.previewLastX = null;
+    this.previewLastT = null;
     this.nameText = neonText(this, 0, 0, 'WHISPER', {
       fontSize: '26px', color: '#ffffff', glow: '#22e6ff', outer: 6,
       depth: CARD_DEPTH + 1,
@@ -146,15 +181,24 @@ export default class ShipSelect extends Phaser.Scene {
 
     // Stat bars: SPEED / LIVES / FIRE RATE. Each is a dim track with a
     // coloured fill scaled 0..1 (refreshed on every highlight move).
+    // v5-M4: TOUCH runs hide the SPEED bar — move-speed upgrades never
+    // draft on touch (draftFilter), and the ship goes straight to the
+    // finger, so a speed stat would promise a lever that doesn't exist.
+    this.barKeys = this.touch
+      ? ['lives', 'fire']
+      : ['speed', 'lives', 'fire'];
     this.bars = {};
     for (const key of ['speed', 'lives', 'fire']) {
       const label = this.add.text(0, 0, key.toUpperCase(), {
         fontFamily: 'monospace', fontSize: '13px', color: '#9aa0b4',
-      }).setOrigin(1, 0.5).setDepth(CARD_DEPTH + 1);
+      }).setOrigin(1, 0.5).setDepth(CARD_DEPTH + 1)
+        .setVisible(this.barKeys.includes(key));
       const track = this.add.rectangle(0, 0, 170, 10, 0x2a2a3e)
-        .setOrigin(0, 0.5).setDepth(CARD_DEPTH + 1);
+        .setOrigin(0, 0.5).setDepth(CARD_DEPTH + 1)
+        .setVisible(this.barKeys.includes(key));
       const fill = this.add.rectangle(0, 0, 0, 10, 0x22e6ff)
-        .setOrigin(0, 0.5).setDepth(CARD_DEPTH + 2);
+        .setOrigin(0, 0.5).setDepth(CARD_DEPTH + 2)
+        .setVisible(this.barKeys.includes(key));
       this.bars[key] = { label, track, fill };
     }
 
@@ -167,10 +211,12 @@ export default class ShipSelect extends Phaser.Scene {
     this.startHit = this.add.zone(0, 0, 220, 60).setOrigin(0.5)
       .setDepth(CARD_DEPTH + 3).setInteractive({ useHandCursor: true });
     this.startHit.on('pointerdown', () => this.confirm());
+    wireButtonFeel(this, [this.startHit], { click: false });
     this.backButton = this.add.text(0, 0, this.touch ? 'TAP BACK' : 'ESC BACK', {
       fontFamily: 'monospace', fontSize: '13px', color: '#9aa0b4',
     }).setOrigin(0.5).setDepth(CARD_DEPTH + 1).setInteractive({ useHandCursor: true });
     this.backButton.on('pointerdown', () => this.goBack());
+    wireButtonFeel(this, [this.backButton]);
 
     // Locked flash message (hidden until a locked confirm).
     this.lockedFlash = this.add.text(0, 0,
@@ -206,6 +252,7 @@ export default class ShipSelect extends Phaser.Scene {
     this.events.once('shutdown', () => {
       if (this.lockedFlashTimer) this.lockedFlashTimer.remove(false);
       this.demo.stop();
+      this.previewTrail.destroy(); // v5-M11: free the plume graphics
     });
   }
 
@@ -219,11 +266,12 @@ export default class ShipSelect extends Phaser.Scene {
     return !isUnlocked(this.unlocked, ship.id);
   }
 
-  /** Move the highlight by delta (clamped at both ends), refresh the view. */
+  /** Move the highlight by delta (clamped at both ends), follow + refresh. */
   move(delta) {
     const next = Phaser.Math.Clamp(this.highlightIndex + delta, 0, SHIPS.length - 1);
     if (next === this.highlightIndex) return;
     this.highlightIndex = next;
+    this.shipPage = followPage(this.highlightIndex, MENU_PAGE_SIZE, SHIPS.length);
     playSfx('waveStart'); // blip: highlight moved
     this.refresh();
   }
@@ -233,6 +281,7 @@ export default class ShipSelect extends Phaser.Scene {
     if (index < 0 || index >= SHIPS.length) return;
     if (index === this.highlightIndex) return;
     this.highlightIndex = index;
+    this.shipPage = followPage(this.highlightIndex, MENU_PAGE_SIZE, SHIPS.length);
     playSfx('waveStart');
     this.refresh();
   }
@@ -255,7 +304,7 @@ export default class ShipSelect extends Phaser.Scene {
     playSfx('upgradePick');
     // Boot the run with the chosen ship (Game resolves data.shipId first,
     // see its create()).
-    this.scene.start('Game', { shipId: ship.id });
+    changeScene(this, 'Game', { shipId: ship.id });
   }
 
   /** Show the LOCKED flash message for a moment (rate-safe). */
@@ -276,13 +325,15 @@ export default class ShipSelect extends Phaser.Scene {
 
   /** Esc / P / the BACK tag: back to the Title. */
   goBack() {
-    this.scene.start('Title');
+    changeScene(this, 'Title');
   }
 
   /** Repaint cards, ring, detail panel and bars for the highlight. */
   refresh() {
     const ship = this.highlighted;
     const locked = this.isLocked(ship);
+    // v5-M9: the visible page follows the highlight; off-page cards hide.
+    this.layoutCardRow();
     // Cards: highlight ring rides the selected card; locked cards dim.
     this.cards.forEach((card, i) => {
       const selected = i === this.highlightIndex;
@@ -337,6 +388,31 @@ export default class ShipSelect extends Phaser.Scene {
     return 0xff2bd6; // magenta: the default hue the run starts with
   }
 
+  /**
+   * Place the CURRENT page's cards across the base (four per page, as the
+   * original four-card row) and hide every other page's cards — hidden
+   * sprites drop out of the input system too, so ‹ › + taps are the only
+   * way across pages.
+   */
+  layoutCardRow() {
+    const base = baseOf(this);
+    const rowY = base.y + 300;
+    const slot = base.width / MENU_PAGE_SIZE;
+    this.cards.forEach((card, i) => {
+      const on = onVisiblePage(i, this.shipPage, MENU_PAGE_SIZE, SHIPS.length);
+      card.sprite.setVisible(on);
+      card.name.setVisible(on);
+      card.tag.setVisible(on);
+      if (!on) return;
+      const cx = base.x + slot * ((i % MENU_PAGE_SIZE) + 0.5);
+      card.sprite.setPosition(cx, rowY);
+      card.name.setPosition(cx, rowY + 34);
+      card.tag.setPosition(cx, rowY + 52);
+    });
+    this.pageText.setText(
+      `PAGE ${this.shipPage + 1}/${pageCount(SHIPS.length, MENU_PAGE_SIZE)}`);
+  }
+
   /** Place everything against the base rect; re-run on every resize. */
   layoutViewport() {
     const base = baseOf(this);
@@ -345,17 +421,13 @@ export default class ShipSelect extends Phaser.Scene {
     this.demo.relayout();
     for (const layer of this.title) layer.setPosition(base.cx, base.y + 100);
 
-    // Ship row: four slots across the base, arrows at the flanks.
-    const rowY = base.y + 300;
-    const slot = base.width / SHIPS.length;
-    this.cards.forEach((card, i) => {
-      const cx = base.x + slot * (i + 0.5);
-      card.sprite.setPosition(cx, rowY);
-      card.name.setPosition(cx, rowY + 34);
-      card.tag.setPosition(cx, rowY + 52);
-    });
-    this.prevButton.setPosition(base.x + 16, rowY);
-    this.nextButton.setPosition(base.right - 16, rowY);
+    // Ship row: the CURRENT page's four slots across the base, arrows at
+    // the flanks (v5-M9: nine ships page four-across; the page follows the
+    // highlight — see layoutCardRow).
+    this.layoutCardRow();
+    this.prevButton.setPosition(base.x + 16, base.y + 300);
+    this.nextButton.setPosition(base.right - 16, base.y + 300);
+    this.pageText.setPosition(base.cx, base.y + 258);
     const selected = this.cards[this.highlightIndex];
     this.ring.setPosition(selected.sprite.x, selected.sprite.y);
 
@@ -369,9 +441,10 @@ export default class ShipSelect extends Phaser.Scene {
     this.abilityDescText.setPosition(base.cx, base.y + 653);
     this.priceText.setPosition(base.cx, base.y + 682);
 
-    // Stat bars, stacked: label right-aligned left of a 170px track.
+    // Stat bars, stacked: label right-aligned left of a 170px track. Only
+    // the visible bars take a row (touch runs skip SPEED — see create).
     const barX = base.cx - 60;
-    ['speed', 'lives', 'fire'].forEach((key, i) => {
+    this.barKeys.forEach((key, i) => {
       const y = base.y + 716 + i * 26;
       const bar = this.bars[key];
       bar.label.setPosition(barX - 12, y);
@@ -387,10 +460,49 @@ export default class ShipSelect extends Phaser.Scene {
     this.lockedFlash.setPosition(base.cx, base.y + 800);
     this.backButton.setPosition(base.cx, base.y + 898);
     this.prompt.setPosition(base.cx, base.y + 200);
+    // The hull teleported with the layout: re-seed the preview sampler so
+    // the jump doesn't read as one huge movement frame (v5-M11).
+    this.previewLastX = null;
+  }
+
+  /**
+   * v5-M11: drive the Ship Select preview's banking + trail. A gentle
+   * virtual sway (sin of time) plus the hull's REAL per-frame movement (the
+   * ability demo's dash moves it) feed bankAngleDeg; settleToward eases the
+   * tilt, and the same ThrusterTrail as gameplay draws the plume in the
+   * preview's hue under the hull.
+   * @param {number} time scene time in ms
+   */
+  tickPreviewFeel(time) {
+    const big = this.big;
+    if (!big || !big.visible) return;
+    const dt = this.previewLastT === null
+      ? 16 : Math.max(1, Math.min(100, time - this.previewLastT));
+    const realVx = this.previewLastX === null
+      ? 0 : Math.max(-600, Math.min(600, (big.x - this.previewLastX) / dt * 1000));
+    this.previewLastX = big.x;
+    this.previewLastT = time;
+    const swayVx = Math.sin(time / 950) * PREVIEW_SWAY_VX;
+    const vx = swayVx + realVx;
+    this.previewBank = settleToward(
+      this.previewBank, bankAngleDeg(vx, PREVIEW_MAX_SPEED), dt);
+    big.setRotation(this.previewBank * Math.PI / 180);
+    const draw = SHIP_DRAW[this.highlighted.id];
+    const scale = big.scaleX;
+    this.previewTrail.update({
+      x: big.x,
+      y: big.y + (draw.height / 2 - 2) * scale, // the engine line
+      vx,
+      maxSpeed: PREVIEW_MAX_SPEED,
+      hue: this.playerHue(),
+      hullWidth: draw.width * scale * 0.55,
+      time,
+    });
   }
 
   update(time) {
     this.starfield.update(time);
+    this.tickPreviewFeel(time); // v5-M11: the preview banks + trails
     const k = this.keys;
     if (Phaser.Input.Keyboard.JustDown(k.left)
       || Phaser.Input.Keyboard.JustDown(k.a)) this.move(-1);

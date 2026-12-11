@@ -1,23 +1,41 @@
-// Web Audio synthesis primitives for the music engine (v4-M12). The LOW
-// layer of src/audio/Music.js: the AudioContext, the music bus, the noise
-// buffer and the voice builders (notes with a timbre descriptor, drums).
-// Everything is wrapped — no AudioContext (headless, odd browsers) leaves
-// every function a SILENT no-op while the engine's state seam still
-// reports the intended track. The scheduler, track state and crossfade
-// logic live in Music.js; the pure section/flip rules in
-// src/logic/musicflow.js.
+// Web Audio synthesis primitives for the music engine (v4-M12, expanded
+// v5-M6). The LOW layer of src/audio/Music.js: the AudioContext, the
+// master bus graph and the voice builders (notes with a timbre
+// descriptor, unison voices, filter envelopes, drums). The persistent
+// SEND/duck buses live in src/audio/musicBuses.js; the offline
+// no-clipping render seam in src/audio/musicOffline.js.
+//
+// v5-M6 graph (all built in code, nothing loaded, everything guarded):
+//
+//   voices ──► mixGain (per track, crossfaded)
+//   pads   ──► padDuck ──┐          persistent (musicBuses); kicks dip it
+//   stings ──► stingBus ─┤
+//                        ├─► bus ──► [compressor] ──► destination
+//   voice sends ─► reverbSend ─► [convolver, GENERATED decaying-noise IR]
+//   voice sends ─► delaySend  ─► [tempo-synced delay + damped feedback]
+//
+// The compressor and convolver are optional: contexts without them
+// (the fake AudioContext in tests/musicPending.test.js) simply skip the
+// node — every touch is feature-checked and wrapped, so a dropped bus
+// beats a dead game.
+//
+// Voices are STOPPED and DISCONNECTED when they end: every oscillator
+// schedules stop(), and its onended disconnects the whole chain the voice
+// built (filter, sends) — the live node count stays bounded no matter how
+// long the game plays (tests/e2e/perf.json + music.json guard it).
 //
 // Hard rules (mirroring src/audio/Sfx.js):
 // - the AudioContext is created only AFTER a real user gesture (Music.js
 //   calls ensureSynth() from its scheduler start, which is gesture-gated);
 // - every Web Audio touch is wrapped — a dropped voice beats a dead game.
 
+import * as buses from './musicBuses.js';
+
 let ctx = null;
 let ctxFailed = false; // context creation threw once: never retry
-let bus = null; // persistent GainNode -> destination
+let bus = null; // persistent GainNode -> (compressor) -> destination
 let stingBus = null; // stings bypass the per-track mix gains
-let noiseBuffer = null;
-let voices = new Set(); // live {src, gain} pairs (reset ramps them out)
+let voices = new Set(); // live voice entries (reset ramps them out)
 
 // Per-voice peak gains (the bus multiplies these by the music volume).
 export const PEAKS = {
@@ -32,9 +50,43 @@ export function getCtx() {
   return ctx;
 }
 
+/** @returns {?GainNode} the music bus (null before the first gesture) */
+export function getBus() {
+  return bus;
+}
+
 /** @returns {number} how many voices are live right now (bounded) */
 export function voiceCount() {
   return voices.size;
+}
+
+/**
+ * The master graph on a context: bus -> gentle compressor -> destination.
+ * The compressor is OPTIONAL (feature-checked): contexts without
+ * DynamicsCompressorNode just skip it. Shared by the live ensureSynth and
+ * the offline test renderer.
+ */
+function buildBusGraph(c) {
+  bus = c.createGain();
+  bus.gain.value = 0.6;
+  let tail = c.destination;
+  if (typeof c.createDynamicsCompressor === 'function') {
+    // A gentle master limiter-style glue: nothing is crushed, the mix just
+    // stops stacking peaks when a hook lands on a kick.
+    const comp = c.createDynamicsCompressor();
+    try {
+      comp.threshold.value = -14;
+      comp.knee.value = 24;
+      comp.ratio.value = 3;
+      comp.attack.value = 0.01;
+      comp.release.value = 0.25;
+    } catch {
+      // Hostile params: the defaults stand.
+    }
+    comp.connect(tail);
+    tail = comp;
+  }
+  bus.connect(tail);
 }
 
 /**
@@ -53,9 +105,7 @@ export function ensureSynth() {
       return null;
     }
     ctx = new Ctor();
-    bus = ctx.createGain();
-    bus.gain.value = 0.6;
-    bus.connect(ctx.destination);
+    buildBusGraph(ctx);
     return ctx;
   } catch {
     ctxFailed = true;
@@ -115,27 +165,57 @@ export function setBusLevel(value) {
   }
 }
 
-/** One second of white noise, rendered lazily for the drum voices. */
-function getNoiseBuffer() {
-  if (noiseBuffer) return noiseBuffer;
-  try {
-    const c = ctx;
-    if (!c) return null;
-    const buf = c.createBuffer(1, Math.floor(c.sampleRate), c.sampleRate);
-    const data = buf.getChannelData(0);
-    for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-    noiseBuffer = buf;
-    return buf;
-  } catch {
-    return null;
-  }
+// --- the persistent send/duck buses (musicBuses.js, re-exported with the
+// current context bound so the renderers never touch module state) ---------
+
+/** @returns {?GainNode} the reverb send input (null w/o ConvolverNode) */
+export function getReverbSend() {
+  return buses.getReverbSend(ctx, bus);
+}
+
+/** @returns {?GainNode} the tempo-delay send input (null w/o DelayNode) */
+export function getDelaySend() {
+  return buses.getDelaySend(ctx, bus);
+}
+
+/** Tempo-sync the delay to the playing track (guarded; see musicBuses). */
+export function syncTempoS(stepDur) {
+  buses.syncTempoS(stepDur, ctx);
+}
+
+/** @returns {?GainNode} the pad duck bus (pads ride through it) */
+export function getPadBus() {
+  return buses.getPadBus(ctx);
+}
+
+/** Point the pad duck bus at the current track's mix gain (per flip). */
+export function setPadBusDest(dest) {
+  buses.setPadBusDest(dest);
+}
+
+/** Duck the pad bus at ctx time `t` (a kick just landed). */
+export function duckPadsAt(t) {
+  buses.duckPadsAt(t, ctx);
+}
+
+/** Duck the whole track for a sting of `durS` seconds (ramped, no click). */
+export function duckMusicFor(durS) {
+  buses.duckMusicFor(durS, ctx);
+}
+
+/** The pause/settings muffle: a low-pass on the track while `on`. */
+export function setMuffle(on) {
+  buses.setMuffle(Boolean(on), ctx);
 }
 
 // --- mix gains (the crossfade's per-track layer) --------------------------------
 
 /**
- * A GainNode on the bus — one per playing track, so a crossfade can ramp a
- * whole track (and everything scheduled into it) without touching stings.
+ * A GainNode on the music bus — one per playing track, so a crossfade can
+ * ramp a whole track (and everything scheduled into it) without touching
+ * stings. v5-M6 Task 3: mix gains ride the persistent duck/muffle chain
+ * (musicBuses.getDuckInput), so a sting can dip the track and a pause can
+ * muffle it WITHOUT touching the sting bus.
  * @param {number} level the initial gain (0 for a fading-in track)
  * @returns {?GainNode}
  */
@@ -144,7 +224,7 @@ export function makeMixGain(level) {
     if (!ctx || !bus) return null;
     const g = ctx.createGain();
     g.gain.value = level;
-    g.connect(bus);
+    g.connect(buses.getDuckInput(ctx, bus) || bus);
     return g;
   } catch {
     return null;
@@ -186,22 +266,52 @@ export function disposeMixGain(gain, afterS) {
 
 // --- voices ------------------------------------------------------------------------
 
-/** Track a live voice so a reset can ramp it out immediately. */
-function trackVoice(src, gain) {
-  const entry = { src, gain };
+/**
+ * Track a live voice so a reset can ramp it out immediately, and so the
+ * WHOLE chain a voice built (filter, sends, extra oscillators) is
+ * disconnected when it ends — the node count stays bounded forever.
+ * @param {{start: Function, stop: Function, onended: ?Function}} src
+ * @param {?GainNode} gain the voice's envelope gain
+ * @param {Array} extras nodes to disconnect on end
+ */
+function trackVoice(src, gain, extras) {
+  const entry = { src, gain, extras: extras || [] };
   voices.add(entry);
-  src.onended = () => { voices.delete(entry); };
+  src.onended = () => {
+    voices.delete(entry);
+    try {
+      gain.disconnect();
+    } catch {
+      // Already gone.
+    }
+    for (const n of entry.extras) {
+      try {
+        n.disconnect();
+      } catch {
+        // Already gone.
+      }
+    }
+  };
 }
 
 /**
- * One melodic voice: oscillator (+ optional lowpass from the timbre's
- * cutoff) through a gain envelope, scheduled `durS` from time `t` into
- * `dest` (a mix gain or the sting bus).
+ * One melodic voice: oscillator(s) through an optional lowpass with a
+ * filter envelope, under a gain envelope, scheduled `durS` from time `t`
+ * into `dest` (a mix gain, the pad bus or the sting bus).
+ *
+ * v5-M6 additions, all optional (v4 descriptors behave exactly as before):
+ * - `unison`: > 1 builds that many oscillators spread ±`detune` cents
+ *   around pitch through ONE filter/gain (a detuned/unison voice);
+ * - `cutoffEnd`: the lowpass glides from `cutoff` to this Hz over the
+ *   note (a filter envelope; a pluck passes cutoffEnd ≈ cutoff * 0.3);
+ * - `reverb` / `delay`: 0..1 send amounts into the persistent send buses
+ *   (a per-voice send gain, disconnected when the voice ends).
  * @param {number} t ctx time
  * @param {number} freq Hz
  * @param {number} durS note length in seconds
- * @param {{osc: string, detune?: number, cutoff?: number, attack?: number,
- *   decay?: number, peak: number}} o the timbre descriptor + peak gain
+ * @param {{osc: string, detune?: number, cutoff?: number, cutoffEnd?: number,
+ *   attack?: number, decay?: number, unison?: number, reverb?: number,
+ *   delay?: number, peak: number}} o timbre descriptor + peak gain
  * @param {?GainNode} dest destination (null → the bus directly)
  */
 export function playNote(t, freq, durS, o, dest) {
@@ -209,11 +319,21 @@ export function playNote(t, freq, durS, o, dest) {
   const out = dest || bus;
   if (!c || !out || !o) return;
   try {
-    const osc = c.createOscillator();
+    const extras = [];
+    const count = Math.max(1, Math.min(4, Math.floor(o.unison ?? 1)));
+    const detune = Number.isFinite(o.detune) ? o.detune : 0;
+    const oscs = [];
+    for (let i = 0; i < count; i++) {
+      const osc = c.createOscillator();
+      osc.type = o.osc || 'triangle';
+      osc.frequency.value = freq;
+      // Spread the unison voices evenly across ±detune (a single voice
+      // keeps its exact v4 detune).
+      const spread = count > 1 ? (-1 + (2 * i) / (count - 1)) : 0;
+      if (Number.isFinite(o.detune)) osc.detune.value = detune * spread;
+      oscs.push(osc);
+    }
     const gain = c.createGain();
-    osc.type = o.osc || 'triangle';
-    osc.frequency.value = freq;
-    if (Number.isFinite(o.detune)) osc.detune.value = o.detune;
     const attack = Math.max(0.005, o.attack ?? 0.01);
     const end = t + Math.max(durS, attack + 0.03);
     gain.gain.setValueAtTime(0, t);
@@ -228,15 +348,47 @@ export function playNote(t, freq, durS, o, dest) {
       const filter = c.createBiquadFilter();
       filter.type = 'lowpass';
       filter.frequency.value = o.cutoff;
-      osc.connect(filter);
+      if (Number.isFinite(o.cutoffEnd) && o.cutoffEnd > 0) {
+        // Filter envelope: the cutoff glides down (or up) across the note.
+        filter.frequency.setValueAtTime(o.cutoff, t);
+        filter.frequency.exponentialRampToValueAtTime(
+          Math.max(20, o.cutoffEnd), end);
+      }
+      for (const osc of oscs) osc.connect(filter);
       filter.connect(gain);
+      extras.push(filter);
     } else {
-      osc.connect(gain);
+      for (const osc of oscs) osc.connect(gain);
     }
     gain.connect(out);
-    osc.start(t);
-    osc.stop(end + 0.05);
-    trackVoice(osc, gain);
+    // Send buses (persistent): one small per-voice send gain each.
+    if (Number.isFinite(o.reverb) && o.reverb > 0) {
+      const rs = getReverbSend();
+      if (rs) {
+        const send = c.createGain();
+        send.gain.value = Math.min(o.reverb, 1);
+        gain.connect(send);
+        send.connect(rs);
+        extras.push(send);
+      }
+    }
+    if (Number.isFinite(o.delay) && o.delay > 0) {
+      const ds = getDelaySend();
+      if (ds) {
+        const send = c.createGain();
+        send.gain.value = Math.min(o.delay, 1);
+        gain.connect(send);
+        send.connect(ds);
+        extras.push(send);
+      }
+    }
+    for (const osc of oscs) {
+      osc.start(t);
+      osc.stop(end + 0.05);
+    }
+    // The FIRST oscillator's onended drives cleanup of the whole voice
+    // (all oscillators stop together, so one callback is enough).
+    trackVoice(oscs[0], gain, extras);
   } catch {
     // A dropped voice beats a dead game.
   }
@@ -253,7 +405,7 @@ export function playDrum(kind, t, dest) {
   if (!c || !out) return;
   try {
     if (kind === 'hat' || kind === 'snare') {
-      const buf = getNoiseBuffer();
+      const buf = buses.getNoiseBuffer(c);
       if (!buf) return;
       const src = c.createBufferSource();
       src.buffer = buf;
@@ -275,7 +427,7 @@ export function playDrum(kind, t, dest) {
       gain.connect(out);
       src.start(t);
       src.stop(t + dur + 0.05);
-      trackVoice(src, gain);
+      trackVoice(src, gain, [filter]);
       if (kind === 'snare') {
         // A short triangle body under the noise so snares read on phones.
         playNote(t, 190, 0.08,
@@ -301,7 +453,7 @@ export function playDrum(kind, t, dest) {
     gain.connect(out);
     osc.start(t);
     osc.stop(t + dur + 0.05);
-    trackVoice(osc, gain);
+    trackVoice(osc, gain, []);
   } catch {
     // Stay silent, stay alive.
   }
@@ -326,8 +478,10 @@ export function getStingBus() {
   }
 }
 
-/** Ramp every live voice out NOW (test reset only — the engine itself
- * fades whole tracks through their mix gains instead). */
+/**
+ * Ramp every live voice out NOW (test reset only — the engine itself
+ * fades whole tracks through their mix gains instead).
+ */
 export function stopAllVoices() {
   if (!ctx) {
     voices.clear();
@@ -344,4 +498,39 @@ export function stopAllVoices() {
     }
   }
   voices.clear();
+}
+
+// --- context swaps (the offline renderer in musicOffline.js) -----------------------------
+
+/**
+ * Swap the engine's context/bus/sting bus for an offline one, building
+ * the master graph on it. Returns the saved state for endContextSwap.
+ * @param {OfflineAudioContext} oc
+ */
+export function beginContextSwap(oc) {
+  const save = { ctx, bus, stingBus };
+  ctx = oc;
+  bus = null;
+  stingBus = null;
+  buildBusGraph(oc);
+  return save;
+}
+
+/** Put the saved context/bus/sting bus back. */
+export function endContextSwap(save) {
+  ctx = save.ctx;
+  bus = save.bus;
+  stingBus = save.stingBus;
+}
+
+/** Detach the live voice set for an offline render; returns the old one. */
+export function detachVoices() {
+  const old = voices;
+  voices = new Set();
+  return old;
+}
+
+/** Put a (possibly grown) voice set back. */
+export function restoreVoices(set) {
+  voices = set;
 }
