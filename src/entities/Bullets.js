@@ -15,6 +15,8 @@ import { openVolley, volleyBulletAdded } from '../logic/chain.js';
 import { gunPlanFor, mothFiresForward, isShellShip, SHELL_SPEED_MUL,
   SHELL_TEXTURE, isEchoShip, echoFiresGhost, ECHO_GHOST_DELAY_MS } from '../logic/shipGuns.js';
 import { overchargeActive, overchargeDamage } from '../logic/abilities.js';
+import { GLANCE_LIFETIME_MS } from '../logic/shotFeel.js';
+import { muzzleFlash } from '../scenes/game/fx.js';
 
 // Twin Cannon: the parallel shots of a twin volley sit this far either side
 // of the muzzle.
@@ -212,7 +214,16 @@ export default class Bullets {
       // The armed Flip Charge volley has fired: ONE volley only.
       this.scene.spendFlipCharge?.();
     }
-    if (first) playSfxInScene(this.scene, 'shoot'); // quiet blip per volley
+    if (spawned > 0) {
+      playSfxInScene(this.scene, 'shoot'); // quiet blip per volley
+      if (!droneShot) {
+        // v5-M10 shot feel: a tiny muzzle flash at the muzzle + the ship's
+        // recoil kick (both cosmetic; the flash respects Reduced Flashing
+        // and the spark burst rides the global particle cap).
+        muzzleFlash(this.scene, x, y, hue);
+        this.scene.player?.recoilKick?.(this.scene.time?.now ?? 0);
+      }
+    }
     return first;
   }
 
@@ -247,6 +258,7 @@ export default class Bullets {
     // dodge flicker) — every fresh spawn is opaque and real again.
     bullet.setAlpha(1);
     bullet.ghost = false;
+    bullet.glanced = false; // a pooled glance bolt is a real bullet again
     const speed = (eff.bulletSpeed ?? SPEED) * (shell ? SHELL_SPEED_MUL : 1);
     bullet.setVelocity(Math.sin(angleRad) * speed, -Math.cos(angleRad) * speed);
     bullet.setTint(hue);
@@ -264,6 +276,52 @@ export default class Bullets {
     bullet.passedRows = false;
     // Enemies this bullet already chipped: a piercing bullet must not hit the
     // same drone again on the next overlap frame while still inside it.
+    if (!bullet.hitSet) bullet.hitSet = new Set();
+    bullet.hitSet.clear();
+    return bullet;
+  }
+
+  /**
+   * v5-M10: spawn the GLANCE bolt — the cosmetic skip of a wrong-hue shot
+   * off an enemy (combat.js's pass-through path). It rides the bullets
+   * group (physics, tint, despawn plumbing) but is NOT a real shot: no
+   * volley tracking, no shotsFired stat, no damage (the overlap handler
+   * returns early on `glanced`), and it fades out after GLANCE_LIFETIME_MS.
+   * @param {number} x impact x
+   * @param {number} y impact y
+   * @param {number} hue the ENEMY's hue (the bolt reads as the skip)
+   * @param {number} vx glance velocity x (px/s, from glanceVelocity)
+   * @param {number} vy glance velocity y (px/s)
+   * @param {number} now scene time in ms (the fade-out deadline)
+   * @returns {Phaser.GameObjects.Sprite|null}
+   */
+  spawnGlance(x, y, hue, vx, vy, now) {
+    const bullet = this.group.get(x, y, 'bullet');
+    if (!bullet) return null;
+    bullet.setTexture('bullet');
+    if (bullet.body) {
+      bullet.body.setSize(BULLET_W + 4, BULLET_H + 4);
+      bullet.body.setOffset(0, 0);
+    }
+    bullet.setActive(true).setVisible(true);
+    bullet.body.reset(x, y);
+    bullet.setAlpha(0.85);
+    bullet.ghost = false;
+    bullet.setVelocity(vx, vy);
+    bullet.setTint(hue);
+    bullet.hue = hue;
+    bullet.glanced = true;
+    bullet.glanceUntil = (Number.isFinite(now) ? now : 0) + GLANCE_LIFETIME_MS;
+    // Feedback-only bookkeeping: never a volley, never a shot, never damage.
+    bullet.volleyId = null;
+    bullet.chainSafe = false;
+    bullet.dmg = 0;
+    bullet.pierceLeft = 0;
+    bullet.pierceUsed = 0;
+    bullet.bouncesLeft = 0;
+    bullet.homing = false;
+    bullet.passedRows = false;
+    bullet.lastSparkAt = -Infinity;
     if (!bullet.hitSet) bullet.hitSet = new Set();
     bullet.hitSet.clear();
     return bullet;
@@ -391,6 +449,16 @@ export default class Bullets {
     // mutating the group mid-iteration would otherwise skip siblings.
     for (const b of [...this.group.getChildren()]) {
       if (!b.active) continue;
+      // v5-M10 glance bolts: feedback-only skips that fade out after their
+      // short lifetime (or leave the field) — they never resolve a volley.
+      if (b.glanced) {
+        const gone = b.y < field.y - BULLET_H
+          || b.x < field.x - 30 || b.x > field.right + 30
+          || b.y > field.bottom + 24
+          || time >= b.glanceUntil;
+        if (gone) b.destroy();
+        continue;
+      }
       // Ricochet (v3 M3): a bullet with bounces left reflects off a SIDE
       // wall instead of despawning — clamp it inside, flip vx, spend one.
       if (b.bouncesLeft > 0

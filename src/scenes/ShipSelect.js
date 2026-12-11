@@ -26,6 +26,8 @@ import AbilityDemo from '../entities/abilityDemo.js';
 import { loadSave, saveGame } from '../logic/save.js';
 import Starfield from '../entities/Starfield.js';
 import { buildRingTexture } from '../entities/Player.js';
+import ThrusterTrail from '../entities/ThrusterTrail.js';
+import { bankAngleDeg, settleToward } from '../logic/shipFeel.js';
 import { buildBulletTexture } from '../entities/Bullets.js';
 import { buildShipTextures, SHIP_DRAW } from '../entities/shipTextures.js';
 
@@ -38,6 +40,13 @@ const FIRE_MIN_MS = 140, FIRE_MAX_MS = 440; // lower cooldown = better bar
 
 const CARD_DEPTH = 26;
 const LOCKED_MSG_MS = 1400;
+
+// v5-M11 preview feel: the big hull sways gently as if flying, banks
+// toward the sway (and the ability demo's dash moves it for real) and drags
+// a hue thruster trail — the SAME bankAngleDeg/settleToward/ThrusterTrail
+// the gameplay ship uses (src/logic/shipFeel.js).
+const PREVIEW_SWAY_VX = 150; // virtual px/s of the idle sway
+const PREVIEW_MAX_SPEED = 320; // bank/trail normalization reference
 
 /** window.localStorage when usable, else null (headless, private mode). */
 function browserStorage() {
@@ -136,6 +145,12 @@ export default class ShipSelect extends Phaser.Scene {
     // Detail panel: big hull, name, desc, price, three stat bars.
     this.big = this.add.image(0, 0, 'ship_whisper')
       .setScale(2.6).setDepth(CARD_DEPTH + 1);
+    // v5-M11: the preview's thruster trail (under the hull, over the ring).
+    this.previewTrail = new ThrusterTrail(this, { depth: CARD_DEPTH });
+    /** Preview bank/trail sampler state (v5-M11); nulls = re-seed. */
+    this.previewBank = 0;
+    this.previewLastX = null;
+    this.previewLastT = null;
     this.nameText = neonText(this, 0, 0, 'WHISPER', {
       fontSize: '26px', color: '#ffffff', glow: '#22e6ff', outer: 6,
       depth: CARD_DEPTH + 1,
@@ -227,6 +242,7 @@ export default class ShipSelect extends Phaser.Scene {
     this.events.once('shutdown', () => {
       if (this.lockedFlashTimer) this.lockedFlashTimer.remove(false);
       this.demo.stop();
+      this.previewTrail.destroy(); // v5-M11: free the plume graphics
     });
   }
 
@@ -434,10 +450,49 @@ export default class ShipSelect extends Phaser.Scene {
     this.lockedFlash.setPosition(base.cx, base.y + 800);
     this.backButton.setPosition(base.cx, base.y + 898);
     this.prompt.setPosition(base.cx, base.y + 200);
+    // The hull teleported with the layout: re-seed the preview sampler so
+    // the jump doesn't read as one huge movement frame (v5-M11).
+    this.previewLastX = null;
+  }
+
+  /**
+   * v5-M11: drive the Ship Select preview's banking + trail. A gentle
+   * virtual sway (sin of time) plus the hull's REAL per-frame movement (the
+   * ability demo's dash moves it) feed bankAngleDeg; settleToward eases the
+   * tilt, and the same ThrusterTrail as gameplay draws the plume in the
+   * preview's hue under the hull.
+   * @param {number} time scene time in ms
+   */
+  tickPreviewFeel(time) {
+    const big = this.big;
+    if (!big || !big.visible) return;
+    const dt = this.previewLastT === null
+      ? 16 : Math.max(1, Math.min(100, time - this.previewLastT));
+    const realVx = this.previewLastX === null
+      ? 0 : Math.max(-600, Math.min(600, (big.x - this.previewLastX) / dt * 1000));
+    this.previewLastX = big.x;
+    this.previewLastT = time;
+    const swayVx = Math.sin(time / 950) * PREVIEW_SWAY_VX;
+    const vx = swayVx + realVx;
+    this.previewBank = settleToward(
+      this.previewBank, bankAngleDeg(vx, PREVIEW_MAX_SPEED), dt);
+    big.setRotation(this.previewBank * Math.PI / 180);
+    const draw = SHIP_DRAW[this.highlighted.id];
+    const scale = big.scaleX;
+    this.previewTrail.update({
+      x: big.x,
+      y: big.y + (draw.height / 2 - 2) * scale, // the engine line
+      vx,
+      maxSpeed: PREVIEW_MAX_SPEED,
+      hue: this.playerHue(),
+      hullWidth: draw.width * scale * 0.55,
+      time,
+    });
   }
 
   update(time) {
     this.starfield.update(time);
+    this.tickPreviewFeel(time); // v5-M11: the preview banks + trails
     const k = this.keys;
     if (Phaser.Input.Keyboard.JustDown(k.left)
       || Phaser.Input.Keyboard.JustDown(k.a)) this.move(-1);

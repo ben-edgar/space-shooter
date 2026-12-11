@@ -36,6 +36,12 @@ export const SFX = {
   // v4-M4: the ability came off cooldown mid-run — a soft rising chime,
   // deliberately softer than a purchase and distinct from every pickup.
   abilityReady: { algorithm: 'powerUp', vol: 0.28 },
+  // v5-M10 shot feel: a wrong-hue shot glances off with a dull metallic
+  // tink (rate-limited per bullet by the spark cooldown), and a matching
+  // shot landing on armor gets a short dry tick (pitched up a few
+  // semitones on the last hit before a kill — KILL_HIT_PITCH_SEMIS).
+  glanceTink: { algorithm: 'hitHurt', vol: 0.16 },
+  enemyHit: { algorithm: 'blipSelect', vol: 0.12 },
   // v5-M7: one fixed signature sound per new enemy type (the params live
   // in src/logic/sfxParams.js — never randomized). Binary plays on a pair
   // kill/rebuild, bastion when its shell breaks, lancer when a charge

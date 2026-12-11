@@ -7,10 +7,11 @@ import { effectiveStats } from '../../logic/enemyTypes.js';
 import { mergeDropMods } from '../../logic/shards.js';
 import { rollDrop } from '../../logic/economy.js';
 import { modifierEffects } from '../../logic/modifiers.js';
-import { spawnScorePopup } from './fx.js';
+import { spawnScorePopup, squashEnemy, killPunch } from './fx.js';
 import {
   spawnDamageNumber, startHitStop,
 } from './feel.js';
+import { glanceVelocity, KILL_HIT_PITCH_SEMIS } from '../../logic/shotFeel.js';
 import { explodeCapped } from '../../logic/particleCap.js';
 import { debugHitBoss } from './boss.js';
 import { NOVA_COOLDOWN_MS } from '../../logic/runEffects.js';
@@ -59,6 +60,10 @@ export function onBulletHitEnemy(scene, bullet, enemy) {
   // During the game-over freeze nothing may change: the score handed to
   // GameOver must equal the score shown on the HUD.
   if (scene.stoppingAt !== null) return;
+  // v5-M10: a GLANCE bolt is pure feedback — it passes through everything,
+  // damages nothing and never touches the chain (spawnGlance leaves it out
+  // of volley tracking entirely).
+  if (bullet.glanced) return;
   if (!bullet.active || !enemy.active || enemy.hp <= 0) return;
   // v3-M7 hue chain: the bullet TOUCHED this enemy whatever happens next,
   // so its volley can never fizzle.
@@ -94,6 +99,28 @@ export function onBulletHitEnemy(scene, bullet, enemy) {
       // exempt bullets (drone shot, homing overshoot, Prism's purified gun
       // — all bullet.chainSafe) survive it.
       noteWrongHueTouch(scene, bullet);
+      // v5-M10: the shot VISIBLY glances off — a cosmetic bolt in the
+      // ENEMY's hue skips away at the reflection angle (pure math in
+      // src/logic/shotFeel.js) with a dull tink. Feedback only: the real
+      // bullet still passes through above, the chain rules above stand and
+      // the Chromatic Mark pip already landed. The spark cooldown above
+      // rate-limits it (one glance per bullet per 200 ms window).
+      const gv = bullet.body
+        ? glanceVelocity(bullet.body.velocity.x, bullet.body.velocity.y,
+          enemy.x, enemy.y, bullet.x, bullet.y)
+        : { vx: 0, vy: 300 };
+      const glanceBolt = scene.bullets.spawnGlance(bullet.x, bullet.y,
+        enemy.hue, gv.vx, gv.vy, now);
+      // v5-M10/M11 review: an e2e seam recording THIS glance at spawn —
+      // the bolt itself is destroyed 450 ms later and later pass-throughs
+      // re-glance, so a spec re-finding "the" glanced bolt could capture
+      // an unrelated one.
+      scene.__lastGlance = {
+        enemyType: enemy.type, hue: enemy.hue, vx: gv.vx, vy: gv.vy,
+        x: bullet.x, y: bullet.y, at: now,
+        volleyId: glanceBolt ? glanceBolt.volleyId : 'nobolt',
+      };
+      playSfxInScene(scene, 'glanceTink');
     }
     return; // pass-through: the bullet is NOT destroyed
   }
@@ -169,6 +196,8 @@ export function damageEnemy(scene, enemy, dmg = 1, crit = false) {
     enemy.shield = Math.max(0, enemy.shield - dmg);
     applyFrost(scene, enemy);
     flashEnemy(scene, enemy);
+    squashEnemy(scene, enemy); // v5-M10: the shield takes the squash too
+    playSfxInScene(scene, 'enemyHit');
     return true; // the hit LANDED (on the shield); the core is untouched
   }
   // Bastion shell (v5-M7): the shell SOAKS every damage instance that
@@ -182,6 +211,8 @@ export function damageEnemy(scene, enemy, dmg = 1, crit = false) {
     enemy.shell = Math.max(0, enemy.shell - dmg);
     applyFrost(scene, enemy);
     flashEnemy(scene, enemy);
+    squashEnemy(scene, enemy); // v5-M10: the shell takes the squash too
+    playSfxInScene(scene, 'enemyHit');
     if (enemy.shell === 0) breakBastionShell(scene, enemy);
     return true; // the hit LANDED (on the shell); the core is untouched
   }
@@ -190,8 +221,11 @@ export function damageEnemy(scene, enemy, dmg = 1, crit = false) {
   const hpBefore = enemy.hp; // v5-M4 Overflow: the overkill measure
   enemy.hp -= dmg;
   if (enemy.hp > 0) {
-    // Armored, not dead: the white hit flash sells the "chipping it down".
+    // Armored, not dead: the white hit flash sells the "chipping it down"
+    // and v5-M10 adds the squash pop + a short dry tick on the landing.
     flashEnemy(scene, enemy);
+    squashEnemy(scene, enemy);
+    playSfxInScene(scene, 'enemyHit');
     // v3-M12 damage numbers: ONLY on 4+ max-hp enemies (tanks and their
     // elite doubles) — 1-2 hp mobs die in one hit and would only add noise.
     // White text, capped (spawnDamageNumber), colorblind-safe by design.
@@ -260,6 +294,10 @@ export function damageEnemy(scene, enemy, dmg = 1, crit = false) {
   // played inside enemies.kill — pitches up with the fresh chain, and the
   // score/drop below read the fresh multiplier/bonus).
   noteChainKill(scene, enemy.x, enemy.y);
+  // v5-M10: the last hit before a kill is punchy — a bigger spark burst +
+  // a short pitch-up tick layered under the chain-pitched explosion.
+  killPunch(scene, enemy.x, enemy.y, enemy.hue);
+  playSfxInScene(scene, 'enemyHit', KILL_HIT_PITCH_SEMIS);
   // v5-M4: any marks left on the corpse go with it (no payout).
   dropMarks(scene, enemy);
   scene.enemies.kill(enemy);
@@ -600,8 +638,17 @@ function detonateMarksOnFlip(scene, fx) {
  */
 export function debugWrongHueTouch(scene, opts = {}) {
   if (scene.stoppingAt !== null || scene.player.dead) return false;
+  // v5-M10/M11 review: never a kamikaze (it self-launches mid-flight) and
+  // never mid-dive/charge: those break the glance spec's hit-from-below
+  // geometry (the contact point lands on the far side and the away vector
+  // flips). Everything else — entering, formation, hovering, returning —
+  // is a valid wrong-hue target; the chain specs fire while the formation
+  // is still flying in, so there is deliberately NO position gate.
   let alive = scene.enemies.group.getChildren()
-    .filter((e) => e.active && e.hp > 0 && !isGuardianShielded(e));
+    .filter((e) => e.active && e.hp > 0
+      && e.state !== 'diving' && e.state !== 'telegraph'
+      && e.type !== 'kamikaze'
+      && !isGuardianShielded(e));
   if (alive.length === 0) return false;
   // A preferred type narrows the pick (falling back to any alive enemy).
   if (opts.type) {
@@ -622,6 +669,9 @@ export function debugWrongHueTouch(scene, opts = {}) {
       best = e;
     }
   }
+  // v5-M10 e2e seam: remember WHICH enemy the shot is aimed at so a spec
+  // can check the glance bolt's hue against it.
+  scene.__lastWrongHueEnemy = best;
   const wrongHue = flipHue(best.hue);
   scene.bullets.fire(best.x, best.y, wrongHue,
     opts.drone === true ? { fan: false } : {});

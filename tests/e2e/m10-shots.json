@@ -1,0 +1,146 @@
+[
+ {
+  "name": "M10 shots: muzzle flash + recoil per volley, matching hit flash + squash",
+  "viewport": "390x844",
+  "query": "scene=Game&wave=12&god=1&tutorial=0&seed=7",
+  "steps": [
+   {
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.waveCardStart === null && g.enemies.group.getChildren().some(e => e.active); })()",
+    "timeout": 8000
+   },
+   {
+    "wait": 300
+   },
+   {
+    "name": "a volley fires (muzzle flare counter starts empty before Space)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return g.muzzleFlares === undefined ? 0 : g.muzzleFlares; })()",
+    "expect": {
+     "equals": 0
+    }
+   },
+   {
+    "press": "Space"
+   },
+   {
+    "name": "the volley drew a muzzle flare",
+    "waitFor": "(window.game.scene.getScene('Game').muzzleFlares || 0) >= 1",
+    "timeout": 600
+   },
+   {
+    "name": "the ship recoiled DOWN a couple of px (kick applied)",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.player.sprite.y > g.player.startY + 0.5 || g.player.recoilBaseY !== null; })()",
+    "timeout": 400
+   },
+   {
+    "name": "the recoil SETTLES back to the exact rest y",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.player.recoilBaseY === null && g.player.sprite.y === g.player.startY; })()",
+    "timeout": 1000
+   },
+   {
+    "name": "a NON-FATAL matching hit flashes white AND squashes (tint + scale pop)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const n = g.debugHitType('tank', 1, e => e.maxHp >= 4 && e.hp >= 2); if (!n) return 'noTank'; const e = g.enemies.group.getChildren().find(x => x.active && x.flashTimer && x.squashTween && x.squashTween.isPlaying()); return !!(e && e.tintTopLeft === 0xffffff && e.scaleX > 1.05 && e.scaleY < 0.95); })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "the squash settles back to scale 1",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.enemies.group.getChildren().every(e => !e.active || !e.squashTween || e.scaleX === 1); })()",
+    "timeout": 1500
+   },
+   {
+    "name": "the kill punch: a debug kill layers the bigger spark without breaking anything",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const n = g.debugKillN(1); let alive = 0; for (const em of g.particleEmitters) alive += em.getAliveParticleCount(); return n >= 1 && alive <= 150; })()",
+    "expect": {
+     "equals": true
+    }
+   }
+  ]
+ },
+ {
+  "name": "M10 shots: a wrong-hue shot visibly GLANCES off (enemy hue, away angle, chain + mark rules unchanged)",
+  "viewport": "small",
+  "query": "scene=Game&wave=6&god=1&tutorial=0&seed=3&upgrade=chromaticMark:1",
+  "steps": [
+   {
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.waveCardStart === null && g.enemies.group.getChildren().some(e => e.active); })()",
+    "timeout": 8000
+   },
+   {
+    "name": "the formation has settled in (no enemy still flying in near the top edge)",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const alive = g.enemies.group.getChildren().filter(e => e.active && e.hp > 0); return alive.length >= 4 && alive.every(e => e.y >= 90); })()",
+    "timeout": 8000
+   },
+   {
+    "wait": 300
+   },
+   {
+    "name": "build a chain of 1 (no dives, one kill)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); g.diveNextAt = Number.MAX_SAFE_INTEGER; const e = g.enemies.group.getChildren().find(x => x.active && x.hp > 0); if (!e) return 'noEnemy'; g.debugHitType(e.type, 99, x => x === e); return g.chain.chain; })()",
+    "expect": {
+     "equals": 1
+    }
+   },
+   {
+    "name": "fire a real wrong-hue bullet into a clear enemy (tag the probe bullet)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const fired = g.debugWrongHueTouch(); if (!fired) return false; const bs = g.bullets.group.getChildren().filter(b => b.active); g.__probeBullet = bs[bs.length - 1]; return true; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "a GLANCE bolt spawns off the enemy",
+    "waitFor": "window.game.scene.getScene('Game').bullets.group.getChildren().some(b => b.glanced && b.active)",
+    "timeout": 1500
+   },
+   {
+    "name": "capture the glance's away-vector from the spawn-time seam (the bolt is destroyed 450 ms later and re-glances would confuse a re-find — v5-M10/M11 review)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const gl = g.__lastGlance; if (!gl) return 'none'; const e = g.__lastWrongHueEnemy; window.__glance = { hue: gl.hue, volleyId: gl.volleyId, away: gl.vx * (gl.x - e.x) + gl.vy * (gl.y - e.y) }; return true; })()",
+    "expect": {
+     "equals": true
+    }
+   },
+   {
+    "name": "the glance is in the ENEMY's hue, skipped AWAY, the chain broke (rule unchanged), the Chromatic Mark pip landed and the original passed through",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const e = g.__lastWrongHueEnemy; const p = g.__probeBullet; const passed = !p || !p.active || p.y <= e.y; const gl = window.__glance; return [gl.hue === e.hue, gl.away > 0, g.chain.chain === 0, Object.keys(g.marks).length >= 1 && e.markHue !== undefined, passed, gl.volleyId === null]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "the glance bolt FADES OUT (feedback, not a bullet stream)",
+    "waitFor": "!window.game.scene.getScene('Game').bullets.group.getChildren().some(b => b.glanced && b.active)",
+    "timeout": 2000
+   },
+   {
+    "name": "with REDUCED FLASHING the glance still happens (feedback survives) and no muzzle flare is drawn",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); g.reducedFlash = true; const flares = g.muzzleFlares || 0; g.bullets.fire(g.player.sprite.x, g.player.sprite.y - 40, g.player.hue); const noFlare = (g.muzzleFlares || 0) === flares; const fired = g.debugWrongHueTouch(); return [noFlare, fired]; })()",
+    "expect": {
+     "equals": [
+      true,
+      true
+     ]
+    }
+   },
+   {
+    "name": "the glance still spawns under Reduced Flashing",
+    "waitFor": "window.game.scene.getScene('Game').bullets.group.getChildren().some(b => b.glanced && b.active)",
+    "timeout": 1500
+   },
+   {
+    "name": "the particle cap holds through all of it (<= 150 alive)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); let alive = 0; for (const em of g.particleEmitters) alive += em.getAliveParticleCount(); return alive <= 150; })()",
+    "expect": {
+     "equals": true
+    }
+   }
+  ]
+ }
+]

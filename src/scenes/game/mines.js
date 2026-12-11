@@ -16,6 +16,9 @@ import { noteBulletTouched } from './chain.js';
  */
 export function onBulletHitMine(scene, bullet, mine) {
   if (scene.stoppingAt !== null) return;
+  // v5-M10: a GLANCE bolt is pure feedback — it passes through mines too
+  // (it may never pop one or consume a shot's pierce budget).
+  if (bullet.glanced) return;
   if (!bullet.active || !mine.active) return;
   // v3-M7 hue chain: the bullet touched a mine — its volley never fizzles
   // (matching OR pass-through: the shot met something).

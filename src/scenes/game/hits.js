@@ -13,10 +13,14 @@ import { surviveSecondWind } from './flipRewards.js';
 import { haptic } from './haptics.js';
 import { explodeCapped } from '../../logic/particleCap.js';
 import { setLivesHud } from './hud.js';
+import { buildShimmerTexture } from '../../entities/Player.js';
+import { shimmerAlpha } from '../../logic/shipFeel.js';
 
 // Hit/respawn tuning (ms).
 const SHIP_RESPAWN_DELAY_MS = 1200; // wreck pause before the ship is back
-const INVULN_MS = 2000; // blinking invulnerability after respawn
+const INVULN_MS = 2000; // shield-shimmer invulnerability after respawn
+/** Shimmer tick (ms): the alpha wave is a pure function of elapsed time. */
+const SHIMMER_TICK_MS = 33;
 const GAME_OVER_DELAY_MS = 1000; // freeze before the GameOver screen
 const SHAKE_HIT_MS = 200; // player hit: medium shake
 const SHAKE_HIT_INTENSITY = 0.015;
@@ -153,6 +157,9 @@ export function hitPlayer(scene) {
       // exactly as it does on the normal life-lost path.
       notePlayerHit(scene);
       surviveSecondWind(scene);
+      // v5-M10/M11 review: the 2 s of invulnerability get the same shield
+      // shimmer as a respawn (its tick stops when invulnUntil lapses).
+      startRespawnShimmer(scene, scene.reducedFlash === true);
       return;
     }
   }
@@ -208,20 +215,92 @@ export function hitPlayer(scene) {
   }
 }
 
-/** Bring the ship back and blink it invulnerable for a couple of seconds.
+/** Bring the ship back and shimmer it invulnerable for a couple of seconds
+ * (v5-M11: a soft shield shimmer instead of the old hard alpha blink).
  * @param {import('../Game.js').default} scene */
 export function respawnPlayer(scene, time) {
   scene.player.respawn();
   scene.invulnUntil = time + INVULN_MS;
+  startRespawnShimmer(scene, scene.reducedFlash === true);
+}
+
+/**
+ * v5-M11: the respawn SHIELD SHIMMER — during the invulnerability window
+ * the ship breathes softly (shimmerAlpha in src/logic/shipFeel.js: never
+ * below 0.55) inside a slowly turning twin-arc shield ring, instead of the
+ * old hard 0.2-alpha blink. With Reduced Flashing the wave is slower and
+ * shallower (floor 0.85) and the ring barely turns — nothing flashes.
+ * `scene.respawnShimmer` holds the live state (e2e seam); it is null when
+ * no shimmer is running.
+ * @param {import('../Game.js').default} scene
+ * @param {boolean} reduced Reduced Flashing on
+ */
+export function startRespawnShimmer(scene, reduced) {
+  stopRespawnShimmer(scene);
+  if (scene.player.dead || !scene.player.sprite.active) return;
+  buildShimmerTexture(scene);
   const sprite = scene.player.sprite;
-  scene.tweens.add({
-    targets: sprite,
-    alpha: 0.2,
-    duration: INVULN_MS / 8,
-    yoyo: true,
-    repeat: 7, // 8 half-cycles ≈ the full invulnerability window
-    onComplete: () => sprite.setAlpha(1),
+  const ring = scene.add.image(sprite.x, sprite.y, 'shieldShimmer')
+    .setDepth(5)
+    .setTint(scene.player.hue)
+    .setAlpha(reduced ? 0.35 : 0.5)
+    .setScale(0.9);
+  const state = {
+    ring, reduced, start: scene.time.now, timer: null, endCall: null,
+  };
+  const stop = () => stopRespawnShimmer(scene);
+  state.timer = scene.time.addEvent({
+    delay: SHIMMER_TICK_MS,
+    loop: true,
+    callback: () => {
+      // End cleanly if the window lapsed or the ship went away (run end,
+      // scene teardown): the ship must never be left mid-dip.
+      if (scene.player.dead || !sprite.active
+        || scene.time.now >= scene.invulnUntil) {
+        stop();
+        return;
+      }
+      const elapsed = scene.time.now - state.start;
+      sprite.setAlpha(shimmerAlpha(elapsed, reduced));
+      ring.setPosition(sprite.x, sprite.y);
+      // The ring turns slowly (a full turn per ~2.4 s normal, half that
+      // with Reduced Flashing) and breathes with the same wave.
+      const speed = reduced ? 0.0013 : 0.0026;
+      ring.setRotation(elapsed * speed);
+      ring.setAlpha((reduced ? 0.3 : 0.42)
+        * (0.6 + 0.4 * shimmerAlpha(elapsed, reduced)));
+    },
   });
+  // Hard backstop: whatever the tick saw, restore alpha exactly at the end.
+  state.endCall = scene.time.delayedCall(INVULN_MS + 40, stop);
+  scene.respawnShimmer = state;
+  // v5-M10/M11 review: remember the listener so stopRespawnShimmer can
+  // remove it — once() only self-removes when it FIRES, and respawns don't
+  // shut the scene down, so un-removed ones piled up per respawn.
+  state.stopListener = stop;
+  scene.events.once('shutdown', stop);
+}
+
+/**
+ * End the respawn shimmer: kill its timer, free the ring and restore the
+ * ship to full alpha (unless it is wrecked — respawn() owns that case).
+ * Idempotent; clears `scene.respawnShimmer`.
+ * @param {import('../Game.js').default} scene
+ */
+export function stopRespawnShimmer(scene) {
+  const state = scene.respawnShimmer;
+  scene.respawnShimmer = null;
+  if (!state) return;
+  if (state.timer) state.timer.remove(false);
+  if (state.endCall) state.endCall.remove(false);
+  // v5-M10/M11 review: drop this state's shutdown listener too.
+  if (state.stopListener) {
+    scene.events.off('shutdown', state.stopListener);
+    state.stopListener = null;
+  }
+  if (state.ring && !state.ring.destroyed) state.ring.destroy();
+  const sprite = scene.player && scene.player.sprite;
+  if (sprite && sprite.active && !scene.player.dead) sprite.setAlpha(1);
 }
 
 /**

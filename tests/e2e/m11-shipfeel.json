@@ -1,0 +1,179 @@
+[
+ {
+  "name": "M11 ship feel: the ship BANKS toward its move and settles to exactly 0; the thruster trail stretches with speed",
+  "viewport": "phone",
+  "query": "scene=Game&wave=3&god=1&tutorial=0&seed=3",
+  "steps": [
+   { "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g && g.waveCardStart === null; })()", "timeout": 10000 },
+   { "wait": 300 },
+   {
+    "name": "at rest: no bank, and the idle trail is a short plume",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); return { bank: g.player.bankDeg, rot: g.player.sprite.rotation }; })()",
+    "expect": { "equals": { "bank": 0, "rot": 0 } }
+   },
+   {
+    "name": "at rest the plume stays short (well under half stretch)",
+    "eval": "window.game.scene.getScene('Game').player.trail.lastLen < 12",
+    "expect": { "equals": true }
+   },
+   { "hold": "ArrowRight", "ms": 350 },
+   {
+    "name": "moving right: the hull banks RIGHT (positive rotation) and the trail stretches",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const p = g.player; return p.bankDeg > 0 && p.sprite.rotation > 0 && p.trail.lastLen > 0; })()",
+    "expect": { "equals": true }
+   },
+   {
+    "name": "banked a visible few degrees, trail stretched past the idle plume",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const p = g.player; return p.bankDeg > 2 && p.sprite.rotation > 0.02 && p.trail.lastLen > 20; })()",
+    "expect": { "equals": true }
+   },
+   {
+    "name": "after release the bank SETTLES to exactly 0 and the hull rotation returns to 0",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); const p = g.player; return p.bankDeg === 0 && p.sprite.rotation === 0; })()",
+    "timeout": 2500
+   },
+   {
+    "name": "and the plume shrinks back to the short idle length",
+    "waitFor": "window.game.scene.getScene('Game').player.trail.lastLen < 12",
+    "timeout": 1500
+   }
+  ]
+ },
+ {
+  "name": "M11 ship feel: pressing X plays the flip swirl (and recolors the trail through it); the touch flip button plays it too",
+  "viewport": "phone",
+  "query": "scene=Game&wave=1&god=1&tutorial=0&seed=3",
+  "steps": [
+   { "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g && g.waveCardStart === null; })()", "timeout": 10000 },
+   { "wait": 300 },
+   { "eval": "window.game.scene.getScene('Game').player.swirlCount", "expect": { "equals": 0 } },
+   { "press": "X" },
+   {
+    "name": "the X press fired a swirl and flipped the hue",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.player.swirlCount >= 1 && g.player.hue !== 16722902; })()",
+    "timeout": 1000
+   },
+   {
+    "name": "the hue actually flipped (the swirl rides the flip)",
+    "eval": "window.game.scene.getScene('Game').player.hue === 2287359",
+    "expect": { "equals": true }
+   },
+   { "press": "X" },
+   {
+    "name": "a second flip stacks the swirl count (every flip swirls)",
+    "waitFor": "window.game.scene.getScene('Game').player.swirlCount >= 2",
+    "timeout": 1000
+   }
+  ]
+ },
+ {
+  "name": "M11 ship feel: the touch hue-flip button also plays the swirl",
+  "viewport": "phone",
+  "query": "scene=Game&wave=1&god=1&tutorial=0&seed=3&touch=1",
+  "steps": [
+   { "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g && g.waveCardStart === null; })()", "timeout": 10000 },
+   { "wait": 300 },
+   { "eval": "window.game.scene.getScene('Game').flipButton !== null", "expect": { "equals": true } },
+   { "eval": "window.game.scene.getScene('Game').player.swirlCount", "expect": { "equals": 0 } },
+   { "tapObject": "window.game.scene.getScene('Game').flipButton" },
+   {
+    "name": "tapping FLIP fired the swirl",
+    "waitFor": "window.game.scene.getScene('Game').player.swirlCount >= 1",
+    "timeout": 1000
+   }
+  ]
+ },
+ {
+  "name": "M11 ship feel: respawn shows a soft shield SHIMMER (readable floor, ring on, settles back), not a hard blink",
+  "viewport": "phone",
+  "query": "scene=Game&wave=1&tutorial=0&seed=3",
+  "steps": [
+   { "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g && g.waveCardStart === null; })()", "timeout": 10000 },
+   { "wait": 300 },
+   {
+    "name": "a hit wrecks the ship",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); g.hitPlayer(); return g.player.dead; })()",
+    "expect": { "equals": true }
+   },
+   {
+    "name": "the respawned ship shimmers (invuln ring up, ship visible)",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.respawnShimmer !== null && !g.player.dead; })()",
+    "timeout": 5000
+   },
+   {
+    "name": "the shimmer ring rides the ship and the alpha stays in the readable band (>= 0.55, never a blink-out)",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); const s = g.respawnShimmer; return s && s.ring.visible && Math.abs(s.ring.x - g.player.sprite.x) < 2 && g.player.sprite.alpha >= 0.55 && g.player.sprite.alpha <= 1; })()",
+    "expect": { "equals": true }
+   },
+   {
+    "name": "the shimmer WAVES (alpha dips below 1 mid-window, never below the 0.55 floor)",
+    "eval": "(async () => { const g = window.game.scene.getScene('Game'); let min = 1; for (let i = 0; i < 8; i++) { min = Math.min(min, g.player.sprite.alpha); await new Promise(r => setTimeout(r, 90)); } return { dipped: min < 0.999, floor: min >= 0.55 }; })()",
+    "expect": { "equals": { "dipped": true, "floor": true } }
+   },
+   {
+    "name": "when the invulnerability ends the shimmer is gone and the ship is back at full alpha",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.respawnShimmer === null && g.player.sprite.alpha === 1; })()",
+    "timeout": 5000
+   }
+  ]
+ },
+ {
+  "name": "M11 ship feel: with Reduced Flashing the respawn shimmer is steadier (alpha stays >= 0.85)",
+  "viewport": "phone",
+  "query": "scene=Game&wave=1&tutorial=0&seed=3",
+  "steps": [
+   { "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g && g.waveCardStart === null; })()", "timeout": 10000 },
+   { "wait": 300 },
+   {
+    "name": "reduced flashing on, then a hit wrecks the ship",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); g.reducedFlash = true; g.hitPlayer(); return g.player.dead; })()",
+    "expect": { "equals": true }
+   },
+   {
+    "name": "the respawned ship shimmers gently",
+    "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.respawnShimmer !== null && !g.player.dead; })()",
+    "timeout": 5000
+   },
+   {
+    "name": "over a second of shimmering the alpha never dips below the reduced floor (0.85)",
+    "eval": "(async () => { const g = window.game.scene.getScene('Game'); let min = 1; for (let i = 0; i < 10; i++) { min = Math.min(min, g.player.sprite.alpha); await new Promise(r => setTimeout(r, 100)); } return min >= 0.85; })()",
+    "expect": { "equals": true }
+   }
+  ]
+ },
+ {
+  "name": "M11 ship feel: the Ship Select PREVIEW banks and trails with the same feel engine (animates at rest, stays within a few degrees)",
+  "viewport": "phone",
+  "query": "scene=ShipSelect",
+  "steps": [
+   { "waitFor": "window.game && window.game.scene.isActive('ShipSelect')", "timeout": 8000 },
+   { "wait": 600 },
+   {
+    "name": "the preview hull is banked (off zero) and within the few-degree cap",
+    "eval": "(() => { const g = window.game.scene.getScene('ShipSelect'); const deg = g.big.rotation * 180 / Math.PI; return Math.abs(deg) > 0.3 && Math.abs(deg) <= 7.5; })()",
+    "expect": { "equals": true }
+   },
+   {
+    "name": "the preview trail is drawn (stretched plume under the hull)",
+    "eval": "window.game.scene.getScene('ShipSelect').previewTrail.lastLen > 5",
+    "expect": { "equals": true }
+   },
+   {
+    "name": "the preview KEEPS animating (the bank changes over time — it is not a static sprite)",
+    "eval": "(async () => { const g = window.game.scene.getScene('ShipSelect'); const r1 = g.big.rotation; await new Promise(r => setTimeout(r, 450)); return Math.abs(g.big.rotation - r1) > 1e-4; })()",
+    "expect": { "equals": true }
+   },
+   {
+    "name": "selecting another ship keeps the preview alive on the new hull",
+    "eval": "(() => { window.game.scene.getScene('ShipSelect').move(1); return true; })()",
+    "expect": { "equals": true }
+   },
+   { "wait": 500 },
+   {
+    "name": "the new hull banks + trails too",
+    "eval": "(async () => { const g = window.game.scene.getScene('ShipSelect'); const r1 = g.big.rotation; await new Promise(r => setTimeout(r, 400)); const deg = Math.abs(g.big.rotation * 180 / Math.PI); return Math.abs(g.big.rotation - r1) > 1e-4 && deg <= 7.5 && g.previewTrail.lastLen > 5; })()",
+    "expect": { "equals": true }
+   }
+  ]
+ }
+]

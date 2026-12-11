@@ -1,8 +1,33 @@
 # PROGRESS
 
-**Where I am (updated after every milestone):** M1–M9 done (checkpoint
-suite 275/276; the one failure a load flake, green on retry). Remaining:
-M10–M15 (polish), Final QA, morning summary + PR.
+**Where I am (updated after every milestone):** M1–M11 done. Remaining:
+M12–M15 (polish), Final QA, morning summary + PR.
+
+## M10 — shots that feel good (DONE)
+
+- Muzzle flash + recoil kick per volley (pure recoilOffsetY, 3 px/120 ms,
+  flare gated by Reduced Flashing); white flash + squash on every matching
+  land (incl. shield/shell soak); punchier kill (killPunch + 3-semitone
+  tick); wrong-hue GLANCE — a bolt in the enemy's hue skips away with a
+  dull tink (feedback only; chain + Chromatic Mark rules untouched);
+  kill pitch already rose with chain (verified + capped, not rebuilt).
+- Two real bugs fixed along the way: stale lazy muzzleFx across scene
+  restarts (Phaser crash) and glanced bullets touching mines/boss parts.
+
+## M11 — a ship that feels alive (DONE)
+
+- Banking ±7° toward movement with settle-to-exactly-0 (pure shipFeel.js);
+  hue thruster trail stretching with speed (keyboard AND touch, one
+  Graphics, no particles); flip swirl recolors the trail old→new (~150 ms,
+  flashing-safe); respawn shimmer + turning shield ring replaces blinking
+  (Reduced-Flashing floor 0.85); Ship Select previews use the same engine.
+- Joint review (M10+M11): the glance e2e flaked under M11's frame work —
+  reviewer diagnosed it precisely (the spec re-found a transient bolt while
+  a diver drifted through); fixed properly: a spawn-time `__lastGlance`
+  seam, debugWrongHueTouch excludes divers/kamikazes (chain specs still
+  fire mid-fly-in), muzzleFlares resets per run, Second Wind gets the
+  shimmer, and the per-respawn shutdown listener no longer accumulates.
+- Checks: 768 unit tests; joint related sweep 51 files: 259/259.
 
 ## M9 — five new ships (DONE, checkpoint passed)
 

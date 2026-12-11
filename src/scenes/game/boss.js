@@ -62,6 +62,9 @@ export function bossBlocksWaveClear(scene) {
  */
 export function onBulletHitBossPart(scene, bullet, part) {
   if (scene.stoppingAt !== null) return;
+  // v5-M10: a GLANCE bolt is pure feedback — it passes through everything
+  // (mines and boss parts included) and never touches the chain.
+  if (bullet.glanced) return;
   if (!bullet.active || !part.active || part.hp <= 0) return;
   // v3-M7 hue chain: the bullet touched a boss part whatever happens
   // next — its volley can never fizzle.

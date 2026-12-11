@@ -150,6 +150,7 @@ export function initRunState(scene) {
   scene.respawnSince = null; // scene time the formation was cleared, or null
   scene.sweepUntil = null; // scene time the wave-end shard sweep ends, or null
   scene.invulnUntil = 0; // hits ignored until this scene time
+  scene.respawnShimmer = null; // v5-M11: live respawn shimmer state or null
   scene.respawnAt = null; // scene time to bring the wrecked ship back
   scene.stoppingAt = null; // scene time for the game-over freeze, or null
   scene.diveNextAt = null; // scene time the next dive may start (see pickDiveCandidates)
@@ -236,6 +237,13 @@ export function initRunState(scene) {
   // without the reset its lazily-created instance would never be
   // re-registered in the fresh particleEmitters registry.
   scene.chainShimmerFx = null;
+  // v5-M10: same story for the lazily-built muzzle spark emitter — the old
+  // instance died with the OLD scene; a stale reference would write to a
+  // destroyed emitter (and never re-register in the fresh registry).
+  scene.muzzleFx = null;
+  // v5-M10/M11 review: the e2e flare COUNTER resets with the run too —
+  // it survived scene restarts before.
+  scene.muzzleFlares = 0;
   /** e2e seam: hit-stops armed this run. */
   scene.hitStops = 0;
   // v3-M12 wave-clear slide: scene time the "WAVE CLEAR" slide finishes (the

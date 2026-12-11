@@ -29,6 +29,9 @@ import { clamp } from '../logic/layout.js';
 import { buildShipTextures, buildAccentTexture, SHIP_DRAW } from './shipTextures.js';
 import { buildShipSigilTextures } from './enemies/textures.js';
 import { sigilForHue, shipSigilTextureKey } from '../logic/sigils.js';
+import { recoilOffsetY } from '../logic/shotFeel.js';
+import ThrusterTrail from './ThrusterTrail.js';
+import { bankAngleDeg, settleToward, SWIRL_MS } from '../logic/shipFeel.js';
 
 // Minimum gap between hue flips for the autopilot (ms): enough to settle on
 // a hue so the demo never flickers between colors frame to frame.
@@ -37,6 +40,60 @@ const AUTO_FLIP_COOLDOWN_MS = 600;
 // human player: attract mode should look confident and survive long runs.
 const AUTO_SPEED_MULT = 1.3;
 const AUTO_DODGE_BAND = 60;
+
+/**
+ * v5-M11: the hue-flip SWIRL — two white arcs and a leading dot on a 48px
+ * disc, rotated + faded by a ~150 ms tween at flip time (tinted with the
+ * NEW hue). One short sweep, not a strobe, so it stays Reduced-Flashing
+ * safe as-is. Idempotent like the other texture builders here.
+ * @param {Phaser.Scene} scene
+ */
+export function buildSwirlTexture(scene) {
+  if (scene.textures.exists('hueSwirl')) return;
+  const g = scene.make.graphics({ x: 0, y: 0, add: false });
+  const c = 24;
+  // Long leading arc + a shorter trailing one: reads as a spinning sweep.
+  g.lineStyle(3, 0xffffff, 0.95);
+  g.beginPath();
+  g.arc(c, c, 19, Phaser.Math.DegToRad(-75), Phaser.Math.DegToRad(55));
+  g.strokePath();
+  g.lineStyle(2, 0xffffff, 0.6);
+  g.beginPath();
+  g.arc(c, c, 13, Phaser.Math.DegToRad(115), Phaser.Math.DegToRad(215));
+  g.strokePath();
+  // The arc's leading dot (the spark that sells the rotation).
+  const la = Phaser.Math.DegToRad(55);
+  g.fillStyle(0xffffff, 1);
+  g.fillCircle(c + Math.cos(la) * 19, c + Math.sin(la) * 19, 2.6);
+  g.generateTexture('hueSwirl', 48, 48);
+  g.destroy();
+}
+
+/**
+ * v5-M11: the respawn SHIELD SHIMMER — a soft double ring (wide faint
+ * halo + brighter rim + two small bright arcs) drawn once here and driven
+ * by scenes/game/hits.js during the invulnerability window instead of the
+ * old hard alpha blink. Idempotent.
+ * @param {Phaser.Scene} scene
+ */
+export function buildShimmerTexture(scene) {
+  if (scene.textures.exists('shieldShimmer')) return;
+  const g = scene.make.graphics({ x: 0, y: 0, add: false });
+  const c = 36;
+  g.lineStyle(6, 0xffffff, 0.16);
+  g.strokeCircle(c, c, 30);
+  g.lineStyle(2, 0xffffff, 0.5);
+  g.strokeCircle(c, c, 27);
+  g.lineStyle(3, 0xffffff, 0.9);
+  g.beginPath();
+  g.arc(c, c, 27, Phaser.Math.DegToRad(-40), Phaser.Math.DegToRad(20));
+  g.strokePath();
+  g.beginPath();
+  g.arc(c, c, 27, Phaser.Math.DegToRad(140), Phaser.Math.DegToRad(200));
+  g.strokePath();
+  g.generateTexture('shieldShimmer', 72, 72);
+  g.destroy();
+}
 
 export function buildRingTexture(scene) {
   if (scene.textures.exists('ring')) return;
@@ -101,6 +158,11 @@ export default class Player {
     this.startY = y;
     /** True while wrecked (between death and respawn); hits are ignored. */
     this.dead = false;
+    /** v5-M10 recoil: rest baseline y (null at rest) + last kick timestamp.
+     * Purely cosmetic — the hitbox rides the sprite but the nudge is a few
+     * transient px that settle within RECOIL_SETTLE_MS (logic/shotFeel). */
+    this.recoilBaseY = null;
+    this.recoilAt = -Infinity;
     /** The ship's current hue (the M4 twist state). */
     this.hue = opts.hue ?? HUE_MAGENTA;
     if (this.tintable) this.sprite.setTint(this.hue);
@@ -121,6 +183,21 @@ export default class Player {
     this.touchTargetX = null;
     /** True while a touch is held in the drag zone (auto-fire). */
     this.touchFiring = false;
+
+    // v5-M11 "a ship that feels alive": banking (tilt toward the move
+    // direction, settle back) + the hue thruster trail, both driven from
+    // the ship's REAL per-frame movement in tickFeel() — so keyboard, touch
+    // drags and the demo autopilot all feed it without extra wiring.
+    buildSwirlTexture(scene);
+    /** The thruster plume (hue-tinted, stretches with speed). */
+    this.trail = new ThrusterTrail(scene, { depth: -1 });
+    /** Current bank tilt (degrees; + = leaning right). */
+    this.bankDeg = 0;
+    /** Per-frame movement sampler state for tickFeel (ms / px). */
+    this._feelTime = null;
+    this._feelX = x;
+    /** Hue flips that played a swirl since the run started (e2e seam). */
+    this.swirlCount = 0;
 
     // COLOR cosmetic accent (M8): a small stripe at the ship's tail,
     // tinted with the cosmetic's hex. Purely decorative — the hull keeps
@@ -187,12 +264,45 @@ export default class Player {
     if (this.sigil) this.sigil.setTexture(shipSigilTextureKey(hue));
   }
 
-  /** Flip magenta ⇄ cyan, recolor, pulse a tinted ring and blip. */
+  /** Flip magenta ⇄ cyan, recolor, swirl the hull, recolor the trail,
+   * pulse a tinted ring and blip. */
   flipHue() {
+    const oldHue = this.hue;
     this.setHue(flipHue(this.hue));
-    if (!this.dead) this.pulseRing();
+    if (!this.dead) {
+      this.pulseRing();
+      this.playFlipSwirl(oldHue, this.hue);
+    }
     playSfxInScene(this.scene, 'hueFlip'); // short blip; silent attract backdrop
     return this.hue;
+  }
+
+  /**
+   * v5-M11: the flip SWIRL — a tinted arc sweep spins once around the hull
+   * over ~150 ms (SWIRL_MS) while the thruster trail recolors old hue →
+   * new through the same window, so the flip reads from the corner of the
+   * eye. One short rotating sweep, never a strobe: Reduced-Flashing safe.
+   * @param {number} oldHue the hue before the flip
+   * @param {number} newHue the hue after
+   */
+  playFlipSwirl(oldHue, newHue) {
+    const now = this.scene.time.now;
+    this.swirlCount += 1;
+    this.trail.startSwirl(oldHue, newHue, now);
+    const swirl = this.scene.add.image(this.sprite.x, this.sprite.y, 'hueSwirl')
+      .setTint(newHue)
+      .setDepth(6)
+      .setScale(0.7)
+      .setAlpha(0.95);
+    this.scene.tweens.add({
+      targets: swirl,
+      rotation: Math.PI * 1.25, // one quick sweep past a full turn
+      scale: 1.25,
+      alpha: 0,
+      duration: SWIRL_MS,
+      ease: 'Quad.easeOut',
+      onComplete: () => swirl.destroy(),
+    });
   }
 
   /** Small expanding ring pulse in the new hue (flip feedback). */
@@ -281,6 +391,8 @@ export default class Player {
       this.nextFireAt = time + this.fireDelayMs;
       bullets.fire(this.sprite.x, this.sprite.y - this.muzzleOffset, this.nextShotHue());
     }
+    this.tickRecoil(time);
+    this.tickFeel(time);
   }
 
   /**
@@ -322,11 +434,82 @@ export default class Player {
       this.nextFireAt = time + this.fireDelayMs;
       bullets.fire(this.sprite.x, this.sprite.y - this.muzzleOffset, this.nextShotHue());
     }
+    this.tickRecoil(time);
+    this.tickFeel(time);
+  }
+
+  /**
+   * v5-M11: bank + thruster trail for one frame. Samples the ship's REAL
+   * movement (position delta / dt — so touch drags, which position the
+   * sprite directly, feed it just like keyboard velocity), eases the bank
+   * tilt toward bankAngleDeg(vx) with the settle curve (src/logic/
+   * shipFeel.js), rotates the hull and redraws the trail. Idle ships
+   * settle to EXACTLY 0°. Purely cosmetic: the physics body never rotates.
+   * @param {number} time scene time in ms
+   */
+  tickFeel(time) {
+    if (!this.sprite.active) return;
+    const dt = this._feelTime === null
+      ? 16 : Math.max(1, Math.min(100, time - this._feelTime));
+    const dx = this.sprite.x - this._feelX;
+    this._feelTime = time;
+    this._feelX = this.sprite.x;
+    const max = Math.max(1, this.moveSpeed());
+    const vx = this.dead ? 0 : (dx / dt) * 1000;
+    const target = this.dead ? 0 : bankAngleDeg(vx, max);
+    this.bankDeg = settleToward(this.bankDeg, target, dt);
+    this.sprite.setRotation(this.bankDeg * Math.PI / 180);
+    this.trail.setVisible(!this.dead);
+    if (this.dead) {
+      this.trail.update(null); // clears the plume
+      return;
+    }
+    this.trail.update({
+      x: this.sprite.x,
+      y: this.sprite.y + this.drawH / 2 - 2, // the engine line
+      vx,
+      maxSpeed: max,
+      hue: this.hue,
+      hullWidth: this.drawW * 0.55,
+      time,
+    });
+  }
+
+  /**
+   * v5-M10: a volley just left the muzzle — kick the ship DOWN a couple of
+   * px (pure settle curve in src/logic/shotFeel.js; applied immediately,
+   * tickRecoil eases it back to rest on the following frames). No-op while
+   * wrecked. Cosmetic only: the physics body follows the sprite for the
+   * ~120 ms of the nudge and nothing reads the recoil state.
+   * @param {number} time scene time in ms
+   */
+  recoilKick(time) {
+    if (this.dead || !this.sprite.active) return;
+    if (this.recoilBaseY === null) this.recoilBaseY = this.sprite.y;
+    this.recoilAt = Number.isFinite(time) ? time : 0;
+    this.sprite.y = this.recoilBaseY + recoilOffsetY(0);
+  }
+
+  /**
+   * v5-M10: ease the recoil nudge back to rest (called every frame from
+   * update/autopilotUpdate). At rest (no kick pending) this is a no-op.
+   * @param {number} time scene time in ms
+   */
+  tickRecoil(time) {
+    if (this.recoilBaseY === null || !this.sprite.active) return;
+    const off = recoilOffsetY(time - this.recoilAt);
+    this.sprite.y = this.recoilBaseY + off;
+    if (off === 0) this.recoilBaseY = null; // settled exactly at rest
   }
 
   /** Blow the ship up: hide it and disable its body so nothing can hit it. */
   die() {
     this.dead = true;
+    this.recoilBaseY = null;
+    // v5-M11: no bank, no plume while wrecked.
+    this.bankDeg = 0;
+    this.sprite.setRotation(0);
+    this.trail.setVisible(false);
     this.sprite.setVelocity(0);
     this.sprite.body.enable = false;
     this.sprite.setVisible(false);
@@ -337,7 +520,14 @@ export default class Player {
   /** Put the ship back at its start position after a respawn delay. */
   respawn() {
     this.dead = false;
+    this.recoilBaseY = null;
+    // v5-M11: the teleport must not read as one huge movement frame —
+    // reset the bank and the movement sampler before the next tickFeel.
+    this.bankDeg = 0;
+    this.sprite.setRotation(0);
+    this._feelTime = null;
     this.sprite.setPosition(this.startX, this.startY);
+    this._feelX = this.startX;
     this.sprite.setVelocity(0);
     this.sprite.setAlpha(1);
     this.sprite.setVisible(true);
