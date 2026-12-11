@@ -3,9 +3,14 @@
 // pure; the v1 'huebreaker.highscore' key is folded in once on load) with a
 // NEW HIGH SCORE flourish, SPACE-to-retry and the shared M-mute toggle — all
 // over the same drifting starfield the Game uses.
+// v5-M13: the run RECAP counts up line by line (wave reached, kills by hue,
+// run best chain, damage taken, upgrade icons, shards earned, time played —
+// src/logic/recap.js is pure and tested), the new-best fanfare gained a warm
+// FIXED-params sting + a single soft gold bloom, and a line tracks progress
+// toward the next Hangar unlock ("N SHARDS TO <NAME>" / "ALL UNLOCKED").
 /* global Phaser */
 import Starfield from '../entities/Starfield.js';
-import { initSfx } from '../audio/Sfx.js';
+import { initSfx, playSfx } from '../audio/Sfx.js';
 import { initMusic, setTrack, playSting, setPlayTension } from '../audio/Music.js';
 import { trackForScene } from '../logic/music.js';
 import { wireMuteToggle } from '../audio/muteKey.js';
@@ -16,10 +21,20 @@ import { loadSave, saveGame, foldRun } from '../logic/save.js';
 import { dailyKey } from '../logic/daily.js';
 import { neonText } from '../ui/neonText.js';
 import { shareRun, layoutShare, destroyCopyBox } from '../ui/shareFlow.js';
+import { ICON_GLYPHS } from '../ui/upgradeCards.js';
+import { upgradeById } from '../logic/upgrades.js';
+import { buildRecap, recapTextAt, nextUnlockLine } from '../logic/recap.js';
 
 // Space-hold arming: a SPACE held during the final explosion must not skip
 // straight past this screen.
 const ARM_DELAY_MS = 400;
+
+// v5-M13 recap count-up timing: the first line lands 250 ms after the
+// screen appears, one line every 380 ms, each counting up for 320 ms — the
+// whole summary (8 lines + the unlock line) is on screen in ~3.7 s.
+const RECAP_START_MS = 250;
+const RECAP_STEP_MS = 380;
+const RECAP_COUNT_MS = 320;
 
 /** window.localStorage when usable, else null (headless, private mode). */
 function persistentStorage() {
@@ -175,7 +190,15 @@ export default class GameOver extends Phaser.Scene {
           // v4-M12: the new-best sting lands WITH the flourish when the
           // count-up finishes (the record moment, in the menu key).
           playSting('newBest');
-          if (!this.reducedFlash) this.burstShimmer();
+          // v5-M13: the fanfare's own warm sting (FIXED sfxParams entry —
+          // muted by the M toggle / sliders like every sfx) plus ONE soft
+          // gold bloom behind the score (Reduced Flashing skips the burst
+          // AND the bloom — a single fade, never a strobe).
+          playSfx('newBestSting');
+          if (!this.reducedFlash) {
+            this.burstShimmer();
+            this.burstBloom();
+          }
         },
       });
     }
@@ -210,6 +233,111 @@ export default class GameOver extends Phaser.Scene {
       fontSize: '16px',
       color: '#9aa0b4',
     }).setOrigin(0.5);
+
+    // v5-M13: THE RUN RECAP. The pure line builder (src/logic/recap.js)
+    // gets the run's payload; the shards/total lines REUSE the two texts
+    // above (their exact strings are asserted by the shards/missions e2e
+    // specs the instant GameOver appears), everything else gets a new text.
+    // Lines start hidden and land in sequence (staggered count-up, total
+    // under ~4 s); a GameOver launched bare (?scene=GameOver with no run
+    // payload) shows no recap — recapping zeros recaps nothing.
+    this.recapDone = true;
+    this.recap = [];
+    this.recapByKey = {};
+    const rs = data && typeof data.runStats === 'object'
+      && data.runStats !== null ? data.runStats : null;
+    if (rs) {
+      const rows = buildRecap({
+        wave: rs.bestWave,
+        bestChain,
+        killsByHue: rs.killsByHue,
+        livesLost: rs.livesLost,
+        picks: rs.picks,
+        shardsEarned,
+        totalShards: updated.shards,
+        runSeconds: rs.runSeconds,
+      }, {
+        // The recap's upgrade icons REUSE the card glyphs from
+        // src/ui/upgradeCards.js so a picked card looks like its card.
+        iconFor: (id) => {
+          const u = upgradeById(id);
+          const glyph = u && ICON_GLYPHS[u.icon];
+          return typeof glyph === 'string' ? glyph : null;
+        },
+      });
+      const textFor = {
+        shards: this.shardText,
+        total: this.shardTotalText,
+      };
+      const entries = [];
+      // The reused shards lines start hidden too so they LAND in sequence
+      // like the rest (their TEXT is final from frame one — the shards and
+      // missions specs read it the instant the scene appears).
+      this.shardText.setAlpha(0);
+      this.shardTotalText.setAlpha(0);
+      for (const row of rows) {
+        let text = textFor[row.key];
+        if (!text) {
+          text = this.add.text(0, 0, row.text, {
+            fontFamily: 'monospace',
+            fontSize: '15px',
+            color: '#c8cde2',
+          }).setOrigin(0.5).setAlpha(0);
+          textFor[row.key] = text;
+        }
+        entries.push({ row, text });
+        this.recap.push({ key: row.key, text: row.text });
+        this.recapByKey[row.key] = text;
+      }
+      // The Hangar progress line lands last, after the recap.
+      this.unlockText = this.add.text(0, 0, nextUnlockLine(updated), {
+        fontFamily: 'monospace',
+        fontSize: '14px',
+        fontStyle: 'bold',
+        color: '#ffd23f',
+      }).setOrigin(0.5).setAlpha(0);
+      entries.push({ row: { key: 'unlock', text: this.unlockText.text, static: true }, text: this.unlockText });
+      this.recap.push({ key: 'unlock', text: this.unlockText.text });
+
+      this.recapDone = false;
+      entries.forEach((entry, i) => {
+        const at = RECAP_START_MS + i * RECAP_STEP_MS;
+        this.time.delayedCall(at, () => {
+          if (!entry.text.active) return;
+          entry.text.setAlpha(1);
+          const animated = !entry.row.static
+            && Array.isArray(entry.row.numbers) && entry.row.numbers.length > 0;
+          if (!animated) return;
+          const counter = { v: 0 };
+          entry.text.setText(recapTextAt(entry.row, 0));
+          this.tweens.add({
+            targets: counter,
+            v: 1,
+            duration: RECAP_COUNT_MS,
+            ease: 'Cubic.easeOut',
+            onUpdate: () => entry.text.setText(recapTextAt(entry.row, counter.v)),
+            onComplete: () => entry.text.setText(entry.row.text),
+          });
+        });
+      });
+      // e2e seam: the last line's count-up has landed (or never ran).
+      const last = entries[entries.length - 1];
+      this.time.delayedCall(
+        RECAP_START_MS + (entries.length - 1) * RECAP_STEP_MS + RECAP_COUNT_MS,
+        () => { if (last.text.active) this.recapDone = true; },
+      );
+    } else {
+      // Bare launch: nothing to recap, but the shards lines and the unlock
+      // line still belong on screen (the save is real even here).
+      this.shardText.setAlpha(1);
+      this.shardTotalText.setAlpha(1);
+      this.unlockText = this.add.text(0, 0, nextUnlockLine(updated), {
+        fontFamily: 'monospace',
+        fontSize: '14px',
+        fontStyle: 'bold',
+        color: '#ffd23f',
+      }).setOrigin(0.5);
+    }
 
     if (result.isNewHighScore || (daily && newDailyBest > prevDailyBest
       && displayScore > 0)) {
@@ -385,25 +513,71 @@ export default class GameOver extends Phaser.Scene {
     });
   }
 
-  /** Place every element against the base rect (centred in the canvas). */
+  /**
+   * v5-M13: the new-best fanfare's GOLD BURST — one soft bloom: a single
+   * gold glow swells behind the score and fades, once. No repeat, no pulse,
+   * no strobe (the caller gates this behind Reduced Flashing entirely).
+   */
+  burstBloom() {
+    if (!this.scoreText || this.scoreText.destroyed) return;
+    if (!this.textures.exists('goGlow')) {
+      const g = this.make.graphics({ x: 0, y: 0, add: false });
+      // A soft dot from stacked translucent discs: dense gold center,
+      // feathered edge (no image assets, per the repo's rules).
+      for (let i = 10; i > 0; i -= 1) {
+        g.fillStyle(0xffd23f, 0.07);
+        g.fillCircle(32, 32, i * 3.2);
+      }
+      g.generateTexture('goGlow', 64, 64);
+      g.destroy();
+    }
+    const bloom = this.add.image(this.scoreText.x, this.scoreText.y,
+      'goGlow').setDepth(2).setScale(0.4).setAlpha(0.65);
+    this.tweens.add({
+      targets: bloom,
+      scale: 3.2,
+      alpha: 0,
+      duration: 700,
+      ease: 'Cubic.easeOut',
+      onComplete: () => {
+        if (bloom && !bloom.destroyed) bloom.destroy();
+      },
+    });
+  }
+
+  /** Place every element against the base rect (centred in the canvas).
+   *  v5-M13: the recap stack (8 lines + the unlock line) lives between the
+   *  all-time chain line and the mission block; everything still fits the
+   *  540x960 base, which the harness scales into every viewport size
+   *  (desktop 1280x800, phone 390x844, landscape 844x390). */
   layoutViewport() {
     const base = baseOf(this);
     // Mission lines (when any) push the flourish/prompt/hangar stack down
-    // so nothing overlaps; without them the layout is exactly as before.
+    // so nothing overlaps; without them the buttons sit at their base spots.
     const extra = this.missionTexts ? this.missionTexts.length * 24 : 0;
-    for (const layer of this.title) layer.setPosition(base.cx, base.y + 300);
-    this.scoreText.setPosition(base.cx, base.y + 435);
-    this.highText.setPosition(base.cx, base.y + 489);
-    this.chainText.setPosition(base.cx, base.y + 513);
-    this.shardText.setPosition(base.cx, base.y + 537);
-    this.shardTotalText.setPosition(base.cx, base.y + 566);
+    for (const layer of this.title) layer.setPosition(base.cx, base.y + 120);
+    this.scoreText.setPosition(base.cx, base.y + 200);
+    this.highText.setPosition(base.cx, base.y + 250);
+    this.chainText.setPosition(base.cx, base.y + 276);
+    // The recap lines land top-to-bottom in contract order.
+    const recapOrder = ['wave', 'kills', 'chain', 'damage', 'upgrades',
+      'shards', 'total', 'time'];
+    recapOrder.forEach((key, i) => {
+      const text = this.recapByKey && this.recapByKey[key];
+      if (text && !text.destroyed) {
+        text.setPosition(base.cx, base.y + 312 + i * 27);
+      }
+    });
+    if (this.unlockText && !this.unlockText.destroyed) {
+      this.unlockText.setPosition(base.cx, base.y + 534);
+    }
     if (this.missionTexts) {
       this.missionTexts.forEach((text, i) => {
-        text.setPosition(base.cx, base.y + 596 + i * 24);
+        text.setPosition(base.cx, base.y + 568 + i * 24);
       });
     }
     if (this.flourish) {
-      this.flourish.setPosition(base.cx, base.y + 612 + extra);
+      this.flourish.setPosition(base.cx, base.y + 568 + extra);
     }
     this.prompt.setPosition(base.cx, base.y + 690 + extra);
     this.hangarButton.setPosition(base.cx, base.y + 740 + extra);

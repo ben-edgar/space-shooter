@@ -50,7 +50,11 @@ chain 2 (a gray puff, no sound). Deliberate spraying is mildly punished;
 normal aimed play never notices it.
 
 The run's **best chain** shows on the Game Over screen (`BEST CHAIN ×N`) and
-persists in the save as the all-time best.
+persists in the save as the all-time best. Game Over also **recaps the run**,
+counting up line by line: wave reached, kills by hue, the run's best chain,
+damage taken, the upgrades taken (as card glyphs), shards earned and the
+time played — plus a line tracking the next Hangar unlock (`45 SHARDS TO
+MAGNETISM` / `READY TO UNLOCK …` / `ALL UNLOCKED`).
 
 ### The flow
 
@@ -81,8 +85,10 @@ Title ──Space / tap──▶ Ship Select ──START──▶ Game ──run
   BEST CHAIN ×N — SHIP` plus the page address, via the system share sheet
   when available, else copied to the clipboard (COPIED! toast), else shown
   in a selectable box to copy by hand. A new
-  high score **counts its score up** with a gold particle shimmer and a
-  **NEW BEST!** flare (the shimmer and flourish respect Reduced Flashing).
+  high score **counts its score up** with a warm sting chime, a gold particle
+  shimmer and one soft gold bloom behind a **NEW BEST!** flare (the shimmer,
+  bloom and flourish respect Reduced Flashing; the sting obeys mute/sliders
+  like every sound).
 - **Hangar**: `Enter`/LAUNCH flies the equipped ship; `H`/`Esc`/BACK returns
   to the Title.
 

@@ -297,6 +297,11 @@ export function pickUpgrade(scene, index) {
     scene.runStats.picksByRarity[card.rarity]
       = (scene.runStats.picksByRarity[card.rarity] ?? 0) + 1;
   }
+  // v5-M13: the recap's upgrades-taken icons tally the card IDS.
+  if (scene.runStats) {
+    scene.runStats.picks[card.id]
+      = (scene.runStats.picks[card.id] ?? 0) + 1;
+  }
   scene.runStacks = applyPick(scene.runStacks, card.id);
   // The carried lock rides screens until the LOCKED card itself is picked
   // (picking anything else keeps the lock — that is what "carries to the

@@ -2,7 +2,7 @@
 // the hit flash and the roster debug seam (extracted from
 // src/scenes/Game.js unchanged — M2 split).
 import { canDamage } from '../../logic/hues.js';
-import { flipHue } from '../../logic/hues.js';
+import { flipHue, HUE_CYAN } from '../../logic/hues.js';
 import { effectiveStats } from '../../logic/enemyTypes.js';
 import { mergeDropMods } from '../../logic/shards.js';
 import { rollDrop } from '../../logic/economy.js';
@@ -288,6 +288,11 @@ export function damageEnemy(scene, enemy, dmg = 1, crit = false) {
   if (scene.runStats) {
     scene.runStats.killsByType[dropType]
       = (scene.runStats.killsByType[dropType] ?? 0) + 1;
+    // v5-M13: the recap's kills-by-hue tally (the hue AT the kill — a
+    // bastion's core may die in the other hue than its shell started in).
+    const kh = scene.runStats.killsByHue
+      ?? (scene.runStats.killsByHue = { magenta: 0, cyan: 0 });
+    if (enemy.hue === HUE_CYAN) kh.cyan += 1; else kh.magenta += 1;
   }
   const eff = scene.runEffects;
   // v3-M7 hue chain: the kill builds the chain FIRST (the kill sound —
@@ -366,6 +371,11 @@ function creditDownedPartner(scene, p) {
   if (scene.runStats) {
     scene.runStats.killsByType[p.type]
       = (scene.runStats.killsByType[p.type] ?? 0) + 1;
+    // v5-M13: the partner's kill counts toward the hue tally too (it is a
+    // real kill, credited like any other).
+    const kh = scene.runStats.killsByHue
+      ?? (scene.runStats.killsByHue = { magenta: 0, cyan: 0 });
+    if (p.hue === HUE_CYAN) kh.cyan += 1; else kh.magenta += 1;
   }
   noteChainKill(scene, p.x, p.y);
   dropMarks(scene, p);

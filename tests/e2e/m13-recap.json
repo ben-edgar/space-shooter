@@ -1,0 +1,179 @@
+[
+ {
+  "name": "M13 recap (desktop 1280x800): a full run to GameOver lands every recap line in order (wave, kills by hue, run chain, damage, upgrade icons, shards, time) and a new best shows the fanfare state",
+  "viewport": "desktop",
+  "query": "scene=Game&seed=7&tutorial=0&god=1",
+  "steps": [
+   { "waitFor": "window.game.scene.getScene('Game').waveCardStart === null", "timeout": 10000 },
+   { "wait": 300 },
+   {
+    "name": "seed the run's observables (a wave-4, 12/5-kill, x5-chain run; debugEndRun's fatal hit is the 2nd life lost) and end it",
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); g.score = 500; g.chain.best = 5; g.runStats.bestWave = 4; g.runStats.killsByHue = { magenta: 12, cyan: 5 }; g.runStats.livesLost = 1; g.runStats.picks = { thrust: 2, thornBurst: 1 }; g.runStats.startedAtMs = Date.now() - 91900; return g.debugEndRun(); })()",
+    "expect": { "equals": true }
+   },
+   { "waitForScene": "GameOver", "timeout": 6000 },
+   {
+    "name": "the whole recap counts up in under ~4 s and every line lands with its exact text",
+    "waitFor": "window.game.scene.getScene('GameOver').recapDone === true",
+    "timeout": 6000
+   },
+   {
+    "name": "the new-best fanfare state: the scene flags the record, the flourish text exists, the shimmer fired (Reduced Flashing is off by default)",
+    "eval": "(() => { const go = window.game.scene.getScene('GameOver'); return [go.newBest, go.flourish ? go.flourish.text : null, go.shimmerEmitted]; })()",
+    "expect": { "equals": [true, "NEW HIGH SCORE!", true] }
+   },
+   {
+    "name": "every line lands with its exact text (the TIME line's last second depends on the run-end transition, so it is range-checked)",
+    "eval": "(() => { const rows = window.game.scene.getScene('GameOver').recap; const rest = rows.filter((r) => r.key !== 'time').map((r) => r.text); const time = rows.find((r) => r.key === 'time').text; const exp = ['WAVE REACHED 4', 'KILLS  MAGENTA 12 / CYAN 5', 'RUN BEST CHAIN \u00D75', 'DAMAGE TAKEN \u00D72', 'UPGRADES  \u00BB \u00BB \u2733', 'SHARDS EARNED +0', 'TOTAL: 0', '75 SHARDS TO MAGNETISM']; return [rest.join('|') === exp.join('|'), /^TIME 01:3[23]$/.test(time)]; })()",
+    "expect": { "equals": [true, true] }
+   },
+   {
+    "name": "the score line finished its own count-up",
+    "eval": "window.game.scene.getScene('GameOver').scoreText.text",
+    "expect": { "contains": "FINAL SCORE 500" }
+   },
+   { "shot": "shots/m13-gameover-desktop.png" }
+  ]
+ },
+ {
+  "name": "M13 recap (phone-landscape 844x390): the recap is on screen, SHARE is tappable (share text carries the ship + the wave) and tapping empty space RETRIES",
+  "viewport": "phone-landscape",
+  "query": "scene=Game&seed=7&tutorial=0&god=1",
+  "steps": [
+   { "waitFor": "window.game.scene.getScene('Game').waveCardStart === null", "timeout": 10000 },
+   { "wait": 300 },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); g.score = 900; g.chain.best = 3; g.runStats.bestWave = 4; return g.debugEndRun(); })()",
+    "expect": { "equals": true }
+   },
+   { "waitForScene": "GameOver", "timeout": 6000 },
+   {
+    "waitFor": "window.game.scene.getScene('GameOver').recapDone === true",
+    "timeout": 6000
+   },
+   {
+    "name": "stub navigator.share to capture the text",
+    "eval": "window.__shares = []; Object.defineProperty(navigator, 'share', { value: (d) => { window.__shares.push(d && d.text); return Promise.resolve(); }, configurable: true, writable: true }); true",
+    "expect": { "equals": true }
+   },
+   {
+    "name": "SHARE is on screen and tappable in landscape WITH the recap up",
+    "eval": "(() => { const go = window.game.scene.getScene('GameOver'); return [go.shareButton.visible, go.shareHit.height >= 44, go.recapDone, go.recapByKey.wave.visible]; })()",
+    "expect": { "equals": [true, true, true, true] }
+   },
+   { "tapObject": "window.game.scene.getScene('GameOver').shareButton" },
+   { "wait": 300 },
+   {
+    "name": "the share text carries the WAVE and the SHIP (DESIGN: ship + wave in the share text)",
+    "eval": "(() => { const t = window.__shares[0] || ''; return [window.__shares.length === 1, t.includes('WAVE 4'), t.includes('WHISPER'), t.includes('900 PTS')]; })()",
+    "expect": { "equals": [true, true, true, true] }
+   },
+   {
+    "name": "sharing did NOT retry (still on Game Over)",
+    "expectScene": "GameOver"
+   },
+   { "shot": "shots/m13-gameover-landscape.png", "_comment": "the recap complete, SHARE/RETRY row on screen" },
+   {
+    "name": "tapping empty space RETRIES into a run",
+    "tap": { "gx": 422, "gy": 620 },
+    "_comment": "between the unlock line (534) and the prompt (690): no interactive object there"
+   },
+   { "waitForScene": "Game", "timeout": 6000 }
+  ]
+ },
+ {
+  "name": "M13 recap (phone 390x844): the recap lands and the screen fits",
+  "viewport": "phone",
+  "query": "scene=Game&seed=7&tutorial=0&god=1",
+  "steps": [
+   { "waitFor": "window.game.scene.getScene('Game').waveCardStart === null", "timeout": 10000 },
+   { "wait": 300 },
+   {
+    "eval": "(() => { const g = window.game.scene.getScene('Game'); g.score = 1200; g.chain.best = 4; g.runStats.bestWave = 4; g.runStats.livesLost = 0; return g.debugEndRun(); })()",
+    "expect": { "equals": true }
+   },
+   { "waitForScene": "GameOver", "timeout": 6000 },
+   {
+    "waitFor": "window.game.scene.getScene('GameOver').recapDone === true",
+    "timeout": 6000
+   },
+   {
+    "name": "debugEndRun's own fatal hit counts as the run's one life lost",
+    "eval": "window.game.scene.getScene('GameOver').recapByKey.damage.text",
+    "expect": { "contains": "DAMAGE TAKEN \u00D71" }
+   },
+   { "shot": "shots/m13-gameover-phone.png" }
+  ]
+ },
+ {
+  "name": "M13 unlock line (seeded save): 30 shards on a fresh save \u2192 the cheapest locked thing is Magnetism I (75), so the line reads 45 SHARDS TO MAGNETISM",
+  "viewport": "small",
+  "storage": { "huebreaker.save.v2": "{\"version\":3,\"shards\":30}" },
+  "query": "scene=Game&seed=7&tutorial=0&god=1",
+  "steps": [
+   { "waitFor": "window.game.scene.getScene('Game').waveCardStart === null", "timeout": 10000 },
+   { "wait": 300 },
+   {
+    "eval": "window.game.scene.getScene('Game').debugEndRun()",
+    "expect": { "equals": true }
+   },
+   { "waitForScene": "GameOver", "timeout": 6000 },
+   {
+    "waitFor": "window.game.scene.getScene('GameOver').recapDone === true",
+    "timeout": 6000
+   },
+   {
+    "eval": "(() => { const go = window.game.scene.getScene('GameOver'); return [go.unlockText.text, go.recapByKey.total.text]; })()",
+    "expect": { "equals": ["45 SHARDS TO MAGNETISM", "TOTAL: 30"] }
+   }
+  ]
+ },
+ {
+  "name": "M13 unlock line (seeded save): an affordable next unlock reads READY TO UNLOCK",
+  "viewport": "small",
+  "storage": { "huebreaker.save.v2": "{\"version\":3,\"shards\":500}" },
+  "query": "scene=Game&seed=7&tutorial=0&god=1",
+  "steps": [
+   { "waitFor": "window.game.scene.getScene('Game').waveCardStart === null", "timeout": 10000 },
+   { "wait": 300 },
+   {
+    "eval": "window.game.scene.getScene('Game').debugEndRun()",
+    "expect": { "equals": true }
+   },
+   { "waitForScene": "GameOver", "timeout": 6000 },
+   {
+    "waitFor": "window.game.scene.getScene('GameOver').recapDone === true",
+    "timeout": 6000
+   },
+   {
+    "eval": "window.game.scene.getScene('GameOver').unlockText.text",
+    "expect": { "equals": "READY TO UNLOCK MAGNETISM" }
+   }
+  ]
+ },
+ {
+  "name": "M13 unlock line (seeded save): every ship unlocked and every perm maxed reads ALL UNLOCKED",
+  "viewport": "small",
+  "storage": {
+   "huebreaker.save.v2": "{\"version\":3,\"shards\":5000,\"unlockedShips\":[\"whisper\",\"wasp\",\"bulwark\",\"prism\",\"lancet\",\"moth\",\"anvil\",\"echo\",\"halo\"],\"perm\":{\"hull\":2,\"precision\":3,\"magnetism\":3,\"scavenger\":3,\"coolant\":2}}"
+  },
+  "query": "scene=Game&seed=7&tutorial=0&god=1",
+  "steps": [
+   { "waitFor": "window.game.scene.getScene('Game').waveCardStart === null", "timeout": 10000 },
+   { "wait": 300 },
+   {
+    "eval": "window.game.scene.getScene('Game').debugEndRun()",
+    "expect": { "equals": true }
+   },
+   { "waitForScene": "GameOver", "timeout": 6000 },
+   {
+    "waitFor": "window.game.scene.getScene('GameOver').recapDone === true",
+    "timeout": 6000
+   },
+   {
+    "eval": "window.game.scene.getScene('GameOver').unlockText.text",
+    "expect": { "equals": "ALL UNLOCKED" }
+   }
+  ]
+ }
+]

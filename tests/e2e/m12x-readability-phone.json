@@ -1,0 +1,97 @@
+{
+  "name": "M12 readability (phone 390x844): wave-20 enemy bullets keep a dark outline against the live scene; divers give a >=300ms pre-dive tell; the proximity dim engages and lifts",
+  "viewport": "390x844",
+  "query": "scene=Game&wave=20&god=1&tutorial=0&seed=7",
+  "steps": [
+    {
+      "waitFor": "window.game && window.game.scene.isActive('Game')",
+      "timeout": 8000
+    },
+    {
+      "name": "the ECLIPSE boss is up and the field is firing (the width-scaled phone volley is sparser)",
+      "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.boss && g.enemyBullets.group.countActive(true) >= 4; })()",
+      "timeout": 30000
+    },
+    {
+      "name": "the bullet TEXTURE carries the dark outline: white core, opaque near-black ring",
+      "eval": "(() => { const T = window.game.textures; const lum = (c) => 0.2126 * c.red + 0.7152 * c.green + 0.0722 * c.blue; const core = T.getPixel(9, 9, 'enemyBullet'); const ring = T.getPixel(9, 3, 'enemyBullet'); const coreLum = Math.round(lum(core)); const ringLum = Math.round(lum(ring)); return { ok: coreLum >= 230 && ringLum <= 40 && T.getPixelAlpha(9, 3, 'enemyBullet') > 0.9, coreLum, ringLum }; })()",
+      "expect": {
+        "truthy": true
+      }
+    },
+    {
+      "name": "LIVE canvas at wave 20: every sampled bullet keeps a bright core (>=230) and a dark ring (<=100) against the scene",
+      "waitFor": "(async () => { const g = window.game.scene.getScene('Game'); const game = window.game; const img = await new Promise((res) => game.renderer.snapshot((i) => res(i))); if (!img) return false; const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height; const ctx = cv.getContext('2d'); ctx.drawImage(img, 0, 0); const cam = g.cameras.main; const sx = game.canvas.width / cam.width; const sy = game.canvas.height / cam.height; const lumAt = (px, py) => { const x = Math.round(px), y = Math.round(py); if (x < 0 || y < 0 || x >= cv.width || y >= cv.height) return -1; const d = ctx.getImageData(x, y, 1, 1).data; return 0.2126 * d[0] + 0.7152 * d[1] + 0.0722 * d[2]; }; const bullets = g.enemyBullets.group.getChildren().filter((b) => b.active && b.y > cam.worldView.y + 200 && b.y < cam.worldView.bottom - 200); if (bullets.length < 2) return false; let ok = true; let minCore = 999; let worstRing = -1; let samples = 0; for (const b of bullets.slice(0, 8)) { const cx = (b.x - cam.worldView.x) * sx; const cy = (b.y - cam.worldView.y) * sy; const core = lumAt(cx, cy); let ring = 999; for (let k = 0; k < 8; k++) { const a = (k * Math.PI) / 4; const L = lumAt(cx + 6.2 * Math.cos(a) * sx, cy + 6.2 * Math.sin(a) * sy); if (L >= 0 && L < ring) ring = L; } samples++; minCore = Math.min(minCore, core); worstRing = Math.max(worstRing, ring); if (!(core >= 230 && ring <= 100)) ok = false; } window.__contrast = { samples, minCore, worstRing }; return ok && samples >= 2; })()",
+      "timeout": 15000
+    },
+    {
+      "name": "report the sampled contrast numbers (minCore / worstRing)",
+      "eval": "JSON.stringify(window.__contrast || null)"
+    },
+    {
+      "shot": "shots/m12x-after-wave20-phone.png"
+    },
+    {
+      "goto": "scene=Game&wave=12&god=1&tutorial=0&seed=5"
+    },
+    {
+      "waitFor": "window.game && window.game.scene.isActive('Game')",
+      "timeout": 8000
+    },
+    {
+      "name": "instrument: record every pre-diving tell and its launch (wall clock + wind-up clock)",
+      "eval": "(() => { const g = window.game.scene.getScene('Game'); window.__tell = null; window.__rec = setInterval(() => { for (const e of g.enemies.group.getChildren()) { if (!e.active) continue; if (e.state === 'pre-diving') { if (!window.__tell) window.__tell = { e, tellAt: performance.now(), t: e.preDive ? e.preDive.t : -1 }; } else if (window.__tell && window.__tell.e === e && e.state === 'diving' && window.__tell.launchedAt === undefined) { window.__tell.launchedAt = performance.now(); } } }, 30); return true; })()"
+    },
+    {
+      "name": "a diver opens the tell BEFORE leaving the formation, then launches",
+      "waitFor": "(() => { const t = window.__tell; return !!(t && t.launchedAt !== undefined); })()",
+      "timeout": 25000
+    },
+    {
+      "name": "the tell lasted >= 300 ms of wall time and its wind-up clock stayed under PRE_DIVE_TELL_MS while it ran",
+      "eval": "(() => { const t = window.__tell; clearInterval(window.__rec); const dur = t.launchedAt - t.tellAt; return { ok: dur >= 300 && dur <= 900 && t.t >= 0 && t.t < 350, durMs: Math.round(dur), windupT: t.t }; })()",
+      "expect": {
+        "truthy": true
+      }
+    },
+    {
+      "goto": "scene=Game&wave=2&god=1&tutorial=0&seed=11"
+    },
+    {
+      "waitFor": "window.game && window.game.scene.isActive('Game')",
+      "timeout": 8000
+    },
+    {
+      "name": "the wave card is done and the formation is up",
+      "waitFor": "(() => { const g = window.game.scene.getScene('Game'); return g.waveCardStart === null && g.enemies.group.getChildren().some((e) => e.active); })()",
+      "timeout": 8000
+    },
+    {
+      "name": "DIM ENGAGES: a bullet ~120 px above the ship raises proxDanger and scales motifDim + emitter alphas down",
+      "eval": "(() => { const g = window.game.scene.getScene('Game'); const p = g.player.sprite; window.__near = g.enemies.enemyBullets.fire(p.x + 20, p.y - 120, 0, 0, {}); return !!window.__near; })()",
+      "expect": {
+        "equals": true
+      }
+    },
+    {
+      "wait": 150
+    },
+    {
+      "name": "...danger > 0.3, motifDim < 1, motif items dimmed, every emitter alpha = base * (1 - danger*0.55)",
+      "eval": "(() => { const g = window.game.scene.getScene('Game'); if (!(g.proxDanger > 0.3 && g.motifDim < 1)) return false; if (g.motif && !g.motif.items.every((it) => it.go.alpha <= it.baseAlpha + 1e-9)) return false; return g.particleEmitters.every((em) => em.alpha === em.readabilityBaseAlpha * (1 - g.proxDanger * 0.55)); })()",
+      "expect": {
+        "equals": true
+      }
+    },
+    {
+      "name": "DIM LIFTS: bullets destroyed -> danger 0, motifDim 1, every emitter alpha restored",
+      "eval": "(() => { const g = window.game.scene.getScene('Game'); if (window.__near) window.__near.destroy(); for (const b of [...g.enemyBullets.group.getChildren()]) b.destroy(); return true; })()"
+    },
+    {
+      "name": "...polls clean once no bullet is in flight (wave-2 divers may add strays; the poll waits for a quiet frame)",
+      "waitFor": "(() => { const g = window.game.scene.getScene('Game'); if (g.enemyBullets.group.countActive(true) > 0) return false; return g.proxDanger === 0 && g.motifDim === 1 && g.particleEmitters.every((em) => em.alpha === em.readabilityBaseAlpha); })()",
+      "timeout": 8000
+    }
+  ],
+  "mobile": true
+}

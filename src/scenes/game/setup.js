@@ -64,6 +64,8 @@ export function initRunState(scene) {
   // hit/kill/clear hooks (wave.js, hits.js, combat.js, cards.js,
   // Bullets.spawnOne) feed it; the run-end fold snapshots it.
   scene.runStats = freshRunStats();
+  // v5-M13: the recap's "time played" counts from here (wall clock).
+  scene.runStats.startedAtMs = Date.now();
   // --- v3-M7 hue chain (src/logic/chain.js) -------------------------------
   /** The run's chain state {chain, best, volleys}; kills, wrong-hue
    *  touches, player hits and fizzles all route through it. The

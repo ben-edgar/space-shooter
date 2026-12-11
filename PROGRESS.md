@@ -1,7 +1,33 @@
 # PROGRESS
 
-**Where I am (updated after every milestone):** M1–M11 done. Remaining:
-M12–M15 (polish), Final QA, morning summary + PR.
+**Where I am (updated after every milestone):** M1–M13 done. Remaining:
+M14 (codex), M15 (menus), Final QA, morning summary + PR.
+
+## M12 — readable in the busiest waves (DONE)
+
+- Enemy bullets bake an opaque near-black ring around the white core
+  (tint-safe; 14 px hitbox unchanged); e2e samples real canvas pixels at
+  wave 20 phone+desktop: core 255 vs ring ≤40 against the motif.
+- Pre-dive tell: a 350 ms steady glint (pure preadive.js, ≥300 ms floor,
+  Reduced-Flashing safe) before a diver leaves formation; seeded dive
+  order unchanged; distinct from the lancer's line telegraph.
+- Proximity dim: motif alpha + registered emitter alphas scale down when
+  an enemy bullet is within 240 px of the ship (smoothstep, no per-frame
+  allocation); bullets never dim; lifts when clear.
+
+## M13 — a run summary worth reading (DONE)
+
+- Game Over recaps in sequence (~3.6 s, counting up): wave, kills by hue
+  (both kill pipelines), run best chain, damage taken (or FLAWLESS),
+  upgrades as icon glyphs, shards, total, time. New best: warm sting +
+  one-shot gold bloom (Reduced-Flashing gated). "N SHARDS TO <NAME>"
+  computed off the folded save. SHARE/RETRY reachable at all three sizes.
+- Joint review: all pass; lancer "flake" judged a plain timing flake (the
+  tell can't delay lancers). Fixed: selfLaunchSlotOpen counts pre-diving
+  (cap), runstats newline. Left as known-minor: mid-tell rotation leaves
+  a stale targetX until launch (edge case; noted here).
+- Checks: 784 unit tests; post-fix sweep 46/46; M12 worker's related
+  batch 140/141 (m9b load flake, green standalone).
 
 ## M10 — shots that feel good (DONE)
 

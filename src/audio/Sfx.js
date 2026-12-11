@@ -32,6 +32,9 @@ export const SFX = {
   // M8 hangar: a purchase lands (a richer coin chime than a pickup) and a
   // refused buy (unaffordable/maxed) gets a short dull thud.
   purchase: { algorithm: 'pickupCoin', vol: 0.45 },
+  // v5-M13: the new-best fanfare's sting on GameOver — a warm rising
+  // chime, richer than a purchase (fixed params in src/logic/sfxParams.js).
+  newBestSting: { algorithm: 'pickupCoin', vol: 0.42 },
   denied: { algorithm: 'hitHurt', vol: 0.18 },
   // v4-M4: the ability came off cooldown mid-run — a soft rising chime,
   // deliberately softer than a purchase and distinct from every pickup.

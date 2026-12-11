@@ -167,6 +167,8 @@ export function hitPlayer(scene) {
   // the CURRENT boss fight as touched (the beat-a-boss-untouched mission).
   if (scene.runStats) {
     scene.runStats.livesLostThisWave += 1;
+    // v5-M13: the run-wide damage tally (the recap's damage line).
+    scene.runStats.livesLost += 1;
     if (scene.waveIsBoss) scene.runStats.bossHitThisFight = true;
   }
   // v3-M7 hue chain: being hit is the one other thing that breaks it

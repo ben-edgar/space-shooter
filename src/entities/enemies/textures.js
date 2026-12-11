@@ -353,11 +353,15 @@ export function buildMarkedEnemyBulletTextures(scene) {
     const key = markedEnemyBulletTextureKey(hue);
     if (scene.textures.exists(key)) continue;
     const r = 4; // BULLET_R, as in EnemyBullets
-    const size = r * 2 + 6;
+    // v5-M12: same dark outline ring as the plain bullet (see
+    // buildEnemyBulletTexture) — the sigil variants read the same way.
+    const size = r * 2 + 10;
     const c = size / 2;
     const g = scene.make.graphics({ x: 0, y: 0, add: false });
+    g.fillStyle(0x0a0512, 1);
+    g.fillCircle(c, c, r + 3);
     g.fillStyle(0xffffff, 0.25);
-    g.fillCircle(c, c, r + 2);
+    g.fillCircle(c, c, r + 1.5);
     g.fillStyle(0xffffff, 1);
     g.fillCircle(c, c, r - 1);
     // The sigil, tinted with the shooter's hue, on top of the dot.

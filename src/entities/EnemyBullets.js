@@ -1,5 +1,9 @@
 // Enemy bullets: small white glowing dots fired by divers (M3). They hurt the
 // player regardless of hue and are destroyed once they leave the playfield.
+// v5-M12: every dot carries a DARK OUTLINE ring (built into the texture, so
+// it survives tints — a tint multiplies, and a dark ring stays dark) so the
+// white core reads against every sector motif and every particle color; the
+// player's own shots stay clearly different (elongated hue bolts).
 // v3 M1a: "playfield" is the full canvas width — enemy shots reach the far
 // left and right, with no safe zones.
 import { playfieldOf } from '../ui/viewport.js';
@@ -14,11 +18,16 @@ const SPEED = 250;
 
 export function buildEnemyBulletTexture(scene) {
   if (scene.textures.exists('enemyBullet')) return;
-  const size = BULLET_R * 2 + 6;
+  const size = BULLET_R * 2 + 10;
   const c = size / 2;
   const g = scene.make.graphics({ x: 0, y: 0, add: false });
+  // v5-M12 dark outline: an opaque near-black disc one step wider than the
+  // glow halo — the halo (alpha 0.25) covers up to R+1.5, so a ~1.5 px dark
+  // ring stays visible around the white core on ANY background.
+  g.fillStyle(0x0a0512, 1);
+  g.fillCircle(c, c, BULLET_R + 3);
   g.fillStyle(0xffffff, 0.25);
-  g.fillCircle(c, c, BULLET_R + 2);
+  g.fillCircle(c, c, BULLET_R + 1.5);
   g.fillStyle(0xffffff, 1);
   g.fillCircle(c, c, BULLET_R - 1);
   g.generateTexture('enemyBullet', size, size);
@@ -118,6 +127,9 @@ export default class EnemyBullets {
     bullet.dodgeRolled = false;
     bullet.dodged = false;
     bullet.setAlpha(1);
+    // v5-M12: the texture grew 4px wider for the dark outline ring — keep
+    // the pre-M12 14px physics box so the outline never changes a hit.
+    if (bullet.body) bullet.body.setSize(14, 14);
     // v5-M7 weaver curtains: pooled sprites must never inherit a stale
     // sine drift — fire() clears it; the weaver sets bullet.sine itself
     // right after (see maneuvers.fireWeaverCurtain).
@@ -182,6 +194,24 @@ export default class EnemyBullets {
       const x = oldField ? projectX(b.x, oldField, field) : b.x;
       b.x = clampIntoField(x, field, 2);
     }
+  }
+
+  /**
+   * v5-M12 proximity seam: the distance from (x, y) to the NEAREST active
+   * bullet (Infinity when none is alive). Loops the live group with no
+   * allocation — the readability dim reads this every frame (perf spec).
+   * @param {number} x
+   * @param {number} y
+   * @returns {number}
+   */
+  nearestDistanceTo(x, y) {
+    let best = Infinity;
+    for (const b of this.group.getChildren()) {
+      if (!b.active) continue;
+      const d = Math.hypot(b.x - x, b.y - y);
+      if (d < best) best = d;
+    }
+    return best;
   }
 
   /** Positions of all active bullets (autopilot threat input). */

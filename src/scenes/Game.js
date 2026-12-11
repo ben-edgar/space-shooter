@@ -57,6 +57,7 @@ import { showUpgradeScreen, applyForcedStacks } from './game/cards.js';
 import { updateDrone } from './game/drone.js';
 import { tickCallouts } from './game/callouts.js';
 import { maybeStartDive } from './game/dive.js';
+import { updateReadability } from './game/readability.js';
 import { pauseGame, resumeFromPause, layoutPauseOverlay, wireAutoPause } from './game/pause.js';
 import { wireSceneInput } from './game/input.js';
 import {
@@ -518,6 +519,9 @@ export default class Game extends Phaser.Scene {
     this.bullets.update(time);
     if (this.trailFx) this.trailFx.update(time);
     this.enemyBullets.update();
+    // v5-M12: the proximity dim — particles and the sector motif ease down
+    // while enemy bullets fly near the ship (bullets themselves never dim).
+    updateReadability(this);
     // v5-M9 HALO: fly the orbiting satellites and run their block pass
     // (hidden while the ship is wrecked; they pop back on respawn).
     if (this.satellites) {

@@ -34,6 +34,7 @@ import {
 import {
   quakePushOffsetPx, diveStunActive, QUAKE_PUSH_MS, QUAKE_PUSH_PX,
 } from '../../logic/abilities.js';
+import { preDiveDone, preDiveGlintAlpha } from '../../logic/preadive.js';
 import { bastionCoreTextureKey } from './textures.js';
 import { playSfxInScene } from '../../audio/Sfx.js';
 import { playfieldOf, playfieldDisplayWidth } from '../../ui/viewport.js';
@@ -47,7 +48,7 @@ import {
   FLY_IN_DURATION, FLY_IN_STAGGER, FROST_TINT, MIN_SLOW_FACTOR, MAX_STEP_MS,
 } from './constants.js';
 import {
-  beginKamikazeDive, fireSniperShot, spawnSplitlings, beginReturn,
+  beginDive, beginKamikazeDive, fireSniperShot, spawnSplitlings, beginReturn,
   beginLancerCharge, fireWeaverCurtain, weaverNextShotAt,
 } from './maneuvers.js';
 
@@ -506,7 +507,10 @@ function selfLaunchSlotOpen(mgr, enemy) {
     playfieldDisplayWidth(mgr.scene));
   for (const o of mgr.group.getChildren()) {
     if (!o.active || o.child) continue;
-    if (o.state === 'diving'
+    // v5-M12 review: a PRE-diving enemy occupies its slot too (dive.js
+    // counts it) — otherwise a kamikaze/lancer could launch during a tell
+    // and briefly exceed the cap by one.
+    if (o.state === 'diving' || o.state === 'pre-diving'
       || (o.state === 'telegraph' && o !== enemy)) inFlight += 1;
   }
   return inFlight < cap;
@@ -698,6 +702,36 @@ export function updateFormation(mgr, timeMs, player = null) {
         mgr.scene.mines.spawn(enemy.x, enemy.y + 16, enemy.hue);
         enemy.nextDropAt = timeMs + MINER_DROP_MS;
       }
+    } else if (enemy.state === 'pre-diving') {
+      // v5-M12 pre-dive tell: the scheduler's pick hangs here for
+      // PRE_DIVE_TELL_MS showing a steady glint (drawn in the linkFx pass
+      // below — a brightening SHAPE, never a strobe, Reduced Flashing
+      // safe), THEN the dive launches for real. The clock is the clamped,
+      // slowed delta like every other enemy timer (pause- and Slow-Field-
+      // proof), so the tell always lasts at least PRE_DIVE_TELL_MS of
+      // game time — the react window the DESIGN asks for.
+      const pd = enemy.preDive;
+      if (!pd) {
+        enemy.state = 'formation';
+      } else {
+        pd.t += dt * slow;
+        if (preDiveDone(pd.t)) {
+          enemy.preDive = null;
+          enemy.state = 'formation';
+          // beginDive requires 'formation' — hand it back first, then
+          // launch. A refused launch (killed this very frame) just leaves
+          // the enemy settled in its slot.
+          if (beginDive(mgr, enemy, pd.targetX, { pattern: pd.pattern })) {
+            if (pd.log) {
+              // v5-M12: the diveLog entry is filed at the LAUNCH (the tell
+              // delays it 350 ms) — same seeded order as before. durationMs
+              // is the real dive's now that beginDive has run.
+              pd.log.durationMs = enemy.dive ? enemy.dive.duration : null;
+              mgr.scene.diveLog.push(pd.log);
+            }
+          }
+        }
+      }
     } else if (enemy.state === 'telegraph') {
       // v5-M7 LANCER: the 0.5 s LINE telegraph (drawn in the linkFx pass —
       // a solid line, never a strobe, so Reduced Flashing keeps it fully
@@ -831,6 +865,24 @@ export function updateFormation(mgr, timeMs, player = null) {
       mgr.linkFx.lineBetween(enemy.x, enemy.y, ex, field3.bottom);
       mgr.linkFx.lineStyle(1, 0xffffff, 0.8);
       mgr.linkFx.lineBetween(enemy.x, enemy.y, ex, field3.bottom);
+    }
+    if (enemy.state === 'pre-diving' && enemy.preDive) {
+      // v5-M12 pre-dive tell: a steady glint — a ring tightening around the
+      // diver plus a 4-point star above its head, both BRIGHTENING from 0 to
+      // full over the tell (a ramp, never an oscillation: Reduced Flashing
+      // safe). Distinct from the lancer's line and the guardian's shield
+      // ring: this is the formation-exit moment for ordinary divers.
+      const a = preDiveGlintAlpha(enemy.preDive.t);
+      mgr.linkFx.lineStyle(1.5, 0xffffff, 0.7 * a);
+      mgr.linkFx.strokeCircle(enemy.x, enemy.y, 17 - 5 * a);
+      const gx = enemy.x;
+      const gy = enemy.y - 22;
+      const arm = 4 + 3 * a;
+      mgr.linkFx.lineStyle(1.5, 0xffffff, 0.9 * a);
+      mgr.linkFx.lineBetween(gx - arm, gy, gx + arm, gy);
+      mgr.linkFx.lineBetween(gx, gy - arm, gx, gy + arm);
+      mgr.linkFx.fillStyle(0xffffff, a);
+      mgr.linkFx.fillCircle(gx, gy, 1.5);
     }
   }
   mgr.flying = anyFlying;

@@ -8,6 +8,24 @@ import { effectiveDiverCap } from '../../logic/playfield.js';
 import { playfieldDisplayWidth } from '../../ui/viewport.js';
 
 /**
+ * v5-M12: open the SHORT pre-dive tell on a chosen diver instead of
+ * launching it cold: the enemy hangs in 'pre-diving' for PRE_DIVE_TELL_MS
+ * showing a steady glint (drawn in the updateFormation linkFx pass), then
+ * behavior.js launches the real dive and files the diveLog entry (the log
+ * rides the LAUNCH now — the entries stay in the same seeded order, only
+ * 350 ms later). `log` carries the scheduler's gapMs/pattern for the entry.
+ * @param {import('../Game.js').default} scene
+ * @param {object} enemy the chosen diver (state 'formation')
+ * @param {number} targetX the dive's converged x
+ * @param {string} pattern 'arc' | 'sweep' | 'pincer'
+ * @param {?{gapMs: number, pattern: string}} log diveLog entry payload
+ */
+function queueDiveTell(scene, enemy, targetX, pattern, log) {
+  enemy.state = 'pre-diving';
+  enemy.preDive = { targetX, pattern, t: 0, log };
+}
+
+/**
  * Ask the pure scheduler whether some formation enemy dives this frame.
  * Gap knobs flow from the current wave config. Draws come from the
  * scheduler's own rng channel and happen only when a dive starts, so the
@@ -39,7 +57,9 @@ export function maybeStartDive(scene, time) {
     scene.waveCfg.maxDivers ?? 1, playfieldDisplayWidth(scene));
   let diving = 0;
   for (const e of alive) {
-    if (e.state === 'diving' && !e.child) diving++;
+    // v5-M12: a 'pre-diving' enemy is committed to its dive (the 350 ms
+    // tell) — it counts against the cap like a launched diver.
+    if ((e.state === 'diving' || e.state === 'pre-diving') && !e.child) diving++;
   }
   if (diving >= maxDivers) return;
   const result = pickDiveCandidates(
@@ -65,34 +85,34 @@ export function maybeStartDive(scene, time) {
   );
   if (result.diveIndex !== null) {
     const enemy = alive[result.diveIndex];
-    const pattern = result.pattern ?? 'arc';
     // v5-M9 Moth Flare: while the decoy is up, every dive converges on the
     // FLARE's x instead of the ship's (the pure flareTargetX predicate in
     // src/logic/abilities.js). Without a flare the ship's x wins, exactly
     // as before.
     const targetX = flareTargetX(scene, time) ?? scene.player.sprite.x;
-    const started = scene.enemies.beginDive(enemy, targetX, {
+    // v5-M12: the scheduler's pick no longer launches cold — it opens the
+    // short pre-dive tell ('pre-diving'); behavior.js launches the dive
+    // PRE_DIVE_TELL_MS later and files the log entry there. The rng draws
+    // inside beginDive happen at the launch instead — same seeded order,
+    // same seed => same sequence (the wave-seed/daily comparisons hold).
+    const pattern = result.pattern ?? 'arc';
+    const pendingLog = {
+      gapMs: result.nextDiveAt - time,
+      durationMs: null,
       pattern,
-    });
-    if (started) {
-      // Pincer (v3-M8): the partner diver launches alongside, converging
-      // on the SAME target x from its own side. A refused launch (the partner
-      // died this frame) just leaves a solo pincer.
-      if (result.pairIndex !== null && result.pairIndex !== undefined) {
-        const partner = alive[result.pairIndex];
-        if (partner && partner !== enemy) {
-          scene.enemies.beginDive(partner, targetX, { pattern });
-        }
+    };
+    queueDiveTell(scene, enemy, targetX, pattern, pendingLog);
+    // Pincer (v3-M8): the partner diver opens its tell alongside, converging
+    // on the SAME target x from its own side (no log entry — the scheduler
+    // decision is one event). A partner that died this frame is simply
+    // skipped (the simpler reading: a solo pincer).
+    if (result.pairIndex !== null && result.pairIndex !== undefined) {
+      const partner = alive[result.pairIndex];
+      if (partner && partner !== enemy
+        && partner.state === 'formation' && partner.active) {
+        queueDiveTell(scene, partner, targetX, pattern, null);
       }
-      scene.diveNextAt = result.nextDiveAt;
-      // gapMs/durationMs/pattern are the raw scheduler/visual rng draws and
-      // the rolled pattern: identical across boots with the same seed
-      // (unlike timestamps).
-      scene.diveLog.push({
-        gapMs: result.nextDiveAt - time,
-        durationMs: enemy.dive ? enemy.dive.duration : null,
-        pattern,
-      });
     }
+    scene.diveNextAt = result.nextDiveAt;
   }
 }

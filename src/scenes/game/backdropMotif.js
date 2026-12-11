@@ -274,7 +274,10 @@ function stepMotif(scene, motif, now, dt) {
       item.sx = (item.sx + (GRID_SCROLL_VX * dt) / 1000) % GRID_CELL;
       item.sy = (item.sy + (GRID_SCROLL_VY * dt) / 1000) % GRID_CELL;
       item.go.setPosition(item.sx - GRID_CELL, item.sy - GRID_CELL);
-      item.go.setAlpha(item.baseAlpha * fadeIn * fadeOut);
+      // v5-M12: the proximity dim scales the motif alphas down while enemy
+      // bullets fly near the ship (scene.motifDim, 1 = untouched).
+      item.go.setAlpha(item.baseAlpha * fadeIn * fadeOut
+        * (scene.motifDim ?? 1));
       continue;
     }
     item.x += (item.vx * dt) / 1000;
@@ -290,7 +293,9 @@ function stepMotif(scene, motif, now, dt) {
       ? item.swayAmp * Math.sin(now * item.swayFreq + item.phase)
       : 0;
     item.go.setPosition(item.x + sway, item.y);
-    item.go.setAlpha(item.baseAlpha * fadeIn * fadeOut);
+    // v5-M12: proximity dim (see the grid branch above).
+    item.go.setAlpha(item.baseAlpha * fadeIn * fadeOut
+      * (scene.motifDim ?? 1));
   }
 }
 
