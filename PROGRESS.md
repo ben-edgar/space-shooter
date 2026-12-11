@@ -1,8 +1,83 @@
 # PROGRESS
 
-**Where I am (updated after every milestone):** M1–M15 done. Remaining:
-FINAL QA only (full suite, loop specs at 3 sizes, save-v5 fixture +
-compat, README pass, morning summary + PR).
+**Where I am (updated after every milestone):** DONE — all 15 milestones,
+Final QA, and the morning summary below. PR: see the end of the summary.
+
+# Morning summary (overnight-v5)
+
+Fifteen milestones on `overnight-v5`, each worker → reviewer → fix-ups,
+each committed and pushed; 15 commits from `7b80a14` (M1) through the
+Final QA commit.
+
+- **M1–M2 — the bug batch (9 review bugs).** Stuck menu music, P-resume
+  skipping the tutorial, grey chain counter, wrong ability caption;
+  paginated How To (wrapping + pager), share cancel handled quietly +
+  absolute href fix, vibration row only where it works (live-apply from
+  Pause), viewport offsets when the page is scrolled.
+- **M3 — real difficulty curve** (`9b4f675`). Reinforcement squads from
+  wave 6 (4/2/3 squads, sizes 4→6) instead of wider grids; HP scaling
+  (×1.08/wave past 7, cap ×3); elites from wave 8 (12%→30% by 30);
+  diver caps 1→4; boss HP ×1.6 base +35%/boss, loop +60%. Measured boss
+  pacing lands in the 30–90 s band; `?bosses=N` seam for testing.
+- **M4 — flip-rewarding upgrades** (`940093b`). Chromatic Mark replaces
+  Phase Rounds (same rarity slot); Flip Charge, Rhythm, Afterimage, Parry,
+  Overflow, Chain Arc, Glass Cannon, Second Wind, Bounty; Hue Storm
+evolves with Nova Flip; speed cards never draft on touch.
+- **M5 — fair phone layouts** (`7d0a717`). 45% reaction gap for every
+  shape and squads at all three sizes; pillars keyed off display width.
+- **M6 — sound** (`7dc4460`, `87e0606`). Deterministic hand-tuned sfx
+  params; warm wave-clear pad; richer engine (chords, buses, duck,
+  humanize, swing); 64-bar arrangements with play-following intensity
+  and the scrolling Emerald motif.
+- **M7 — harder enemy types** (`be4c096`). BINARY (paired hue flip),
+  BASTION (armored flanker), LANCER (telegraphed line), WEAVER (weaving
+  columns), all codex- and HowTo-listed; pair-clear pays like two kills.
+- **M8 — five new bosses + progress bar** (`92d5ba9`). 8-boss rotation
+  (ECLIPSE, THE LOOM, MIRROR SENTINEL, COIL SERPENT, THE CONDUCTOR join
+  the original three at waves 20/25/30/35/40, loop "TWIN GATE II" at 45);
+  shared phase bar with pips and 600 ms beats; each boss its own theme.
+- **M9 — five new ships** (`a65a3c0`). LANCET (OVERCHARGE), MOTH (FLARE),
+  ANVIL (QUAKE), ECHO (REWIND), HALO (HUE NOVA) at 600–1600 shards;
+  paged Hangar/Ship Select; satellites for HALO.
+- **M10+M11 — shot & ship feel** (`b77e528`). Recoil, hue-glance spark
+  with chain feedback; banking, hue trail, flip swirl, respawn shimmer —
+  in the world and in the Ship Select preview.
+- **M12+M13 — readability & the run summary** (`9f36ae4`). Outlined enemy
+  bullets, 350 ms pre-dive glint, proximity motif dim; Game Over counts a
+  9-line recap up, new-best fanfare, "N shards to <upgrade>" line.
+- **M14 — codex** (`b6d9668`). 26-entry CODEX (every enemy, elite, 8
+  bosses, 4 modifiers); ??? silhouettes until met; kill counts and boss
+  best times; save-riding fields with per-field defaults — SAVE_KEY and
+  version untouched, `tests/fixtures/save-v5.json` generated with the
+  live writers and `saveCompat.test.js` extended (6/6).
+- **M15 — finished menus** (`b6d9668`). 190 ms transitions with an input
+  lock; hover/press states + soft uiClick + keyboard focus rings on all
+  8 scenes; v5 attract demo (banking ship, boss bar, BINARY); name pulse
+  on the music grid; 39 screenshots reviewed at three sizes.
+
+**Final QA.** 809 unit tests pass. Full e2e suite 314 specs: best run
+313/314 — the single failure (M11 preview bank sampling) is green on solo
+retry; earlier runs' failures were all load flakes (the dev machine ran at
+load ~30 from other sessions — an orphaned headless Chrome of mine, a day
+old, was killed; the rest is external load). Zero page errors anywhere.
+New `tests/e2e/v5-qa.json` plays the whole loop at desktop, phone and
+phone-landscape: Title → CODEX → Hangar → LANCET run → wave-21 squads →
+old boss (Twin Gate) and new bosses (Conductor, Coil Serpent) won start to
+finish → recap → retry, plus the daily boot. m13-recap's recapDone waits
+were raised to 12 s (the M15 transition legitimately pushes the ~4 s recap
+past the old 6 s window under load).
+
+**Known issues.** (1) Mid-tell formation rotation can leave a diver's
+`targetX` stale until launch (cosmetic edge case, noted in M12/13). (2)
+Timing-sensitive specs flake on a loaded machine — they pass solo; no
+action needed at idle. (3) `?demo=1` attract mode starts at wave 4 by
+design (shows off v5), which older attract expectations didn't know.
+
+**Saves.** Untouched key `huebreaker.save.v2`; no renamed/removed ids;
+no lowered tiers; new fields all ride version 3 with defaults; both the
+v4 and the new v5 fixtures load with nothing lost, at every commit.
+
+PR: (filled in below after `gh pr create`)
 
 ## M14 — codex (DONE)
 

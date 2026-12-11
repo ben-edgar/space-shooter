@@ -15,6 +15,13 @@ import { loadSave, saveGame, SAVE_KEY } from '../src/logic/save.js';
 const FIXTURE_TEXT = readFileSync(
   new URL('./fixtures/save-v4.json', import.meta.url), 'utf8');
 const V4 = JSON.parse(FIXTURE_TEXT);
+// tests/fixtures/save-v5.json: a populated save exactly as tonight's v5
+// game writes it (generated with the v5 save module's own writers from the
+// v4 fixture: five new ships bought, the codex fields folded, all eight
+// bosses beaten). v6 must load it with nothing lost.
+const FIXTURE_V5_TEXT = readFileSync(
+  new URL('./fixtures/save-v5.json', import.meta.url), 'utf8');
+const V5 = JSON.parse(FIXTURE_V5_TEXT);
 
 function storageWith(text) {
   const data = new Map([[SAVE_KEY, text]]);
@@ -84,4 +91,53 @@ test('loading never writes (a v4 save is only rewritten on the next real save)',
 
 test('the save key never changes (live players keep their progress)', () => {
   assert.equal(SAVE_KEY, 'huebreaker.save.v2');
+});
+
+// --- v5 (added at the end of overnight-v5; v6 must keep this working) ---
+
+function assertNothingLostV5(save, label) {
+  assert.ok(save.shards >= V5.shards, `${label}: shards lowered`);
+  assert.ok(save.highScore >= V5.highScore, `${label}: highScore lowered`);
+  assert.ok(save.bestChain >= V5.bestChain, `${label}: bestChain lowered`);
+  assert.equal(save.equippedShip, V5.equippedShip,
+    `${label}: equipped ship changed`);
+  for (const id of V5.unlockedShips) {
+    assert.ok(save.unlockedShips.includes(id), `${label}: lost ship ${id}`);
+  }
+  for (const id of V5.metEnemies) {
+    assert.ok(save.metEnemies.includes(id), `${label}: forgot enemy ${id}`);
+  }
+  for (const id of V5.metBosses) {
+    assert.ok(save.metBosses.includes(id), `${label}: forgot boss ${id}`);
+  }
+  for (const id of V5.metModifiers) {
+    assert.ok(save.metModifiers.includes(id),
+      `${label}: forgot modifier ${id}`);
+  }
+  for (const [id, n] of Object.entries(V5.kills)) {
+    assert.ok(save.kills[id] >= n, `${label}: kill count ${id} lowered`);
+  }
+  for (const [id, t] of Object.entries(V5.bossBestTimes)) {
+    assert.ok(save.bossBestTimes[id] <= t && save.bossBestTimes[id] > 0,
+      `${label}: best time ${id} worsened or lost`);
+  }
+  for (const [id, n] of Object.entries(V5.stats.bosses)) {
+    assert.ok(save.stats.bosses[id] >= n, `${label}: boss kills ${id} lowered`);
+  }
+  for (const [id, n] of Object.entries(V5.stats.ships)) {
+    assert.ok(save.stats.ships[id] >= n, `${label}: ship plays ${id} lowered`);
+  }
+  for (const [track, tier] of Object.entries(V5.perm)) {
+    assert.ok(save.perm[track] >= tier, `${label}: perm.${track} lowered`);
+  }
+}
+
+test('a v5 save loads with nothing lost', () => {
+  assertNothingLostV5(loadSave(storageWith(FIXTURE_V5_TEXT)), 'load');
+});
+
+test('a v5 save survives load -> save -> load with nothing lost', () => {
+  const storage = storageWith(FIXTURE_V5_TEXT);
+  saveGame(storage, loadSave(storage));
+  assertNothingLostV5(loadSave(storage), 'round trip');
 });

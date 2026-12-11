@@ -1,0 +1,151 @@
+{
+  "version": 3,
+  "shards": 1140,
+  "unlockedShips": [
+    "whisper",
+    "wasp",
+    "bulwark",
+    "prism",
+    "lancet",
+    "moth",
+    "anvil",
+    "echo",
+    "halo"
+  ],
+  "equippedShip": "lancet",
+  "perm": {
+    "hull": 2,
+    "precision": 3,
+    "magnetism": 2,
+    "scavenger": 1,
+    "coolant": 2
+  },
+  "ownedCosmetics": [
+    "color.neon",
+    "trail.dot",
+    "boom.burst",
+    "color.amber",
+    "color.void",
+    "trail.plasma",
+    "boom.supernova"
+  ],
+  "equippedCosmetics": {
+    "color": "color.void",
+    "trail": "trail.plasma",
+    "boom": "boom.supernova"
+  },
+  "settings": {
+    "volume": 0.55,
+    "musicVolume": 0.35,
+    "shakeStrength": 40,
+    "colorblind": true,
+    "reducedFlash": true,
+    "vibration": false
+  },
+  "tutorialDone": true,
+  "highScore": 61230,
+  "bestChain": 52,
+  "metEnemies": [
+    "diver",
+    "splitling",
+    "sniper",
+    "kamikaze",
+    "tank",
+    "splitter",
+    "flinker",
+    "guardian",
+    "miner",
+    "elite",
+    "binary",
+    "bastion",
+    "lancer",
+    "weaver"
+  ],
+  "metBosses": [
+    "twinGate",
+    "warden",
+    "hiveQueen",
+    "eclipse",
+    "loom",
+    "mirror",
+    "coil",
+    "conductor"
+  ],
+  "metModifiers": [
+    "shardRush",
+    "ironRain"
+  ],
+  "kills": {
+    "diver": 435,
+    "splitling": 96,
+    "sniper": 188,
+    "kamikaze": 143,
+    "tank": 123,
+    "splitter": 87,
+    "flinker": 74,
+    "guardian": 52,
+    "miner": 61,
+    "binary": 28,
+    "bastion": 17,
+    "lancer": 25,
+    "weaver": 15,
+    "elite": 36
+  },
+  "bossBestTimes": {
+    "twinGate": 38.4,
+    "warden": 51.2,
+    "hiveQueen": 63.9,
+    "eclipse": 47.5,
+    "loom": 58.1,
+    "mirror": 66.3,
+    "coil": 74.8,
+    "conductor": 81.2
+  },
+  "stats": {
+    "runs": 81,
+    "bestWave": 41,
+    "bosses": {
+      "twinGate": 14,
+      "warden": 9,
+      "hiveQueen": 6,
+      "eclipse": 5,
+      "loom": 3,
+      "mirror": 3,
+      "coil": 2,
+      "conductor": 1
+    },
+    "ships": {
+      "whisper": 22,
+      "wasp": 13,
+      "bulwark": 9,
+      "prism": 27,
+      "lancet": 7,
+      "moth": 5,
+      "anvil": 3,
+      "echo": 2,
+      "halo": 2
+    }
+  },
+  "missions": {
+    "active": [
+      "bossFlawless",
+      "tanks10",
+      "rare3"
+    ],
+    "progress": {
+      "bossFlawless": 0,
+      "tanks10": 0,
+      "rare3": 0
+    },
+    "completed": [
+      "abilities3",
+      "wave5",
+      "runs3"
+    ]
+  },
+  "dailyBests": {
+    "2026-12-06": 12040,
+    "2026-12-07": 20110,
+    "2026-12-08": 31555
+  }
+}
